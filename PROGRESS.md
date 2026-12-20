@@ -1,13 +1,14 @@
 # PROGRESS
 
 Current phase: 0
-Next task: P0-03
+Next task: P0-04
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main`; initial commit `a4ecba6` (P0-01). No remote configured.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` and includes P0-02 commit `694613c`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
+- The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - Real integrations (Ollama, Codex CLI, Claude Code CLI, Tailscale) are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -18,6 +19,12 @@ Next task: P0-03
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P0-03
+- Changed: Added the Vite, React, TypeScript, Tailwind, and Vitest skeleton, the dependency lockfile, and a loopback development proxy for `/api` and `/health`. Used bundled Node.js 24.24.0 and a temporary npm 11.6.2 CLI after owner approval.
+- Tests: From `frontend/`, `npm test` → 1 passed. `npm run build` → strict TypeScript and Vite build passed, producing `frontend/dist`. A Node smoke check verified the resolved Vite proxy, production HTML, and generated Tailwind CSS. Live proxy smoke test: not run (no dev or backend server started).
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P0-03 done and P0-04 next.
+- Next: P0-04 (read-only environment doctor script), pending owner approval.
 
 ### 2026-12-20 — codex — P0-02
 - Changed: Added the FastAPI backend skeleton, Uvicorn entry point, Python 3.12 package configuration, and health and loopback tests. Created `backend/.venv` with the bundled Windows Python 3.12.16 and installed the editable package with dev dependencies after owner approval.

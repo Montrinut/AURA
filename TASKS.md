@@ -48,17 +48,18 @@ their phase with the next free number.
 - notes: FastAPI provides the ASGI health endpoint; Uvicorn serves the app on loopback. From `backend/`, run `.venv\Scripts\python -m app.main` to start it. Tests exercise ASGI and assert the Uvicorn bind arguments without starting the server.
 
 ### P0-03 Frontend skeleton
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P0-01
 - goal: Vite + React + TypeScript + Tailwind skeleton with Vitest.
-- files: frontend/package.json, frontend/vite.config.ts, frontend/src/main.tsx, frontend/src/App.tsx
+- files: frontend/package.json, frontend/package-lock.json, frontend/index.html, frontend/tsconfig.json, frontend/vite.config.ts, frontend/src/main.tsx, frontend/src/App.tsx, frontend/src/index.css, frontend/src/App.test.tsx
 - acceptance:
   - `npm run build` produces `frontend/dist`.
   - `npm test` runs one passing Vitest test.
   - Dev server proxies `/api` and `/health` to 127.0.0.1:8000.
   - No UI beyond a placeholder page labelled "AURA (skeleton)".
 - verify: `cd frontend; npm test; npm run build`
+- notes: React defines the UI components. React DOM mounts them in the browser. Vite compiles Tailwind at build time and serves locally with `npm run dev`.
 
 ### P0-04 Read-only environment doctor script
 - status: todo
