@@ -1,14 +1,15 @@
 # PROGRESS
 
 Current phase: 0
-Next task: P0-04
+Next task: P0-05
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` and includes P0-02 commit `694613c`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P0-03 commit `2227a05`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
+- The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
 - Real integrations (Ollama, Codex CLI, Claude Code CLI, Tailscale) are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -19,6 +20,12 @@ Next task: P0-04
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P0-04
+- Changed: Added `scripts/doctor.ps1` with Windows executable discovery, local version probes, and availability-only checks for Ollama, Codex, and Claude. A missing tool does not make the doctor fail.
+- Tests: `powershell -ExecutionPolicy Bypass -File scripts/doctor.ps1` → exit 0, 8 rows (4 VERSION, 1 OK, 3 MISSING). Inline PowerShell fixtures → 2 passed (all missing and mixed), confirming Store aliases are skipped and the availability-only tools are not executed.
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P0-04 done and P0-05 next, with the P0-03 commit visible.
+- Next: P0-05 (Ollama hardware spike), pending owner approval and owner-installed Ollama and models.
 
 ### 2026-12-20 — codex — P0-03
 - Changed: Added the Vite, React, TypeScript, Tailwind, and Vitest skeleton, the dependency lockfile, and a loopback development proxy for `/api` and `/health`. Used bundled Node.js 24.24.0 and a temporary npm 11.6.2 CLI after owner approval.

@@ -62,8 +62,8 @@ their phase with the next free number.
 - notes: React defines the UI components. React DOM mounts them in the browser. Vite compiles Tailwind at build time and serves locally with `npm run dev`.
 
 ### P0-04 Read-only environment doctor script
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P0-01
 - goal: `scripts/doctor.ps1` reports versions/availability of required tools without installing anything.
 - files: scripts/doctor.ps1
@@ -72,6 +72,7 @@ their phase with the next free number.
   - Prints OK / MISSING / VERSION per tool and exits 0 even if optional tools are missing.
   - Never installs, logs in, or prints credentials or environment dumps.
 - verify: `powershell -ExecutionPolicy Bypass -File scripts/doctor.ps1`
+- notes: Probes local versions where supported and checks only availability for Ollama, Codex, and Claude. Windows Store aliases are skipped. Python can fall back to the backend venv if no usable PATH entry is found.
 
 ### P0-05 Ollama hardware spike
 - status: todo
