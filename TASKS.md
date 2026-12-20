@@ -89,8 +89,8 @@ their phase with the next free number.
 - notes: The owner installed Ollama and pulled both models. The 16 AC-powered measurements and provisional chat default are recorded in docs/spikes/ollama-spike.md.
 
 ### P0-06 Owner-run CLI health checklist
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P0-04
 - goal: Document and record the results of the owner manually checking Codex and Claude Code CLI login/health.
 - files: docs/spikes/cli-health.md
@@ -99,6 +99,7 @@ their phase with the next free number.
   - Records whether the owner's subscription terms allow this automation (owner's own check).
   - Unavailable CLIs are marked so and mock mode remains the default.
 - verify: `-`
+- notes: Owner confirmed versions, sign-ins, and relevant help options for both CLIs and reported that both signed-in subscriptions permit the planned CLI automation. Mock mode remains the default.
 
 ## Phase 1 — Local backend foundation
 

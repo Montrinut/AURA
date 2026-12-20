@@ -1,26 +1,35 @@
 # PROGRESS
 
-Current phase: 0
-Next task: P0-06
+Current phase: 1
+Next task: P1-01
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P0-04 commit `8bbd130`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P0-05 commit `f41eaa5`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
 - The local Ollama hardware spike measured both Qwen3 variants on the owner's machine (P0-05).
+- The owner-run CLI checklist records both CLI versions, help excerpts, sign-ins, and the owner's subscription conclusions (P0-06).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
 
-- Subscription terms for Codex / Claude Code automation not yet verified by the owner (plan §15).
 - Qwen3 Thai response quality, structured output, and performance on battery remain untested.
 - Windows built-in OCR Thai support not yet verified (P7-03).
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P0-06
+- Changed: Completed the owner-run CLI health checklist with version, help, sign-in status, and subscription review results.
+- Owner results: `codex.cmd --version` → 0.179.0. `codex.cmd login status` → signed in with ChatGPT, exit 0. Top-level help lists sandbox and approval options, and exec help lists sandbox and JSONL options. `claude --version` → 2.1.353 after a session PATH update. `claude auth status --text` → Claude Pro sign-in, exit code not captured. Claude Code was not on PATH in a different shell, so the checklist includes an absolute-path help command.
+- Owner help check: The Claude Code executable responded to `--help` by absolute path. The excerpt confirms print mode, stream JSON, permission mode, and tool options.
+- Subscription review: The owner reported yes for both signed-in subscriptions on 2026-12-20. The owner's reply did not identify a specific provider clause.
+- Tests: Version, help, and sign-in checks were run by the owner. Live worker smoke tests were not run (tracked in P3-05).
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed Phase 0 complete, Phase 1 current, and P1-01 next.
+- Next: P1-01 (configuration and runtime paths), pending owner approval.
 
 ### 2026-12-20 — codex — P0-05
 - Changed: Added the Windows Ollama benchmark and its measured report. Recommended `qwen3:1.7b` with `num_ctx=2048` as a provisional chat default based on latency, throughput, and observed VRAM.
