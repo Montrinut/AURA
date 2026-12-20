@@ -75,8 +75,8 @@ their phase with the next free number.
 - notes: Probes local versions where supported and checks only availability for Ollama, Codex, and Claude. Windows Store aliases are skipped. Python can fall back to the backend venv if no usable PATH entry is found.
 
 ### P0-05 Ollama hardware spike
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P0-04
 - goal: Measure real Qwen3 4B (and 1.7B) latency and memory on the target laptop.
 - files: docs/spikes/ollama-spike.md, scripts/spike_ollama.py
@@ -86,7 +86,7 @@ their phase with the next free number.
   - Owner ran the model pull themselves; no numbers are estimated.
   - Recommendation for default model and num_ctx written.
 - verify: `python scripts/spike_ollama.py --help`
-- notes: Needs the owner to install Ollama and pull models first.
+- notes: The owner installed Ollama and pulled both models. The 16 AC-powered measurements and provisional chat default are recorded in docs/spikes/ollama-spike.md.
 
 ### P0-06 Owner-run CLI health checklist
 - status: todo

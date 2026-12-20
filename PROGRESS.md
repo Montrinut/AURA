@@ -1,25 +1,32 @@
 # PROGRESS
 
 Current phase: 0
-Next task: P0-05
+Next task: P0-06
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P0-03 commit `2227a05`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P0-04 commit `8bbd130`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
-- Real integrations (Ollama, Codex CLI, Claude Code CLI, Tailscale) are untested on the owner's machine.
+- The local Ollama hardware spike measured both Qwen3 variants on the owner's machine (P0-05).
+- Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
 
 - Subscription terms for Codex / Claude Code automation not yet verified by the owner (plan §15).
-- Qwen3 4B Thai quality and latency on the RTX 3050 Ti not yet measured (P0-05).
+- Qwen3 Thai response quality, structured output, and performance on battery remain untested.
 - Windows built-in OCR Thai support not yet verified (P7-03).
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P0-05
+- Changed: Added the Windows Ollama benchmark and its measured report. Recommended `qwen3:1.7b` with `num_ctx=2048` as a provisional chat default based on latency, throughput, and observed VRAM.
+- Tests: `backend\.venv\Scripts\python scripts/spike_ollama.py --help` → passed. `backend\.venv\Scripts\python -u scripts/spike_ollama.py --repeats 2` → 16 of 16 AC-powered trials completed on Ollama 0.40.25, all with timing and memory samples. `backend\.venv\Scripts\ruff check scripts/spike_ollama.py` → passed. `backend\.venv\Scripts\mypy --strict scripts/spike_ollama.py` → passed. Inline stream fixtures → 2 passed.
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P0-05 done and P0-06 next.
+- Next: P0-06 (owner-run CLI health checklist), pending owner approval.
 
 ### 2026-12-20 — codex — P0-04
 - Changed: Added `scripts/doctor.ps1` with Windows executable discovery, local version probes, and availability-only checks for Ollama, Codex, and Claude. A missing tool does not make the doctor fail.
