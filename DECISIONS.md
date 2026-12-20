@@ -18,7 +18,7 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Consequences: Simple to run and debug. Concurrency is limited (fine for single user). Crash recovery relies on lease + INTERRUPTED state.
 
 ## ADR-003: SQLite WAL + SQLAlchemy + Alembic, single baseline migration
-- Status: accepted
+- Status: superseded by ADR-015
 - Date: 2026-12-20
 - Context: Plan specifies SQLite/SQLAlchemy/Alembic; schema will churn early.
 - Decision: Keep the stack; maintain one baseline migration (regenerated) until the end of Phase 1, then only additive migrations.
@@ -100,3 +100,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: P1-01 requires loopback by default plus an explicit opt-in and warning for a non-loopback host.
 - Decision: Normal AURA startup binds `127.0.0.1`. The operator can permit a configured non-loopback IP address for a local development run by passing `--allow-non-loopback` to `python -m app.main`. The flag is accepted only as a startup argument. Remote access continues through `tailscale serve` over a loopback bind.
 - Consequences: A non-loopback address from environment or TOML causes startup to fail unless the operator passes the flag. An opted-in startup emits a warning before calling Uvicorn.
+
+## ADR-015: Preserve the published SQLite baseline
+- Status: accepted
+- Date: 2026-12-20
+- Context: Revision `0001` has been published and can already be present on an owner's database. The persistent queue needs additional task columns and indexes.
+- Decision: Keep SQLite WAL, SQLAlchemy, and Alembic. Preserve revision `0001` and add revision `0002` for queue fields and uniqueness indexes. Apply later schema changes as new revisions.
+- Consequences: A database stamped with `0001` can advance with `alembic upgrade head` while preserving tasks, sessions, and event history.

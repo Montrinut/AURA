@@ -16,6 +16,7 @@ from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
 from app.config import ConfigurationError, Settings, load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
+from app.execution.queue import TaskQueue
 from app.security.auth import PAIRING_SECONDS, AuthService
 
 
@@ -40,6 +41,15 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
         database_path = startup_settings.data_dir / DATABASE_FILENAME
         engine = create_sqlite_engine(database_path)
         try:
+            queue = TaskQueue(engine)
+            if database_path.is_file():
+                try:
+                    queue.recover_interrupted()
+                except SQLAlchemyError:
+                    raise ConfigurationError(
+                        "Could not recover the task queue. Check the database and run alembic upgrade head."
+                    ) from None
+            application.state.queue = queue
             application.state.auth = AuthService(engine)
             if show_pairing_code and sys.stdout.isatty():
                 _require_auth_database(database_path, engine)

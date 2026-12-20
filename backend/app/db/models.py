@@ -87,7 +87,11 @@ class Project(UUIDPrimaryKey, Base):
 
 class Task(UUIDPrimaryKey, Base):
     __tablename__ = "tasks"
-    __table_args__ = (Index("ix_tasks_state", "state"),)
+    __table_args__ = (
+        Index("ix_tasks_state", "state"),
+        Index("ux_tasks_idempotency_key", "idempotency_key", unique=True),
+        Index("ux_tasks_lease_pool", "lease_pool", unique=True),
+    )
 
     conversation_id: Mapped[UUID | None] = mapped_column(ForeignKey("conversations.id"))
     project_id: Mapped[UUID | None] = mapped_column(ForeignKey("projects.id"))
@@ -99,6 +103,10 @@ class Task(UUIDPrimaryKey, Base):
         server_default=func.current_timestamp()
     )
     deadline: Mapped[datetime | None]
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    lease_id: Mapped[UUID | None]
+    lease_pool: Mapped[str | None] = mapped_column(String(5))
+    lease_expires_at: Mapped[datetime | None]
 
 
 class TaskStep(UUIDPrimaryKey, Base):

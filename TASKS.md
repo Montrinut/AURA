@@ -170,16 +170,17 @@ their phase with the next free number.
 - notes: Covers all 196 state and event pairs (27 allowed). Cancellation in progress can complete or be interrupted by crash recovery. A repeated cancellation request is invalid at the state machine boundary.
 
 ### P1-06 Persistent queue, events and recovery
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-02, P1-05
 - goal: SQLite-backed queue with leases, idempotency keys, events written atomically with transitions, crash recovery.
-- files: backend/app/execution/queue.py, backend/app/execution/events.py, backend/tests/test_queue.py
+- files: backend/app/execution/queue.py, backend/app/execution/events.py, backend/app/db/models.py, backend/alembic/versions/0002_queue_leases.py, backend/app/main.py, backend/tests/test_queue.py, backend/tests/test_db.py, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Duplicate idempotency key returns the existing task.
   - On startup, non-terminal tasks become INTERRUPTED and are not rerun.
   - Lease expiry is detected; concurrency limits enforced (1 cloud, 1 local).
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_queue.py`
+- notes: Run `alembic upgrade head` to apply the queue schema to an existing database. Revision `0001` is preserved under ADR-015. Leases expire after 30 seconds by default. The dispatcher owns worker cleanup and renewal scheduling in P1-07.
 
 ### P1-07 MockWorker and dispatcher loop
 - status: todo

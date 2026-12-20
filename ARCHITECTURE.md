@@ -99,6 +99,10 @@ non-terminal at startup (crash recovery) → INTERRUPTED  (manual retry only)
 - The state machine is a pure function `transition(state, event) -> state`
   with an explicit allowed-transition table; illegal transitions raise.
 - Every transition writes a `task_events` row in the same DB transaction.
+- A claim attaches a lease and starts a ready task atomically. SQLite permits
+  one active lease per worker pool. Worker updates require the current lease ID
+  while a lease is active. Expired leases become `INTERRUPTED` and the
+  dispatcher stops the affected jobs before dispatching more work.
 - Tasks with uncertain side effects are never retried automatically.
 - Idempotency: `POST /messages` requires a client `idempotency_key`; a repeat
   key returns the existing task.
@@ -113,8 +117,8 @@ task_events, approvals, artifacts, worker_status, telemetry, audit_logs`, plus
   SSE event id.
 - UTC timestamps. Indexes: `tasks(state)`, `task_events(task_id, id)`.
 - No secrets, provider tokens, or full environment dumps stored anywhere.
-- SQLite in WAL mode; SQLAlchemy 2.x + Alembic (one baseline migration until
-  the schema stabilises).
+- SQLite in WAL mode, SQLAlchemy 2.x, and Alembic. Schema changes use new
+  revisions after the published baseline (ADR-015).
 - Retention: verbose logs 30 days (configurable); nightly online backup of
   `aura.db` via SQLite backup API (Phase 4 task).
 

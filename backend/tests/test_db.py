@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, StatementError
@@ -69,12 +70,10 @@ def test_baseline_creates_all_tables_and_indexes(
         "revoked_at",
     }
     with engine.connect() as connection:
-        assert (
-            connection.exec_driver_sql(
-                "SELECT version_num FROM alembic_version"
-            ).scalar_one()
-            == "0001"
-        )
+        applied_revision = connection.exec_driver_sql(
+            "SELECT version_num FROM alembic_version"
+        ).scalar_one()
+    assert applied_revision == ScriptDirectory.from_config(config).get_current_head()
     command.check(config)
 
 
