@@ -1,18 +1,19 @@
 # PROGRESS
 
 Current phase: 1
-Next task: P1-02
+Next task: P1-03
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P0-06 commit `8407f6f`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-01 commit `c5ad5e3`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
 - The local Ollama hardware spike measured both Qwen3 variants on the owner's machine (P0-05).
 - The owner-run CLI checklist records both CLI versions, help excerpts, sign-ins, and the owner's subscription conclusions (P0-06).
 - The backend loads validated environment and TOML settings and creates its runtime directory at startup (P1-01).
+- The SQLite baseline defines 12 application tables, including sessions, and the required task and SSE indexes (P1-02).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -22,6 +23,13 @@ Next task: P1-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P1-02
+- Changed: Added SQLAlchemy models with UUIDs, UTC timestamps, and monotonic task event IDs. Added a shared SQLite engine with WAL and foreign key enforcement plus Alembic baseline revision `0001`. Installed SQLAlchemy 2.1.10 and Alembic 1.20.1 in `backend/.venv` after owner approval.
+- Tests: From `backend/`, `.venv\Scripts\python -m pytest tests/test_db.py` → 6 passed, including downgrade and re-upgrade on temporary databases. `.venv\Scripts\python -m pytest` → 18 passed. `.venv\Scripts\ruff check .` → passed. `.venv\Scripts\mypy app` → no issues in 6 source files. `.venv\Scripts\python -m pip check` → no broken requirements.
+- Migration: With a temporary data directory, `.venv\Scripts\alembic upgrade head` → passed twice. `.venv\Scripts\alembic current` → `0001 (head)`. `.venv\Scripts\alembic check` → no new upgrade operations. Owner runtime migration: not run (verification used temporary databases).
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P1-02 done and P1-03 next.
+- Next: P1-03 (project registry and path guard), pending owner approval.
 
 ### 2026-12-20 — codex — P1-01
 - Changed: Added Pydantic settings with environment, fixed-location TOML, and default precedence. FastAPI startup creates the runtime directory outside the repository. The CLI applies host and port settings and requires an explicit non-loopback flag with a warning (ADR-014).

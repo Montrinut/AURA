@@ -117,16 +117,17 @@ their phase with the next free number.
 - notes: Pydantic is declared as a direct dependency for settings validation and was already installed via FastAPI. `python -m app.main` applies configured host and port. ADR-014 records the explicit startup flag required for a non-loopback bind.
 
 ### P1-02 Database models and baseline migration
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-01
 - goal: SQLAlchemy 2.x models for all plan §7 tables plus sessions; Alembic baseline; WAL mode.
-- files: backend/app/db/, backend/alembic/, backend/tests/test_db.py
+- files: backend/app/db/, backend/alembic.ini, backend/alembic/, backend/pyproject.toml, backend/tests/test_db.py
 - acceptance:
   - `alembic upgrade head` creates all tables and indexes `tasks(state)`, `task_events(task_id, id)`.
   - WAL mode and foreign keys enabled on every connection.
   - Tests use a temporary database.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_db.py`
+- notes: SQLAlchemy defines the ORM models and SQLite connection policy. Alembic applies the versioned schema under ADR-003. From `backend/`, run `.venv\Scripts\alembic upgrade head` to migrate `aura.db` in the configured runtime directory.
 
 ### P1-03 Project registry and path guard
 - status: todo
