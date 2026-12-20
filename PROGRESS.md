@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 1
-Next task: P1-03
+Next task: P1-04
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-01 commit `c5ad5e3`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-02 commit `000758d`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -14,15 +14,24 @@ Next task: P1-03
 - The owner-run CLI checklist records both CLI versions, help excerpts, sign-ins, and the owner's subscription conclusions (P0-06).
 - The backend loads validated environment and TOML settings and creates its runtime directory at startup (P1-01).
 - The SQLite baseline defines 12 application tables, including sessions, and the required task and SSE indexes (P1-02).
+- The Windows project registry resolves existing paths against active roots by project ID (P1-03).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
+
+- Project path validation checks filesystem state at lookup time. A returned path carries no open handle across later filesystem changes.
 
 - Qwen3 Thai response quality, structured output, and performance on battery remain untested.
 - Windows built-in OCR Thai support not yet verified (P7-03).
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P1-03
+- Changed: Added trusted project root registration using the existing SQLite projects table and project-ID lookups for Windows relative paths. Added credential-name, path syntax, canonical containment, reparse-point, and hard-link checks.
+- Tests: From `backend/`, `.venv\Scripts\python -m pytest tests/test_paths.py -ra` → 51 passed, 1 skipped. `.venv\Scripts\python -m pytest -ra` → 69 passed, 1 skipped. `.venv\Scripts\ruff check .` → passed. `.venv\Scripts\mypy app` → no issues in 9 source files. Real junctions targeting directories inside and outside the test root passed, as did the hard-link test. The real symlink fixture was skipped because Windows returned permission error 1314. The simulated symlink metadata test passed.
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P1-03 done and P1-04 next.
+- Next: P1-04 (authentication, pairing, and sessions), pending owner approval.
 
 ### 2026-12-20 — codex — P1-02
 - Changed: Added SQLAlchemy models with UUIDs, UTC timestamps, and monotonic task event IDs. Added a shared SQLite engine with WAL and foreign key enforcement plus Alembic baseline revision `0001`. Installed SQLAlchemy 2.1.10 and Alembic 1.20.1 in `backend/.venv` after owner approval.

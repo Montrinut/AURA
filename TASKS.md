@@ -130,17 +130,18 @@ their phase with the next free number.
 - notes: SQLAlchemy defines the ORM models and SQLite connection policy. Alembic applies the versioned schema under ADR-003. From `backend/`, run `.venv\Scripts\alembic upgrade head` to migrate `aura.db` in the configured runtime directory.
 
 ### P1-03 Project registry and path guard
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-02
 - goal: Register allowed project roots and resolve file paths safely on Windows.
-- files: backend/app/security/paths.py, backend/app/projects.py, backend/tests/test_paths.py
+- files: backend/app/security/__init__.py, backend/app/security/paths.py, backend/app/projects.py, backend/tests/test_paths.py
 - acceptance:
   - Rejects traversal, out-of-root, UNC, `\\?\`, ADS, reserved device names, 8.3 short names, junctions/symlinks.
   - Blocks secret files (`.env*`, `*.pem`, `*.key`, `id_*`, credential dirs).
   - Project paths come from the registry by project ID, never from LLM text.
   - Security fixtures create real junctions in a temp dir (skipped with reason if not permitted).
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_paths.py`
+- notes: The registry resolves existing paths by active project ID. Real junction and hard-link fixtures passed. Windows denied creation of a real symbolic link (1314), and the simulated symlink metadata check passed.
 
 ### P1-04 Authentication: pairing and sessions
 - status: todo
