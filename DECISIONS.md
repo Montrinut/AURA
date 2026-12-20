@@ -1,0 +1,95 @@
+# Architecture Decision Records
+
+Format is defined in `AGENTS.md` §6. Newest decisions at the bottom.
+Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
+
+## ADR-001: Shared agent documentation system
+- Status: accepted
+- Date: 2026-12-20
+- Context: Development alternates between Claude Code and OpenAI Codex, which do not share memory.
+- Decision: `AGENTS.md` holds all rules (read natively by Codex); `CLAUDE.md` imports it. State is handed off only through `TASKS.md`, `PROGRESS.md`, and `DECISIONS.md` with strict, parseable formats.
+- Consequences: Agents must update these files every session. A dev dashboard can parse them.
+
+## ADR-002: Single backend process with in-process dispatcher
+- Status: accepted
+- Date: 2026-12-20
+- Context: 16 GB RAM laptop; plan forbids always-on Redis/Postgres/Docker.
+- Decision: One uvicorn process runs FastAPI plus an asyncio dispatcher loop backed by SQLite. No Celery, broker, or separate worker service.
+- Consequences: Simple to run and debug. Concurrency is limited (fine for single user). Crash recovery relies on lease + INTERRUPTED state.
+
+## ADR-003: SQLite WAL + SQLAlchemy + Alembic, single baseline migration
+- Status: accepted
+- Date: 2026-12-20
+- Context: Plan specifies SQLite/SQLAlchemy/Alembic; schema will churn early.
+- Decision: Keep the stack; maintain one baseline migration (regenerated) until the end of Phase 1, then only additive migrations.
+- Consequences: Less migration noise early; after Phase 1 data must be migrated properly.
+
+## ADR-004: SSE for server→client events, POST for commands
+- Status: accepted
+- Date: 2026-12-20
+- Context: Plan chooses SSE; WebSocket adds complexity without need.
+- Decision: SSE with monotonic `task_events.id` as event id and `Last-Event-ID` resume.
+- Consequences: Works through `tailscale serve`; one-directional is sufficient.
+
+## ADR-005: GPU slot — one GPU model loaded at a time
+- Status: accepted
+- Date: 2026-12-20
+- Context: 4 GB VRAM cannot hold Qwen3 4B plus a vision model plus KV cache.
+- Decision: Ollama with `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_NUM_PARALLEL=1`, short `keep_alive`; backend `GpuSlot` lock serialises chat, planner, and optional vision. Qwen3 planner calls use `think=false`.
+- Consequences: Requests may wait for model swaps (seconds). Predictable memory use.
+
+## ADR-006: Windows Job Objects for process-tree cancellation
+- Status: accepted
+- Date: 2026-12-20
+- Context: CLI workers spawn child processes (node, git, shells); killing the parent leaves orphans.
+- Decision: Assign every worker process to a Job Object with KILL_ON_JOB_CLOSE using `pywin32`; `psutil` descendant kill as fallback.
+- Consequences: Adds `pywin32` (native, Windows-only) dependency. Tests must spawn grandchildren to verify.
+
+## ADR-007: Isolated workspace copy is the security boundary for cloud workers
+- Status: accepted
+- Date: 2026-12-20
+- Context: `cwd` is not a boundary; provider sandboxes on Windows are limited and version-dependent.
+- Decision: Cloud workers always run in a fresh copy under `%LOCALAPPDATA%\AURA\workspaces\<task_id>` containing only approved files. Provider sandbox/permission flags are defence-in-depth. If isolation cannot be guaranteed, write/command modes stay disabled.
+- Consequences: Extra disk/IO per task; write tasks require a diff-and-apply step (Phase 6).
+
+## ADR-008: Remote access via `tailscale serve`, backend bound to localhost
+- Status: accepted
+- Date: 2026-12-20
+- Context: Plan requires private network access without public ports.
+- Decision: Backend binds `127.0.0.1` only; `tailscale serve` provides HTTPS on the tailnet. No binding to the Tailscale interface, no public Funnel.
+- Consequences: No firewall rule changes needed. Requires Tailscale on host and phone.
+
+## ADR-009: Pairing-code authentication with HttpOnly session cookies
+- Status: accepted
+- Date: 2026-12-20
+- Context: Plan requires app-level auth beyond network access, revocable sessions, CSRF protection.
+- Decision: Host prints a short-lived one-time pairing code; phone exchanges it for a random session id stored hashed in DB, sent as HttpOnly/Secure/SameSite=Strict cookie. Mutations require a CSRF header. Sessions revocable from the host.
+- Consequences: No passwords stored. Pairing requires physical access to the host console.
+
+## ADR-010: Desktop control via separate helper; UIA and Windows OCR before vision
+- Status: accepted
+- Date: 2026-12-20
+- Context: The architecture brief adds Windows UI Automation, OCR, and optional local vision models. The original plan (Phase 7) only mentions desktop preview and human/AI control handoff. This is a scope addition approved by the owner on 2026-12-20, placed in Phase 7.
+- Decision: Phase 7a is read-only: UIA tree + Windows built-in OCR (`Windows.Media.Ocr`), vision model opt-in and disabled by default (uses GPU slot). Phase 7b adds control via UIA patterns first, `SendInput` as fallback, with ownership lease, approvals, and emergency stop. Runs in a separate `desktop_helper` process in the interactive session.
+- Consequences: Structured, light-weight screen understanding fits the 4 GB VRAM budget. Thai OCR support must be verified; Tesseract is an opt-in fallback.
+
+## ADR-011: Defer Playwright to Phase 4
+- Status: accepted
+- Date: 2026-12-20
+- Context: Playwright browsers are large; there is no real UI until Phase 4.
+- Decision: Phases 0–3 use pytest and Vitest only. Playwright is introduced in Phase 4.
+- Consequences: Smaller setup; E2E coverage starts with the PWA.
+
+## ADR-012: Root-level technical docs
+- Status: accepted
+- Date: 2026-12-20
+- Context: Plan §6 lists `docs/architecture.md`; the agent brief requires `ARCHITECTURE.md`.
+- Decision: Use root `ARCHITECTURE.md`; `docs/` holds only `security.md` and `api.md` when they are written.
+- Consequences: One canonical architecture document.
+
+## ADR-013: Zero-dependency dev dashboard
+- Status: accepted
+- Date: 2026-12-20
+- Context: Owner wants a simple UI to watch vibe-coding progress.
+- Decision: `tools/devboard/` — Python stdlib HTTP server on 127.0.0.1:8765 plus one static HTML page; parses the shared docs and `git log`. Not part of the AURA product.
+- Consequences: Docs must keep the formats in `AGENTS.md` §6; parse failures appear as warnings.

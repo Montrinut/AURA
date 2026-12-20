@@ -1,0 +1,503 @@
+# TASKS
+
+Format is defined in `AGENTS.md` §6. Pick the first `todo` task whose
+dependencies are all `done`. Never reuse IDs. Add new tasks at the end of
+their phase with the next free number.
+
+## Phase 0 — Setup & spike
+
+### P0-00 Shared documentation system and dev dashboard
+- status: done
+- owner: claude
+- depends_on: -
+- goal: Create AGENTS/CLAUDE/ARCHITECTURE/TASKS/PROGRESS/DECISIONS/README and the zero-dependency devboard.
+- files: AGENTS.md, CLAUDE.md, ARCHITECTURE.md, TASKS.md, PROGRESS.md, DECISIONS.md, README.md, .gitignore, tools/devboard/, scripts/devboard.ps1
+- acceptance:
+  - All listed docs exist and follow AGENTS.md §6 formats.
+  - `python tools/devboard/devboard.py --check` parses all docs with zero warnings.
+  - Dashboard serves on 127.0.0.1:8765 and works without a git repo.
+- verify: `python tools/devboard/devboard.py --check`
+
+### P0-01 Initialize git repository
+- status: doing
+- owner: claude
+- depends_on: P0-00
+- goal: Turn the folder into a git repo with a sane .gitignore and an env template.
+- files: .gitignore, .env.example, .gitattributes
+- acceptance:
+  - `git init` done with owner approval; default branch `main`.
+  - `.gitignore` covers venvs, node_modules, dist, `.env`, SQLite files, logs.
+  - `.env.example` contains only placeholder, non-secret keys.
+  - `.gitattributes` normalises line endings (`* text=auto`, `*.ps1 text eol=crlf`).
+  - First commit contains docs only, made after owner approval.
+- verify: `git status --short`
+- notes: git init done 2026-12-20 (owner approved). .gitignore and secret scan verified. Waiting for owner approval of the initial commit. Git is installed at C:\Program Files\Git\cmd but not on PowerShell PATH.
+
+### P0-02 Backend skeleton and quality tooling
+- status: todo
+- owner: -
+- depends_on: P0-01
+- goal: Minimal FastAPI app with lint, typecheck, and test tooling.
+- files: backend/pyproject.toml, backend/app/main.py, backend/app/config.py, backend/tests/test_health.py
+- acceptance:
+  - Python 3.12 venv in `backend/.venv`; deps pinned with lower/upper bounds.
+  - `GET /health` returns `{"status":"ok"}` and nothing sensitive.
+  - ruff, mypy (strict on `app/`), pytest configured in pyproject.
+  - Server binds 127.0.0.1 by default.
+- verify: `cd backend; .venv\Scripts\python -m pytest; .venv\Scripts\ruff check .; .venv\Scripts\mypy app`
+
+### P0-03 Frontend skeleton
+- status: todo
+- owner: -
+- depends_on: P0-01
+- goal: Vite + React + TypeScript + Tailwind skeleton with Vitest.
+- files: frontend/package.json, frontend/vite.config.ts, frontend/src/main.tsx, frontend/src/App.tsx
+- acceptance:
+  - `npm run build` produces `frontend/dist`.
+  - `npm test` runs one passing Vitest test.
+  - Dev server proxies `/api` and `/health` to 127.0.0.1:8000.
+  - No UI beyond a placeholder page labelled "AURA (skeleton)".
+- verify: `cd frontend; npm test; npm run build`
+
+### P0-04 Read-only environment doctor script
+- status: todo
+- owner: -
+- depends_on: P0-01
+- goal: `scripts/doctor.ps1` reports versions/availability of required tools without installing anything.
+- files: scripts/doctor.ps1
+- acceptance:
+  - Checks python, node, git, ollama, nvidia-smi, codex, claude, tailscale.
+  - Prints OK / MISSING / VERSION per tool and exits 0 even if optional tools are missing.
+  - Never installs, logs in, or prints credentials or environment dumps.
+- verify: `powershell -ExecutionPolicy Bypass -File scripts/doctor.ps1`
+
+### P0-05 Ollama hardware spike
+- status: todo
+- owner: -
+- depends_on: P0-04
+- goal: Measure real Qwen3 4B (and 1.7B) latency and memory on the target laptop.
+- files: docs/spikes/ollama-spike.md, scripts/spike_ollama.py
+- acceptance:
+  - Script measures time-to-first-token, tokens/sec, VRAM/RAM peak for Thai and English prompts with `think=false`, num_ctx 2048/4096.
+  - Results recorded with Ollama version, model tag, driver version, AC/battery.
+  - Owner ran the model pull themselves; no numbers are estimated.
+  - Recommendation for default model and num_ctx written.
+- verify: `python scripts/spike_ollama.py --help`
+- notes: Needs the owner to install Ollama and pull models first.
+
+### P0-06 Owner-run CLI health checklist
+- status: todo
+- owner: -
+- depends_on: P0-04
+- goal: Document and record the results of the owner manually checking Codex and Claude Code CLI login/health.
+- files: docs/spikes/cli-health.md
+- acceptance:
+  - Records `--version` and relevant `--help` output (non-interactive flags, JSON output, sandbox/permission flags) for each installed CLI.
+  - Records whether the owner's subscription terms allow this automation (owner's own check).
+  - Unavailable CLIs are marked so and mock mode remains the default.
+- verify: `-`
+
+## Phase 1 — Local backend foundation
+
+### P1-01 Configuration and runtime paths
+- status: todo
+- owner: -
+- depends_on: P0-02
+- goal: Pydantic settings with precedence env > `%LOCALAPPDATA%\AURA\config.toml` > defaults.
+- files: backend/app/config.py, backend/tests/test_config.py
+- acceptance:
+  - Data dir defaults to `%LOCALAPPDATA%\AURA`, overridable; created on startup.
+  - Host defaults to 127.0.0.1; non-loopback host requires an explicit flag and logs a warning.
+  - Config never contains or logs secrets.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_config.py`
+
+### P1-02 Database models and baseline migration
+- status: todo
+- owner: -
+- depends_on: P1-01
+- goal: SQLAlchemy 2.x models for all plan §7 tables plus sessions; Alembic baseline; WAL mode.
+- files: backend/app/db/, backend/alembic/, backend/tests/test_db.py
+- acceptance:
+  - `alembic upgrade head` creates all tables and indexes `tasks(state)`, `task_events(task_id, id)`.
+  - WAL mode and foreign keys enabled on every connection.
+  - Tests use a temporary database.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_db.py`
+
+### P1-03 Project registry and path guard
+- status: todo
+- owner: -
+- depends_on: P1-02
+- goal: Register allowed project roots and resolve file paths safely on Windows.
+- files: backend/app/security/paths.py, backend/app/projects.py, backend/tests/test_paths.py
+- acceptance:
+  - Rejects traversal, out-of-root, UNC, `\\?\`, ADS, reserved device names, 8.3 short names, junctions/symlinks.
+  - Blocks secret files (`.env*`, `*.pem`, `*.key`, `id_*`, credential dirs).
+  - Project paths come from the registry by project ID, never from LLM text.
+  - Security fixtures create real junctions in a temp dir (skipped with reason if not permitted).
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_paths.py`
+
+### P1-04 Authentication: pairing and sessions
+- status: todo
+- owner: -
+- depends_on: P1-02
+- goal: One-time pairing code → hashed session in DB → HttpOnly cookie; CSRF on mutations.
+- files: backend/app/security/auth.py, backend/app/api/auth.py, backend/tests/test_auth.py
+- acceptance:
+  - Pairing code is single-use, expires (default 5 min), printed only on host console.
+  - Cookie is HttpOnly, SameSite=Strict, Secure when served over HTTPS.
+  - All `/api/v1/*` except pairing require a valid session; mutations require CSRF header.
+  - Revoke command invalidates sessions; CORS has no wildcard.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_auth.py`
+
+### P1-05 Task state machine
+- status: todo
+- owner: -
+- depends_on: P0-02
+- goal: Pure transition table for task states per ARCHITECTURE.md §4.
+- files: backend/app/execution/state_machine.py, backend/tests/test_state_machine.py
+- acceptance:
+  - Every allowed transition tested; every illegal transition raises.
+  - Terminal states have no outgoing transitions; no I/O in the module.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_state_machine.py`
+
+### P1-06 Persistent queue, events and recovery
+- status: todo
+- owner: -
+- depends_on: P1-02, P1-05
+- goal: SQLite-backed queue with leases, idempotency keys, events written atomically with transitions, crash recovery.
+- files: backend/app/execution/queue.py, backend/app/execution/events.py, backend/tests/test_queue.py
+- acceptance:
+  - Duplicate idempotency key returns the existing task.
+  - On startup, non-terminal tasks become INTERRUPTED and are not rerun.
+  - Lease expiry is detected; concurrency limits enforced (1 cloud, 1 local).
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_queue.py`
+
+### P1-07 MockWorker and dispatcher loop
+- status: todo
+- owner: -
+- depends_on: P1-06
+- goal: Worker protocol + MockWorker simulating progress, success, error, timeout, and cancel.
+- files: backend/app/workers/base.py, backend/app/workers/mock.py, backend/app/execution/dispatcher.py, backend/tests/test_dispatcher.py
+- acceptance:
+  - Mock results are labelled as mock in result payloads.
+  - Cancel moves task to CANCELLED and stops emission; timeout → TIMED_OUT.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_dispatcher.py`
+
+### P1-08 Task API and SSE stream
+- status: todo
+- owner: -
+- depends_on: P1-04, P1-07
+- goal: Task REST endpoints and resumable SSE per plan §7.
+- files: backend/app/api/tasks.py, backend/app/api/events.py, backend/tests/test_api_tasks.py
+- acceptance:
+  - POST creates task (202 + task_id); GET list/detail; POST cancel.
+  - SSE resumes from `Last-Event-ID` with no gaps or duplicates.
+  - Unauthenticated requests get 401.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_api_tasks.py`
+
+### P1-09 Policy engine and approvals
+- status: todo
+- owner: -
+- depends_on: P1-03, P1-06
+- goal: Default-deny policy table (plan §11) and scope-hash approvals with expiry.
+- files: backend/app/security/policy.py, backend/app/security/approvals.py, backend/app/api/approvals.py, backend/tests/test_policy.py
+- acceptance:
+  - Unknown tool/action denied. Disabled actions (delete, install, email, shell, admin) always denied.
+  - Approval bound to SHA-256 of task, action, worker, file/data scope; scope change invalidates it.
+  - Denied/expired approvals never execute; every decision audit-logged.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_policy.py`
+
+### P1-10 Process runner with Job Object cancellation
+- status: todo
+- owner: -
+- depends_on: P0-02
+- goal: Bounded async subprocess runner with streaming, timeout, max output, tree-kill.
+- files: backend/app/workers/process_runner.py, backend/tests/test_process_runner.py
+- acceptance:
+  - `shell=False`, explicit argv, explicit cwd and minimal env.
+  - Concurrent stdout/stderr reads; output truncated at max bytes with a flag.
+  - Cancel/timeout kills grandchildren (test spawns python → python → sleep).
+  - Test documents the Proactor event loop requirement.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_process_runner.py`
+- notes: Adds pywin32 (ADR-006).
+
+### P1-11 Phase 1 demo and review
+- status: todo
+- owner: -
+- depends_on: P1-08, P1-09, P1-10
+- goal: End-to-end demo: pair → create mock task → approval → SSE → result; restart recovery.
+- files: scripts/start.ps1, README.md
+- acceptance:
+  - Documented demo steps work on the owner's machine.
+  - Full test suite, lint, typecheck pass; Prompt F review done and issues triaged.
+- verify: `cd backend; .venv\Scripts\python -m pytest`
+
+## Phase 2 — Local chat & planner
+
+### P2-01 Ollama client and GPU slot
+- status: todo
+- owner: -
+- depends_on: P1-11, P0-05
+- goal: Async Ollama client (chat, streaming, structured format) guarded by the GpuSlot lock.
+- files: backend/app/workers/ollama.py, backend/app/monitoring/gpu_slot.py, backend/tests/test_ollama.py
+- acceptance:
+  - Uses model, num_ctx, keep_alive, think from config; tests use a fake HTTP server.
+  - Clear error when Ollama is down; no retries storm.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_ollama.py`
+
+### P2-02 Planner schema and validation
+- status: todo
+- owner: -
+- depends_on: P2-01
+- goal: Pydantic plan schema (plan §8) with enums, max 3 steps, DAG check, one repair attempt.
+- files: backend/app/schemas/plan.py, backend/app/agents/planner.py, backend/tests/test_planner.py
+- acceptance:
+  - Malformed JSON, unknown worker/tool/project, cycles are rejected.
+  - After failed repair → clarification response, never execution.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_planner.py`
+
+### P2-03 Tool registry with scoped local tools
+- status: todo
+- owner: -
+- depends_on: P1-09
+- goal: Registry with `get_system_status` and `list_project_files` (scoped by path guard).
+- files: backend/app/tools/, backend/tests/test_tools.py
+- acceptance:
+  - Unregistered tools cannot run; every tool call passes policy.
+  - System status uses psutil (+ nvidia-smi if present), no admin rights.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_tools.py`
+
+### P2-04 Chat API and conversation context
+- status: todo
+- owner: -
+- depends_on: P2-02, P2-03
+- goal: Conversation/message endpoints, recent-messages + summary context, auto/manual worker selection.
+- files: backend/app/api/chat.py, backend/app/agents/orchestrator.py, backend/tests/test_chat.py
+- acceptance:
+  - Simple chat answered locally; action intents produce plans that go through policy.
+  - Works with cloud workers offline; no chain-of-thought stored.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_chat.py`
+
+### P2-05 Thai/English routing fixtures
+- status: todo
+- owner: -
+- depends_on: P2-04
+- goal: At least 20 TH/EN prompts with expected intent/tool/worker outcomes.
+- files: evals/datasets/routing_basic.jsonl, backend/tests/test_routing_fixtures.py
+- acceptance:
+  - Deterministic tests with recorded LLM outputs; optional live run against real Ollama reports actual accuracy.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_routing_fixtures.py`
+
+## Phase 3 — Official CLI workers
+
+### P3-01 Isolated workspace export
+- status: todo
+- owner: -
+- depends_on: P2-05
+- goal: Copy only approved files into `%LOCALAPPDATA%\AURA\workspaces\<task_id>` and record the manifest (sha256).
+- files: backend/app/execution/workspace.py, backend/tests/test_workspace.py
+- acceptance:
+  - Secret/blocked files never copied; manifest equals approved scope exactly.
+  - Cleanup after task with retention option.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_workspace.py`
+
+### P3-02 Trusted executable resolution and health checks
+- status: todo
+- owner: -
+- depends_on: P1-10, P0-06
+- goal: Resolve codex/claude binaries (incl. npm .cmd shims → node + entry js) and report health states.
+- files: backend/app/workers/resolve.py, backend/tests/test_resolve.py
+- acceptance:
+  - Never executes via cmd.exe; health returns available/auth_required/unavailable/unknown honestly.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_resolve.py`
+
+### P3-03 Codex adapter
+- status: todo
+- owner: -
+- depends_on: P3-01, P3-02
+- goal: Read-only `codex exec --json` adapter with JSONL parsing and error normalisation.
+- files: backend/app/workers/codex.py, backend/tests/fixtures/codex/, backend/tests/test_codex.py
+- acceptance:
+  - Flags verified against installed `--help`; unknown events stored redacted.
+  - Auth failure, rate limit, timeout map to clear error codes.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_codex.py`
+
+### P3-04 Claude Code adapter
+- status: todo
+- owner: -
+- depends_on: P3-01, P3-02
+- goal: `claude -p --output-format stream-json` adapter with restricted allowed tools.
+- files: backend/app/workers/claude.py, backend/tests/fixtures/claude/, backend/tests/test_claude.py
+- acceptance:
+  - No bypass permission flags anywhere; read-only tool allowlist.
+  - Errors normalised like Codex adapter.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_claude.py`
+
+### P3-05 Manual read-only smoke tests
+- status: todo
+- owner: -
+- depends_on: P3-03, P3-04
+- goal: Owner-approved real run of each available CLI on a synthetic repo.
+- files: docs/spikes/cli-smoke.md
+- acceptance:
+  - Run only with explicit owner approval; results recorded verbatim; unavailable workers shown disabled.
+- verify: `-`
+
+## Phase 4 — Mobile PWA & remote connection
+
+### P4-01 App shell, auth screen and API client
+- status: todo
+- owner: -
+- depends_on: P1-11, P0-03
+- goal: Responsive shell with bottom nav (Chat/Tasks/Resources/Settings), pairing screen, typed API client.
+- files: frontend/src/
+- acceptance:
+  - CSRF header on mutations; session expiry handled; dark/light theme.
+- verify: `cd frontend; npm test; npm run build`
+
+### P4-02 Chat, tasks, task detail and approvals screens
+- status: todo
+- owner: -
+- depends_on: P4-01, P2-04
+- goal: Real event-driven screens with SSE reconnect and approval cards showing exact scope.
+- files: frontend/src/pages/, frontend/src/components/
+- acceptance:
+  - SSE resumes after reconnect without duplicate tasks; no fabricated metrics.
+- verify: `cd frontend; npm test; npm run build`
+
+### P4-03 Resources and settings screens
+- status: todo
+- owner: -
+- depends_on: P4-01, P2-03
+- goal: CPU/RAM/GPU/VRAM, worker availability (known/estimated/unknown), workspaces, CLI health.
+- files: frontend/src/pages/
+- acceptance:
+  - Unknown values shown as unknown; mock data visibly labelled.
+- verify: `cd frontend; npm test; npm run build`
+
+### P4-04 Serve PWA from backend; service worker
+- status: todo
+- owner: -
+- depends_on: P4-02, P4-03
+- goal: FastAPI serves `frontend/dist`; manifest + service worker caching app shell only.
+- files: backend/app/main.py, frontend/public/manifest.webmanifest
+- acceptance:
+  - Authenticated API responses never cached by the service worker.
+- verify: `cd backend; .venv\Scripts\python -m pytest`
+
+### P4-05 Tailscale serve guide and backup/retention
+- status: todo
+- owner: -
+- depends_on: P4-04
+- goal: Document `tailscale serve` setup; implement SQLite backup and log retention.
+- files: docs/security.md, backend/app/maintenance.py
+- acceptance:
+  - No public exposure; guide tested by owner on their phone off-LAN.
+  - Backup uses SQLite backup API; retention configurable.
+- verify: `cd backend; .venv\Scripts\python -m pytest`
+
+### P4-06 Playwright E2E and MVP acceptance
+- status: todo
+- owner: -
+- depends_on: P4-05
+- goal: Desktop + iPhone-size E2E of the MVP workflow; run plan §13 acceptance table.
+- files: frontend/e2e/
+- acceptance:
+  - Phone assigns task → approval → worker runs → result; reload keeps state.
+- verify: `cd frontend; npx playwright test`
+
+## Phase 5 — Adaptive scheduling
+
+### P5-01 Monitor and worker signals
+- status: todo
+- owner: -
+- depends_on: P4-06
+- goal: Periodic telemetry (psutil, nvidia-smi, battery) and rate-limit/availability signals.
+- files: backend/app/monitoring/
+- acceptance:
+  - Sampling interval configurable; overhead measured and logged.
+- verify: `cd backend; .venv\Scripts\python -m pytest`
+
+### P5-02 Router: hard constraints then scoring
+- status: todo
+- owner: -
+- depends_on: P5-01
+- goal: Pure router per plan §10 with explainable reason strings.
+- files: backend/app/routing/
+- acceptance:
+  - Unit test per hard constraint; unknown quota stays unknown (neutral + flag).
+- verify: `cd backend; .venv\Scripts\python -m pytest`
+
+### P5-03 Evaluation harness
+- status: todo
+- owner: -
+- depends_on: P5-02
+- goal: 40–60 task benchmark comparing local-only, fixed cloud, fixed rules, adaptive.
+- files: evals/run_eval.py, evals/datasets/
+- acceptance:
+  - Report contains only measured results with versions and conditions.
+- verify: `python evals/run_eval.py --help`
+
+## Phase 6 — Multi-agent verification & recovery
+
+### P6-01 Multi-step DAG execution
+- status: todo
+- owner: -
+- depends_on: P5-02
+- goal: Execute dependent steps with bounded handoff context and shared SQLite memory.
+- files: backend/app/agents/orchestrator.py
+- acceptance:
+  - Claude → Codex review workflow works with fixtures.
+- verify: `cd backend; .venv\Scripts\python -m pytest`
+
+### P6-02 Worktree changes, diff preview, apply and rollback
+- status: todo
+- owner: -
+- depends_on: P6-01
+- goal: Write tasks produce diffs in isolation; separate approval to apply; rollback snapshots.
+- files: backend/app/execution/checkpoints.py
+- acceptance:
+  - User edits never overwritten; conflicts detected; rollback restores only snapshotted files.
+- verify: `cd backend; .venv\Scripts\python -m pytest`
+
+## Phase 7 — Desktop understanding & shared control
+
+### P7-01 7a: desktop_helper process and IPC
+- status: todo
+- owner: -
+- depends_on: P4-06
+- goal: Separate helper in the interactive session with authenticated local IPC.
+- files: desktop_helper/
+- acceptance:
+  - Helper starts only by owner action; host shows an active indicator.
+- verify: `-`
+
+### P7-02 7a: UI Automation reader
+- status: todo
+- owner: -
+- depends_on: P7-01
+- goal: Read window list, focused element and bounded element tree via UIA.
+- files: desktop_helper/uia.py
+- acceptance:
+  - Output size bounded; password fields never read.
+- verify: `-`
+
+### P7-03 7a: Windows OCR and optional vision
+- status: todo
+- owner: -
+- depends_on: P7-01
+- goal: On-demand OCR via Windows.Media.Ocr; opt-in vision model behind GPU slot.
+- files: desktop_helper/ocr.py
+- acceptance:
+  - Thai OCR support verified and documented; vision disabled by default.
+- verify: `-`
+
+### P7-04 7b: Input control with ownership and emergency stop
+- status: todo
+- owner: -
+- depends_on: P7-02, P7-03
+- goal: UIA-pattern actions first, SendInput fallback; NONE/HUMAN/AI lease; emergency stop on host and phone.
+- files: desktop_helper/control.py
+- acceptance:
+  - Human input always wins; every action approved and audit-logged; stale lease releases control.
+- verify: `-`

@@ -1,0 +1,30 @@
+# PROGRESS
+
+Current phase: 0
+Next task: P0-01
+
+## Status summary
+
+- Planning and shared documentation are in place (P0-00).
+- Git repository initialised on `main`; initial commit pending owner approval (P0-01).
+- No application code exists yet. Mock mode will be the default once code exists.
+- Real integrations (Ollama, Codex CLI, Claude Code CLI, Tailscale) are untested on the owner's machine.
+
+## Known limitations / open questions
+
+- Subscription terms for Codex / Claude Code automation not yet verified by the owner (plan §15).
+- Qwen3 4B Thai quality and latency on the RTX 3050 Ti not yet measured (P0-05).
+- Windows built-in OCR Thai support not yet verified (P7-03).
+- Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
+
+## Session log
+
+### 2026-12-20 — claude — P0-01
+- Changed: `git init -b main` (owner approved). Added .gitattributes (LF normalisation, CRLF for .ps1/.cmd/.bat) and .env.example (placeholders only). devboard: git fallback path for when git is not on PATH.
+- Tests: `git check-ignore` → 12/12 sensitive/runtime paths ignored (.env, .env.local, venv, node_modules, dist, *.db, *.db-wal, logs, *.pem, *.key, .claude/settings.local.json, __pycache__); 15/15 source/doc paths stay tracked (incl. .env.example). Secret scan of the 14 files to commit (API key/token/private key patterns, emails, user paths, IPs) → no hits. `python tools/devboard/devboard.py --check` → OK, 0 warnings; git detected ("no commits yet").
+- Next: owner approval of the initial commit, then P0-01 → done. Do not start P0-02 until approved.
+
+### 2026-12-20 — claude — P0-00
+- Changed: Created AGENTS.md, CLAUDE.md, ARCHITECTURE.md, TASKS.md, PROGRESS.md, DECISIONS.md (ADR-001..013), README.md, .gitignore, tools/devboard/, scripts/devboard.ps1. Architecture review approved by owner.
+- Tests: `python tools/devboard/devboard.py --check` → OK, 0 warnings (8 phases, 43 tasks, 13 ADRs). Negative test with a malformed TASKS.md/PROGRESS.md → 12 warnings, exit 1 (found and fixed a UTF-8 BOM bug). HTTP smoke: `/` 200, `/api/status` 200, foreign Host header 403, unknown path 404. Browser rendering not checked by the agent. No app tests exist yet.
+- Next: P0-01 (git init, needs owner approval)

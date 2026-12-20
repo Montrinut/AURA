@@ -1,0 +1,243 @@
+# AURA — Architecture
+
+> Technical design derived from `AURA_PROJECT_PLAN.md` (v0.1). Deviations from
+> that plan are recorded in `DECISIONS.md`. Status: **design only — nothing is
+> implemented yet** (see `PROGRESS.md`).
+
+## 1. Goals and constraints
+
+- Personal, single-user AI command center running on the owner's Windows PC,
+  controlled from a phone over a private network.
+- Local LLM (Ollama, Qwen3 4B) handles conversation and proposes plans; the
+  backend enforces policy and performs all actions.
+- Delegates coding work to the **official** Codex CLI and Claude Code CLI.
+- Windows-first, local-first, minimal resource use.
+
+| Resource | Value | Budget rule |
+|---|---|---|
+| CPU | Ryzen 7 5800HS (8C/16T) | Backend idle < 2% CPU |
+| RAM | 16 GB | Backend + DB < 300 MB; Ollama model < 4 GB RAM spill |
+| GPU | RTX 3050 Ti Laptop, 4 GB VRAM | **One** model loaded at a time (GPU slot) |
+| Power | Laptop | Defer heavy local inference on battery (configurable) |
+
+## 2. Component overview
+
+```mermaid
+flowchart TD
+    U[Mobile PWA / Desktop browser] -->|tailscale serve HTTPS| API
+    subgraph Host["Windows host — single Python process (uvicorn, 127.0.0.1)"]
+      API[FastAPI: auth, REST, SSE, static files]
+      ORC[Orchestrator / state machine]
+      PLN[Planner: Ollama client + schema]
+      POL[Policy & approval engine]
+      RT[Router: rules → scoring]
+      Q[Persistent queue + dispatcher loop]
+      TR[Tool registry]
+      MON[Monitor: psutil / nvidia-smi]
+      RUN[Process runner + Job Object]
+      GPU[GPU slot lock]
+      DB[(SQLite WAL)]
+    end
+    API --> ORC --> PLN --> GPU
+    ORC --> POL --> RT --> Q
+    MON --> RT
+    Q --> TR
+    Q --> W1[MockWorker]
+    Q --> RUN --> W2[Codex CLI] & W3[Claude Code CLI]
+    ORC --> DB
+    API --> DB
+    DH[desktop_helper process — Phase 7] -. local IPC .-> TR
+```
+
+### Responsibilities
+
+| Component | Module (planned) | Responsibility |
+|---|---|---|
+| API | `backend/app/api/` | Auth, request validation, REST, SSE, serve built PWA |
+| Orchestrator | `app/agents/orchestrator.py` | Drives the task state machine; never trusts LLM output |
+| Planner | `app/agents/planner.py` | Calls Ollama with a Pydantic JSON schema; 1 repair attempt |
+| Policy | `app/security/policy.py` | Default-deny checks on tool, path, data sensitivity, action |
+| Approvals | `app/security/approvals.py` | Scope-hash approvals with expiry |
+| Router | `app/routing/` | Hard constraints filter, then deterministic ranking |
+| Queue | `app/execution/queue.py` | SQLite-backed queue, lease, cancel, timeout, recovery |
+| Tools | `app/tools/` | Deterministic local tools (system status, scoped file list) |
+| Workers | `app/workers/` | Uniform `Worker` interface; mock, Ollama, Codex, Claude adapters |
+| Runner | `app/workers/process_runner.py` | Bounded subprocess streaming, Job Object tree-kill |
+| Monitor | `app/monitoring/` | CPU/RAM/GPU/VRAM, battery, worker health |
+| Desktop helper | `desktop_helper/` (Phase 7) | UIA tree, Windows OCR, optional vision; separate process |
+
+## 3. Process model
+
+- **One backend process** (`uvicorn app.main:app --host 127.0.0.1`), no
+  `--reload` in normal runs (see §9). Inside it:
+  - FastAPI request handlers.
+  - One asyncio **dispatcher loop** that leases tasks from SQLite and runs at
+    most `1` cloud worker job and `1` local LLM job concurrently (MVP).
+- Ollama runs as its own service (installed by the owner).
+- The built PWA (`frontend/dist`) is served by FastAPI; Node is only needed in
+  development.
+- Runtime data lives in `%LOCALAPPDATA%\AURA\` (`aura.db`, `logs/`,
+  `workspaces/`, `config.toml`). Never inside the repo.
+
+## 4. Task lifecycle
+
+```text
+QUEUED → PLANNING → WAITING_APPROVAL → READY → RUNNING → VERIFYING → SUCCEEDED
+              └────────────────────→ READY            (policy allows, no approval needed)
+RUNNING | VERIFYING → FAILED | TIMED_OUT
+WAITING_APPROVAL → DENIED | EXPIRED
+any non-terminal → CANCEL_REQUESTED → CANCELLED
+non-terminal at startup (crash recovery) → INTERRUPTED  (manual retry only)
+```
+
+- The state machine is a pure function `transition(state, event) -> state`
+  with an explicit allowed-transition table; illegal transitions raise.
+- Every transition writes a `task_events` row in the same DB transaction.
+- Tasks with uncertain side effects are never retried automatically.
+- Idempotency: `POST /messages` requires a client `idempotency_key`; a repeat
+  key returns the existing task.
+
+## 5. Data model
+
+Tables per plan §7: `conversations, messages, projects, tasks, task_steps,
+task_events, approvals, artifacts, worker_status, telemetry, audit_logs`, plus
+`sessions` (auth).
+
+- UUID primary keys; `task_events.id` is an autoincrement integer used as the
+  SSE event id.
+- UTC timestamps. Indexes: `tasks(state)`, `task_events(task_id, id)`.
+- No secrets, provider tokens, or full environment dumps stored anywhere.
+- SQLite in WAL mode; SQLAlchemy 2.x + Alembic (one baseline migration until
+  the schema stabilises).
+- Retention: verbose logs 30 days (configurable); nightly online backup of
+  `aura.db` via SQLite backup API (Phase 4 task).
+
+## 6. API (v1)
+
+Per plan §7 (`/api/v1/...`), plus:
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/v1/auth/pair` | Exchange one-time pairing code → session cookie |
+| POST | `/api/v1/auth/logout` | Revoke current session |
+| GET | `/api/v1/tasks/{id}/events` | SSE, resumable with `Last-Event-ID` |
+| GET | `/health` | Liveness only, no sensitive data, no auth |
+
+All state-changing requests need the session cookie **and** a CSRF header.
+
+## 7. Local LLM and GPU slot
+
+- Ollama config: `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_NUM_PARALLEL=1`,
+  `keep_alive` ≈ 5 min, `num_ctx` 4096 (tune after Phase 0 spike).
+- Planner calls use `format=<JSON schema>` and `think=false` for Qwen3.
+- A backend `GpuSlot` asyncio lock serialises every GPU consumer (chat LLM,
+  planner, optional vision model). Requests wait or are deferred; they never
+  load a second model concurrently.
+- If Ollama is unreachable: chat returns a clear error and the UI offers
+  explicit worker selection; deterministic tools still work.
+
+## 8. Workers
+
+```python
+class Worker(Protocol):
+    name: str
+    async def health(self) -> WorkerHealth: ...
+    async def run(self, req: WorkerRequest, emit: EventSink) -> WorkerResult: ...
+    async def cancel(self, task_id: str) -> None: ...
+```
+
+- `MockWorker` first; all automated tests use it or recorded fixtures.
+- Health states: `available | auth_required | rate_limited | unavailable |
+  disabled | unknown`. Quotas are shown only when the provider reports them.
+- Codex: `codex exec --json --sandbox read-only ...` (verify flags against the
+  installed version's `--help`).
+- Claude Code: `claude -p --output-format stream-json` with a restricted
+  `--allowedTools` list and a supported non-bypass permission mode.
+- **Isolation**: cloud workers always run inside an isolated copy under
+  `%LOCALAPPDATA%\AURA\workspaces\<task_id>\` that contains only the files the
+  owner approved. The provider sandbox is defence-in-depth, not the boundary.
+- No automatic fallback to paid APIs. No credential reuse outside official CLIs.
+
+## 9. Windows-specific design
+
+- **Event loop**: asyncio subprocesses require the Proactor event loop (default
+  on Windows). `uvicorn --reload` can switch to a selector loop and break
+  subprocesses → Phase 1 includes a test; dev reload is only for API work.
+- **Process tree**: each worker process is assigned to a Job Object with
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (via `pywin32`); cancel closes the job.
+  Fallback: `psutil` descendant kill. Verified by tests that spawn grandchildren.
+- **Executables**: resolve `codex`/`claude` once at startup to trusted absolute
+  paths. npm `.cmd` shims are resolved to `node.exe <entry.js>`; never launch
+  through `cmd.exe /c` with untrusted arguments.
+- **Paths**: canonicalise with `Path.resolve(strict=True)`; reject UNC, `\\?\`,
+  alternate data streams (`:` after drive), reserved device names, 8.3 short
+  names, and any component that is a reparse point (junction/symlink); then
+  require the result to be inside a registered project root.
+- **Sleep**: call `SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED)`
+  only while a task is RUNNING; clear it afterwards.
+- **Battery**: monitor reports AC/battery; router may defer local LLM jobs.
+
+## 10. Security architecture
+
+| Layer | Control |
+|---|---|
+| Network | Bind `127.0.0.1`; phone reaches host via `tailscale serve` (HTTPS, tailnet only). No public tunnels. |
+| Auth | One-time pairing code printed on host console → random session id in HttpOnly, Secure, SameSite=Strict cookie; sessions revocable from host. CSRF header on mutations. Strict CORS (same origin only). |
+| Policy | Default-deny rule table (plan §11). LLM output is only a proposal. |
+| Approvals | Bound to SHA-256 of {task, action, worker, file scope, data scope}, with expiry. Any scope change → new approval. |
+| Files | Path guard (§9) + secret denylist (`.env*`, `*.pem`, `*.key`, `id_*`, credential dirs). |
+| Data egress | Exact file list shown before any cloud dispatch. Redaction of secrets in prompts, logs, events. |
+| Audit | Append-only `audit_logs` for auth, approvals, dispatch, cancel, desktop actions. |
+| Limits | Max 3 plan steps, per-task timeout, max output bytes, 1 repair attempt, no auto-retry of side-effecting tasks. |
+| Emergency stop | Stops dispatch, cancels active jobs, revokes desktop control. |
+
+Threat model: see plan §11. Security tests start in Phase 1.
+
+## 11. Desktop control (Phase 7)
+
+Separate `desktop_helper` process running in the owner's interactive session,
+talking to the backend over local IPC (named pipe or localhost with a shared
+secret). The backend never touches the desktop directly.
+
+- **7a — read-only**
+  - Windows UI Automation (`uiautomation`/`comtypes`): window list, focused
+    element, element tree summaries (names, roles, bounding boxes).
+  - OCR: Windows built-in `Windows.Media.Ocr` via `winrt` (no GPU, no extra
+    model). Thai support must be verified; fallback is Tesseract (opt-in).
+  - Optional local vision model (e.g. a small VL model in Ollama), **disabled
+    by default**, must acquire the GPU slot.
+  - Screenshots only on explicit request, never continuous; host shows an
+    indicator while capturing.
+- **7b — control (after 7a is accepted)**
+  - Prefer UIA patterns (Invoke, Value, Toggle) over raw input; `SendInput`
+    only as fallback.
+  - Input ownership `NONE | HUMAN | AI` with lease + heartbeat; human input
+    always wins; AI never takes control back automatically.
+  - Every action passes policy + approval and is audit-logged.
+
+## 12. Frontend
+
+React + TypeScript + Vite + Tailwind, built to static files. Screens: Chat,
+Tasks, Task detail, Approvals, Resources, Settings (plan §4). SSE with
+`Last-Event-ID` reconnect. The service worker caches only the app shell, never
+authenticated API responses. Mock data must be visibly labelled.
+
+## 13. Testing strategy
+
+| Level | Tooling | When |
+|---|---|---|
+| Unit (pure logic) | pytest | From Phase 1 |
+| API / integration | pytest + httpx ASGI client, temp SQLite | From Phase 1 |
+| Security fixtures | pytest (traversal, junction, secrets, scope mutation, auth) | From Phase 1 |
+| Worker adapters | Recorded JSON/JSONL fixtures | Phase 3 |
+| Frontend unit | Vitest | From Phase 0 skeleton |
+| E2E / mobile layout | Playwright | Phase 4 |
+| Evaluation | `evals/run_eval.py` | Phase 5 |
+
+Normal test runs never call real cloud services.
+
+## 14. Dev tooling (not part of AURA)
+
+`tools/devboard/` — a zero-dependency local dashboard that parses
+`TASKS.md`, `PROGRESS.md`, `DECISIONS.md` and `git log` to show development
+progress. Run `python tools/devboard/devboard.py` → http://127.0.0.1:8765.

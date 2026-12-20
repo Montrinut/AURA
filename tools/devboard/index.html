@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AURA Devboard</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #667085; --line: #e4e7ec;
+    --todo: #98a2b3; --doing: #2e90fa; --blocked: #f04438; --done: #12b76a; --accent: #6941c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --panel: #171a21; --text: #e6e8ee; --muted: #98a2b3; --line: #2a2f3a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, "Segoe UI", "Leelawadee UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel); display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  header h1 { margin: 0; font-size: 18px; }
+  header .meta { color: var(--muted); font-size: 12px; margin-left: auto; text-align: right; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 20px; grid-template-columns: 2fr 1fr; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  section h2 { margin: 0 0 12px; font-size: 15px; }
+  .span2 { grid-column: 1 / -1; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .kpi .v { font-size: 22px; font-weight: 600; }
+  .kpi .l { color: var(--muted); font-size: 12px; }
+  .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); }
+  .bar span { display: block; height: 100%; }
+  .s-done { background: var(--done); } .s-doing { background: var(--doing); }
+  .s-blocked { background: var(--blocked); } .s-todo { background: var(--todo); }
+  .phase { display: grid; grid-template-columns: 220px 1fr 70px; gap: 12px; align-items: center; padding: 6px 0; }
+  .phase .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phase .c { color: var(--muted); font-size: 12px; text-align: right; }
+  .phase.current .n { font-weight: 600; color: var(--accent); }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .filters button, .filters input { font: inherit; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+  .filters input { border-radius: 6px; cursor: text; flex: 1; min-width: 160px; }
+  .filters button.on { background: var(--text); color: var(--panel); }
+  .task { border-top: 1px solid var(--line); padding: 8px 2px; cursor: pointer; }
+  .task:first-child { border-top: 0; }
+  .task .row { display: flex; gap: 10px; align-items: baseline; }
+  .task .id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); min-width: 52px; }
+  .task .t { flex: 1; }
+  .pill { font-size: 11px; padding: 1px 8px; border-radius: 999px; color: #fff; white-space: nowrap; }
+  .ready { font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px; }
+  .detail { display: none; margin: 8px 0 4px 62px; color: var(--muted); font-size: 13px; }
+  .task.open .detail { display: block; }
+  .detail b { color: var(--text); font-weight: 600; }
+  .detail ul { margin: 4px 0; padding-left: 18px; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--line); padding: 1px 4px; border-radius: 4px; }
+  .session { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin-bottom: 12px; }
+  .session .h { font-weight: 600; }
+  .session ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .list { margin: 0; padding: 0; list-style: none; }
+  .list li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .list li:first-child { border-top: 0; }
+  .muted { color: var(--muted); }
+  .warn { border-color: var(--blocked); }
+  .warn li { color: var(--blocked); }
+  .err { background: var(--blocked); color: #fff; padding: 8px 24px; display: none; }
+</style>
+</head>
+<body>
+<div class="err" id="err"></div>
+<header>
+  <h1>AURA Devboard</h1>
+  <span class="muted">ดูความคืบหน้าการ vibe code</span>
+  <div class="meta"><div id="updated">กำลังโหลด…</div><div>รีเฟรชอัตโนมัติทุก 5 วินาที</div></div>
+</header>
+<main>
+  <section class="span2">
+    <div class="kpis" id="kpis"></div>
+    <div style="margin-top:14px" class="bar" id="overall"></div>
+  </section>
+
+  <section>
+    <h2>ความคืบหน้าแต่ละ Phase</h2>
+    <div id="phases"></div>
+  </section>
+
+  <section>
+    <h2>สรุปสถานะ</h2>
+    <ul class="list" id="summary"></ul>
+  </section>
+
+  <section>
+    <h2>งาน (Tasks)</h2>
+    <div class="filters" id="filters"></div>
+    <div id="tasks"></div>
+  </section>
+
+  <div style="display:grid;gap:20px;align-content:start">
+    <section id="warnbox" hidden class="warn">
+      <h2>คำเตือนจากการอ่านไฟล์</h2>
+      <ul class="list" id="warnings"></ul>
+    </section>
+    <section>
+      <h2>บันทึกการทำงานล่าสุด</h2>
+      <div id="sessions"></div>
+    </section>
+    <section>
+      <h2>Git commits ล่าสุด</h2>
+      <ul class="list" id="commits"></ul>
+    </section>
+    <section>
+      <h2>Decisions (ADR)</h2>
+      <ul class="list" id="adrs"></ul>
+    </section>
+  </div>
+</main>
+<script>
+const LABEL = { todo: "รอทำ", doing: "กำลังทำ", blocked: "ติดปัญหา", done: "เสร็จ", unknown: "ไม่ทราบ" };
+const COLOR = { todo: "var(--todo)", doing: "var(--doing)", blocked: "var(--blocked)", done: "var(--done)", unknown: "var(--todo)" };
+let filter = "all", query = "";
+const openTasks = new Set();
+let last = null;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inlineCode = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+const fmtTime = iso => { try { return new Date(iso).toLocaleString("th-TH"); } catch { return iso; } };
+
+function bar(counts, total) {
+  if (!total) return "";
+  return ["done", "doing", "blocked", "todo"].map(s =>
+    counts[s] ? `<span class="s-${s}" style="width:${(counts[s] / total) * 100}%" title="${LABEL[s]} ${counts[s]}"></span>` : ""
+  ).join("");
+}
+
+function render(d) {
+  last = d;
+  const t = d.totals, total = d.task_count, pct = total ? Math.round((t.done / total) * 100) : 0;
+  const p = d.progress;
+  document.getElementById("updated").textContent = "อัปเดต " + fmtTime(d.generated_at);
+  document.getElementById("kpis").innerHTML = [
+    [pct + "%", `เสร็จแล้ว ${t.done}/${total} งาน`],
+    [p.current_phase ?? "?", "Phase ปัจจุบัน"],
+    [p.next_task ?? "?", "งานถัดไป"],
+    [t.doing, "กำลังทำ"],
+    [t.blocked, "ติดปัญหา"],
+  ].map(([v, l]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+  document.getElementById("overall").innerHTML = bar(t, total);
+
+  document.getElementById("phases").innerHTML = d.phases.map(ph => `
+    <div class="phase ${ph.id === p.current_phase ? "current" : ""}">
+      <div class="n" title="${esc(ph.title)}">Phase ${esc(ph.id)} — ${esc(ph.title)}</div>
+      <div class="bar">${bar(ph.counts, ph.total)}</div>
+      <div class="c">${ph.counts.done}/${ph.total}</div>
+    </div>`).join("");
+
+  document.getElementById("summary").innerHTML =
+    (p.summary.length ? p.summary : ["(ไม่มี)"]).map(s => `<li>${inlineCode(s)}</li>`).join("");
+
+  renderFilters();
+  renderTasks();
+
+  const w = d.warnings;
+  document.getElementById("warnbox").hidden = !w.length;
+  document.getElementById("warnings").innerHTML = w.map(x => `<li>${esc(x)}</li>`).join("");
+
+  document.getElementById("sessions").innerHTML = p.sessions.slice(0, 5).map(s => `
+    <div class="session"><div class="h">${esc(s.date)} · ${esc(s.agent)} · ${esc(s.tasks)}</div>
+    <ul>${s.items.map(i => `<li>${inlineCode(i)}</li>`).join("")}</ul></div>`).join("")
+    || `<div class="muted">ยังไม่มีบันทึก</div>`;
+
+  const g = d.git;
+  document.getElementById("commits").innerHTML = g.commits.length
+    ? g.commits.map(c => `<li><code>${esc(c.hash)}</code> ${esc(c.subject)}<div class="muted">${esc(c.author)} · ${fmtTime(c.date)}</div></li>`).join("")
+    : `<li class="muted">${esc(g.reason || "ไม่มี commit")}</li>`;
+
+  document.getElementById("adrs").innerHTML = d.decisions.slice().reverse().map(a =>
+    `<li><b>${esc(a.id)}</b> ${esc(a.title)}<div class="muted">${esc(a.status)} · ${esc(a.date)}</div></li>`).join("");
+}
+
+function renderFilters() {
+  const t = last.totals;
+  const opts = [["all", `ทั้งหมด ${last.task_count}`], ["ready", "พร้อมทำ"],
+    ...["doing", "blocked", "todo", "done"].map(s => [s, `${LABEL[s]} ${t[s]}`])];
+  const el = document.getElementById("filters");
+  const hadFocus = document.activeElement?.id === "q";
+  el.innerHTML = opts.map(([k, l]) => `<button data-f="${k}" class="${filter === k ? "on" : ""}">${esc(l)}</button>`).join("")
+    + `<input id="q" placeholder="ค้นหา ID / ชื่องาน" value="${esc(query)}">`;
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { filter = b.dataset.f; renderFilters(); renderTasks(); });
+  const q = document.getElementById("q");
+  q.oninput = () => { query = q.value; renderTasks(); };
+  if (hadFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+}
+
+function renderTasks() {
+  const q = query.trim().toLowerCase();
+  const rows = last.phases.flatMap(ph => ph.tasks).filter(t =>
+    (filter === "all" || (filter === "ready" ? t.ready : t.status === filter)) &&
+    (!q || (t.id + " " + t.title).toLowerCase().includes(q)));
+  const el = document.getElementById("tasks");
+  el.innerHTML = rows.map(t => `
+    <div class="task ${openTasks.has(t.id) ? "open" : ""}" data-id="${esc(t.id)}">
+      <div class="row">
+        <span class="id">${esc(t.id)}</span>
+        <span class="t">${esc(t.title)} ${t.ready ? '<span class="ready">พร้อมทำ</span>' : ""}</span>
+        ${t.owner && t.owner !== "-" ? `<span class="muted">${esc(t.owner)}</span>` : ""}
+        <span class="pill" style="background:${COLOR[t.status]}">${LABEL[t.status] ?? esc(t.status)}</span>
+      </div>
+      <div class="detail">
+        <div><b>เป้าหมาย:</b> ${inlineCode(t.goal)}</div>
+        <div><b>ขึ้นกับ:</b> ${t.depends_on.length ? t.depends_on.map(esc).join(", ") : "-"}</div>
+        ${t.files ? `<div><b>ไฟล์:</b> ${inlineCode(t.files)}</div>` : ""}
+        ${t.acceptance.length ? `<div><b>เกณฑ์ผ่าน:</b><ul>${t.acceptance.map(a => `<li>${inlineCode(a)}</li>`).join("")}</ul></div>` : ""}
+        ${t.verify ? `<div><b>วิธีตรวจ:</b> ${inlineCode(t.verify)}</div>` : ""}
+        ${t.notes ? `<div><b>หมายเหตุ:</b> ${inlineCode(t.notes)}</div>` : ""}
+      </div>
+    </div>`).join("") || `<div class="muted">ไม่มีงานที่ตรงเงื่อนไข</div>`;
+  el.querySelectorAll(".task").forEach(n => n.onclick = () => {
+    const id = n.dataset.id;
+    openTasks.has(id) ? openTasks.delete(id) : openTasks.add(id);
+    n.classList.toggle("open");
+  });
+}
+
+async function refresh() {
+  const err = document.getElementById("err");
+  try {
+    const r = await fetch("/api/status", { cache: "no-store" });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    err.style.display = "none";
+    render(d);
+  } catch (e) {
+    err.textContent = "โหลดข้อมูลไม่ได้: " + e.message + " (devboard.py ยังรันอยู่ไหม?)";
+    err.style.display = "block";
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
