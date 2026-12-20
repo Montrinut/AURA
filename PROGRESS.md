@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 1
-Next task: P1-05
+Next task: P1-06
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-03 commit `53245cc`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-04 commit `eac092b`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -16,6 +16,7 @@ Next task: P1-05
 - The SQLite baseline defines 12 application tables, including sessions, and the required task and SSE indexes (P1-02).
 - The Windows project registry resolves existing paths against active roots by project ID (P1-03).
 - The API uses console pairing, hashed SQLite sessions, and CSRF protection (P1-04).
+- The task state machine defines pure transition rules for planning, approval, execution, cancellation, and crash recovery (P1-05).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -27,6 +28,12 @@ Next task: P1-05
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P1-05
+- Changed: Added typed task states and events, a pure transition table, and terminal-state classification. Covered every state and event pair, including interruption of tasks with cancellation pending.
+- Tests: From `backend/`, `.venv\Scripts\python -m pytest tests/test_state_machine.py -W error` → 199 passed. `.venv\Scripts\python -m pytest -ra --tb=short -W error` → 282 passed, 1 skipped (existing Windows symlink privilege limitation). `.venv\Scripts\ruff check .` → passed. `.venv\Scripts\mypy app` → no issues in 14 source files.
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P1-05 done and P1-06 next.
+- Next: P1-06 (persistent queue, events, and recovery), pending owner approval.
 
 ### 2026-12-20 — codex — P1-04
 - Changed: Added five-minute single-use console pairing, hashed 12-hour sessions with HttpOnly cookies, the API authentication and CSRF gate, session recovery and logout endpoints, and host-wide revocation. Used the existing session schema and dependencies.

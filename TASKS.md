@@ -158,15 +158,16 @@ their phase with the next free number.
 - notes: The interactive entry point issues the pairing code after database migration. The host command `python -m app.main --revoke-sessions` revokes active sessions without starting a server. Authentication uses the existing sessions table and standard library primitives.
 
 ### P1-05 Task state machine
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P0-02
 - goal: Pure transition table for task states per ARCHITECTURE.md §4.
-- files: backend/app/execution/state_machine.py, backend/tests/test_state_machine.py
+- files: backend/app/execution/__init__.py, backend/app/execution/state_machine.py, backend/tests/test_state_machine.py
 - acceptance:
   - Every allowed transition tested; every illegal transition raises.
   - Terminal states have no outgoing transitions; no I/O in the module.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_state_machine.py`
+- notes: Covers all 196 state and event pairs (27 allowed). Cancellation in progress can complete or be interrupted by crash recovery. A repeated cancellation request is invalid at the state machine boundary.
 
 ### P1-06 Persistent queue, events and recovery
 - status: todo
