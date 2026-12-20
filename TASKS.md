@@ -144,17 +144,18 @@ their phase with the next free number.
 - notes: The registry resolves existing paths by active project ID. Real junction and hard-link fixtures passed. Windows denied creation of a real symbolic link (1314), and the simulated symlink metadata check passed.
 
 ### P1-04 Authentication: pairing and sessions
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-02
 - goal: One-time pairing code → hashed session in DB → HttpOnly cookie; CSRF on mutations.
-- files: backend/app/security/auth.py, backend/app/api/auth.py, backend/tests/test_auth.py
+- files: backend/app/security/auth.py, backend/app/api/__init__.py, backend/app/api/auth.py, backend/app/main.py, backend/tests/test_auth.py, backend/tests/test_config.py, ARCHITECTURE.md
 - acceptance:
   - Pairing code is single-use, expires (default 5 min), printed only on host console.
   - Cookie is HttpOnly, SameSite=Strict, Secure when served over HTTPS.
   - All `/api/v1/*` except pairing require a valid session; mutations require CSRF header.
   - Revoke command invalidates sessions; CORS has no wildcard.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_auth.py`
+- notes: The interactive entry point issues the pairing code after database migration. The host command `python -m app.main --revoke-sessions` revokes active sessions without starting a server. Authentication uses the existing sessions table and standard library primitives.
 
 ### P1-05 Task state machine
 - status: todo

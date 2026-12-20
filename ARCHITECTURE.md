@@ -125,11 +125,22 @@ Per plan §7 (`/api/v1/...`), plus:
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/v1/auth/pair` | Exchange one-time pairing code → session cookie |
+| GET | `/api/v1/auth/session` | Recover the session's CSRF token after a client reload |
 | POST | `/api/v1/auth/logout` | Revoke current session |
 | GET | `/api/v1/tasks/{id}/events` | SSE, resumable with `Last-Event-ID` |
 | GET | `/health` | Liveness only, no sensitive data, no auth |
 
-All state-changing requests need the session cookie **and** a CSRF header.
+The pairing endpoint accepts the console code in a JSON body. The interactive
+backend startup prints a single-use code that expires in five minutes. Run
+`alembic upgrade head` before pairing and restart the backend from its host
+console to issue a new code. Sessions expire after 12 hours.
+
+Other `/api/v1` requests require the session cookie. Mutations also require
+the session's `X-CSRF-Token` header, returned as `csrf_token` by pairing and
+the session endpoint. Cookies are host-only, HttpOnly, SameSite=Strict, and
+Secure for HTTPS. The backend trusts forwarded scheme information from
+loopback proxies. From `backend/`, run `python -m app.main --revoke-sessions`
+to revoke active sessions in the configured database.
 
 ## 7. Local LLM and GPU slot
 

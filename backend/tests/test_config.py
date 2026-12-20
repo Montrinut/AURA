@@ -65,7 +65,13 @@ def test_cli_passes_loopback_settings_to_uvicorn(default_data_dir: Path) -> None
         main()
 
     assert run.call_count == 1
-    assert run.call_args.kwargs == {"host": "127.0.0.1", "port": 8000}
+    assert run.call_args.kwargs == {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "proxy_headers": True,
+        "forwarded_allow_ips": "127.0.0.1,::1",
+        "access_log": False,
+    }
     assert not default_data_dir.exists()
 
 
@@ -91,7 +97,8 @@ def test_cli_requires_flag_for_non_loopback_host(
 
         main(["--allow-non-loopback"])
         assert run.call_count == 1
-        assert run.call_args.kwargs == {"host": "192.0.2.10", "port": 9000}
+        assert run.call_args.kwargs["host"] == "192.0.2.10"
+        assert run.call_args.kwargs["port"] == 9000
         assert "listen on a non-loopback address" in caplog.text
 
 

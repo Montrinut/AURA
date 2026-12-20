@@ -4,14 +4,31 @@ import argparse
 import sys
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
+from sqlalchemy import inspect
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.auth import enforce_api_auth
+from app.api.auth import router as auth_router
 from app.config import ConfigurationError, Settings, load_settings
+from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
+from app.security.auth import PAIRING_SECONDS, AuthService
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _require_auth_database(path: Path, engine: Engine) -> None:
+    try:
+        if path.is_file() and inspect(engine).has_table("sessions"):
+            return
+    except SQLAlchemyError:
+        raise ConfigurationError("Could not open AURA session storage.") from None
+    raise ConfigurationError("Run alembic upgrade head before using AURA sessions.")
+
+
+def create_app(settings: Settings | None = None, *, show_pairing_code: bool = False) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         startup_settings = settings if settings is not None else load_settings()
@@ -20,9 +37,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except OSError:
             raise ConfigurationError("Could not create the AURA data directory.") from None
         application.state.settings = startup_settings
-        yield
+        database_path = startup_settings.data_dir / DATABASE_FILENAME
+        engine = create_sqlite_engine(database_path)
+        try:
+            application.state.auth = AuthService(engine)
+            if show_pairing_code and sys.stdout.isatty():
+                _require_auth_database(database_path, engine)
+                code = application.state.auth.start_pairing()
+                print(f"AURA pairing code (expires in {PAIRING_SECONDS // 60} minutes): {code}", flush=True)
+            yield
+        finally:
+            engine.dispose()
 
     application = FastAPI(openapi_url=None, lifespan=lifespan)
+    application.middleware("http")(enforce_api_auth)
+    application.include_router(auth_router)
 
     @application.get("/health")
     async def health() -> dict[str, str]:
@@ -41,12 +70,40 @@ def main(argv: Sequence[str] = ()) -> None:
         action="store_true",
         help="Permit a configured non-loopback IP address for this run.",
     )
+    parser.add_argument(
+        "--revoke-sessions",
+        action="store_true",
+        help="Revoke all active sessions in the configured database and exit.",
+    )
     args = parser.parse_args(argv)
     try:
         settings = load_settings(allow_non_loopback=args.allow_non_loopback)
     except ConfigurationError as error:
         parser.error(str(error))
-    uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+
+    if args.revoke_sessions:
+        database_path = settings.data_dir / DATABASE_FILENAME
+        engine = create_sqlite_engine(database_path)
+        try:
+            _require_auth_database(database_path, engine)
+            AuthService(engine).revoke_all()
+        except ConfigurationError as error:
+            parser.error(str(error))
+        except SQLAlchemyError:
+            parser.error("Could not revoke AURA sessions.")
+        finally:
+            engine.dispose()
+        print("AURA sessions revoked.")
+        return
+
+    uvicorn.run(
+        create_app(settings, show_pairing_code=True),
+        host=settings.host,
+        port=settings.port,
+        proxy_headers=True,
+        forwarded_allow_ips="127.0.0.1,::1",
+        access_log=False,
+    )
 
 
 if __name__ == "__main__":
