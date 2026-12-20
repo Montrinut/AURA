@@ -53,7 +53,7 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Consequences: Extra disk/IO per task; write tasks require a diff-and-apply step (Phase 6).
 
 ## ADR-008: Remote access via `tailscale serve`, backend bound to localhost
-- Status: accepted
+- Status: superseded by ADR-014
 - Date: 2026-12-20
 - Context: Plan requires private network access without public ports.
 - Decision: Backend binds `127.0.0.1` only; `tailscale serve` provides HTTPS on the tailnet. No binding to the Tailscale interface, no public Funnel.
@@ -93,3 +93,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Owner wants a simple UI to watch vibe-coding progress.
 - Decision: `tools/devboard/` — Python stdlib HTTP server on 127.0.0.1:8765 plus one static HTML page; parses the shared docs and `git log`. Not part of the AURA product.
 - Consequences: Docs must keep the formats in `AGENTS.md` §6; parse failures appear as warnings.
+
+## ADR-014: Explicit non-loopback startup override
+- Status: accepted
+- Date: 2026-12-20
+- Context: P1-01 requires loopback by default plus an explicit opt-in and warning for a non-loopback host.
+- Decision: Normal AURA startup binds `127.0.0.1`. The operator can permit a configured non-loopback IP address for a local development run by passing `--allow-non-loopback` to `python -m app.main`. The flag is accepted only as a startup argument. Remote access continues through `tailscale serve` over a loopback bind.
+- Consequences: A non-loopback address from environment or TOML causes startup to fail unless the operator passes the flag. An opted-in startup emits a warning before calling Uvicorn.

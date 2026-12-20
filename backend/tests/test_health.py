@@ -1,9 +1,8 @@
 import asyncio
-from unittest.mock import patch
 
 from httpx import ASGITransport, AsyncClient, Response
 
-from app.main import app, main
+from app.main import app
 
 
 def test_health_returns_only_liveness() -> None:
@@ -15,10 +14,3 @@ def test_health_returns_only_liveness() -> None:
     response = asyncio.run(get_health())
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
-
-
-def test_server_defaults_to_loopback() -> None:
-    with patch("app.main.uvicorn.run") as run:
-        main()
-
-    run.assert_called_once_with(app, host="127.0.0.1", port=8000)

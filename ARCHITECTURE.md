@@ -68,7 +68,7 @@ flowchart TD
 
 ## 3. Process model
 
-- **One backend process** (`uvicorn app.main:app --host 127.0.0.1`), no
+- **One backend process** (`python -m app.main` from `backend/`), no
   `--reload` in normal runs (see §9). Inside it:
   - FastAPI request handlers.
   - One asyncio **dispatcher loop** that leases tasks from SQLite and runs at
@@ -76,8 +76,14 @@ flowchart TD
 - Ollama runs as its own service (installed by the owner).
 - The built PWA (`frontend/dist`) is served by FastAPI; Node is only needed in
   development.
-- Runtime data lives in `%LOCALAPPDATA%\AURA\` (`aura.db`, `logs/`,
-  `workspaces/`, `config.toml`). Never inside the repo.
+- Runtime data (`aura.db`, `logs/`, `workspaces/`) defaults to
+  `%LOCALAPPDATA%\AURA\`. Startup creates the configured data directory
+  outside the repository.
+- Configuration precedence is process environment (`AURA_DATA_DIR`,
+  `AURA_HOST`, `AURA_PORT`), then `%LOCALAPPDATA%\AURA\config.toml` with
+  top-level `data_dir`, `host`, and `port`, then defaults. Overriding
+  `data_dir` keeps the TOML lookup at its fixed location. Configuration
+  accepts only these settings and omits raw input from startup errors.
 
 ## 4. Task lifecycle
 
@@ -181,7 +187,7 @@ class Worker(Protocol):
 
 | Layer | Control |
 |---|---|
-| Network | Bind `127.0.0.1`; phone reaches host via `tailscale serve` (HTTPS, tailnet only). No public tunnels. |
+| Network | Default bind is `127.0.0.1`. Phone access uses `tailscale serve` (HTTPS, tailnet only). Local development can opt into a non-loopback address with the startup flag in ADR-014. |
 | Auth | One-time pairing code printed on host console → random session id in HttpOnly, Secure, SameSite=Strict cookie; sessions revocable from host. CSRF header on mutations. Strict CORS (same origin only). |
 | Policy | Default-deny rule table (plan §11). LLM output is only a proposal. |
 | Approvals | Bound to SHA-256 of {task, action, worker, file scope, data scope}, with expiry. Any scope change → new approval. |

@@ -104,16 +104,17 @@ their phase with the next free number.
 ## Phase 1 — Local backend foundation
 
 ### P1-01 Configuration and runtime paths
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P0-02
 - goal: Pydantic settings with precedence env > `%LOCALAPPDATA%\AURA\config.toml` > defaults.
-- files: backend/app/config.py, backend/tests/test_config.py
+- files: backend/app/config.py, backend/app/main.py, backend/pyproject.toml, backend/tests/test_config.py, backend/tests/test_health.py, .env.example, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Data dir defaults to `%LOCALAPPDATA%\AURA`, overridable; created on startup.
   - Host defaults to 127.0.0.1; non-loopback host requires an explicit flag and logs a warning.
   - Config never contains or logs secrets.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_config.py`
+- notes: Pydantic is declared as a direct dependency for settings validation and was already installed via FastAPI. `python -m app.main` applies configured host and port. ADR-014 records the explicit startup flag required for a non-loopback bind.
 
 ### P1-02 Database models and baseline migration
 - status: todo

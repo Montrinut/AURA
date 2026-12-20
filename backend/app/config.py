@@ -1,4 +1,91 @@
-"""Server defaults for the backend skeleton."""
+"""Validated startup settings and runtime directory configuration."""
+
+import logging
+import os
+import tomllib
+from ipaddress import ip_address
+from pathlib import Path
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    ValidationError,
+    field_validator,
+)
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
+LOGGER = logging.getLogger(__name__)
+
+
+class ConfigurationError(ValueError):
+    """A configuration failure with a message suitable for startup logs."""
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    data_dir: Path
+    host: str = DEFAULT_HOST
+    port: StrictInt = Field(default=DEFAULT_PORT, ge=1, le=65535)
+
+    @field_validator("data_dir")
+    @classmethod
+    def validate_data_dir(cls, path: Path) -> Path:
+        if not path.is_absolute():
+            raise ValueError("data_dir must be an absolute path")
+
+        resolved = path.resolve()
+        app_dir = Path(__file__).resolve().parent
+        if app_dir.parent.name == "backend" and resolved.is_relative_to(app_dir.parents[1]):
+            raise ValueError("data_dir must be outside the repository")
+        return resolved
+
+    @field_validator("host")
+    @classmethod
+    def normalize_host(cls, host: str) -> str:
+        if host.casefold() == "localhost":
+            return DEFAULT_HOST
+        return str(ip_address(host))
+
+    @field_validator("port", mode="before")
+    @classmethod
+    def parse_port(cls, port: object) -> object:
+        if isinstance(port, str):
+            return int(port)
+        return port
+
+
+def load_settings(*, allow_non_loopback: bool = False) -> Settings:
+    """Apply process environment values over the user TOML and defaults."""
+    local_app_data = Path(os.environ.get("LOCALAPPDATA", ""))
+    if not local_app_data.is_absolute():
+        raise ConfigurationError("LOCALAPPDATA must be set to an absolute path.")
+    config_dir = local_app_data / "AURA"
+
+    values: dict[str, object] = {"data_dir": config_dir}
+    try:
+        with (config_dir / "config.toml").open("rb") as config_file:
+            values.update(tomllib.load(config_file))
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+        raise ConfigurationError("Could not read AURA config.toml.") from None
+
+    for field in ("data_dir", "host", "port"):
+        value = os.environ.get(f"AURA_{field.upper()}")
+        if value is not None and (field != "data_dir" or value):
+            values[field] = value
+
+    try:
+        settings = Settings.model_validate(values)
+    except (OSError, ValidationError):
+        raise ConfigurationError("Invalid AURA settings. Check data_dir, host, and port.") from None
+
+    if not ip_address(settings.host).is_loopback:
+        if not allow_non_loopback:
+            raise ConfigurationError("A non-loopback host requires --allow-non-loopback.")
+        LOGGER.warning("AURA is configured to listen on a non-loopback address.")
+    return settings

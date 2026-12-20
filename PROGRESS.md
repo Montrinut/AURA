@@ -1,17 +1,18 @@
 # PROGRESS
 
 Current phase: 1
-Next task: P1-01
+Next task: P1-02
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P0-05 commit `f41eaa5`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P0-06 commit `8407f6f`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
 - The local Ollama hardware spike measured both Qwen3 variants on the owner's machine (P0-05).
 - The owner-run CLI checklist records both CLI versions, help excerpts, sign-ins, and the owner's subscription conclusions (P0-06).
+- The backend loads validated environment and TOML settings and creates its runtime directory at startup (P1-01).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -21,6 +22,12 @@ Next task: P1-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P1-01
+- Changed: Added Pydantic settings with environment, fixed-location TOML, and default precedence. FastAPI startup creates the runtime directory outside the repository. The CLI applies host and port settings and requires an explicit non-loopback flag with a warning (ADR-014).
+- Tests: From `backend/`, `.venv\Scripts\python -m pytest tests/test_config.py` → 11 passed. `.venv\Scripts\python -m pytest` → 12 passed. `.venv\Scripts\ruff check .` → passed. `.venv\Scripts\mypy app` → no issues in 3 source files. `.venv\Scripts\python -m app.main --help` → passed. Live bind not tested (Uvicorn arguments and lifespan exercised without starting a server).
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P1-01 done, P1-02 next, and ADR-014 visible.
+- Next: P1-02 (database models and baseline migration), pending owner approval.
 
 ### 2026-12-20 — codex — P0-06
 - Changed: Completed the owner-run CLI health checklist with version, help, sign-in status, and subscription review results.
