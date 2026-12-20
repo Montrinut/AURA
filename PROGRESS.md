@@ -1,13 +1,13 @@
 # PROGRESS
 
 Current phase: 0
-Next task: P0-01
+Next task: P0-03
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main`; initial commit pending owner approval (P0-01).
-- No application code exists yet. Mock mode will be the default once code exists.
+- Git repository initialised on `main`; initial commit `a4ecba6` (P0-01). No remote configured.
+- The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
 - Real integrations (Ollama, Codex CLI, Claude Code CLI, Tailscale) are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -19,10 +19,17 @@ Next task: P0-01
 
 ## Session log
 
+### 2026-12-20 — codex — P0-02
+- Changed: Added the FastAPI backend skeleton, Uvicorn entry point, Python 3.12 package configuration, and health and loopback tests. Created `backend/.venv` with the bundled Windows Python 3.12.16 and installed the editable package with dev dependencies after owner approval.
+- Tests: From `backend/`, `.venv\Scripts\python -m pytest` → 2 passed; `.venv\Scripts\ruff check .` → passed; `.venv\Scripts\mypy app` → no issues in 3 source files; `.venv\Scripts\python -m pip check` → no broken requirements. Pytest required sandbox approval for the Windows asyncio socket pair. Live HTTP smoke test: not run (ASGI and Uvicorn argument tests used without starting a server).
+- Devboard: `backend\.venv\Scripts\python tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P0-02 done and P0-03 next.
+- Next: P0-03 (frontend skeleton), pending owner approval.
+
 ### 2026-12-20 — claude — P0-01
 - Changed: `git init -b main` (owner approved). Added .gitattributes (LF normalisation, CRLF for .ps1/.cmd/.bat) and .env.example (placeholders only). devboard: git fallback path for when git is not on PATH.
 - Tests: `git check-ignore` → 12/12 sensitive/runtime paths ignored (.env, .env.local, venv, node_modules, dist, *.db, *.db-wal, logs, *.pem, *.key, .claude/settings.local.json, __pycache__); 15/15 source/doc paths stay tracked (incl. .env.example). Secret scan of the 14 files to commit (API key/token/private key patterns, emails, user paths, IPs) → no hits. `python tools/devboard/devboard.py --check` → OK, 0 warnings; git detected ("no commits yet").
-- Next: owner approval of the initial commit, then P0-01 → done. Do not start P0-02 until approved.
+- Commit: owner approved; `a4ecba6` "docs: add project plan, shared agent docs and devboard" (14 files). P0-01 → done.
+- Next: P0-02 (backend skeleton). Do not start until the owner approves.
 
 ### 2026-12-20 — claude — P0-00
 - Changed: Created AGENTS.md, CLAUDE.md, ARCHITECTURE.md, TASKS.md, PROGRESS.md, DECISIONS.md (ADR-001..013), README.md, .gitignore, tools/devboard/, scripts/devboard.ps1. Architecture review approved by owner.

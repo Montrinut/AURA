@@ -19,7 +19,7 @@ their phase with the next free number.
 - verify: `python tools/devboard/devboard.py --check`
 
 ### P0-01 Initialize git repository
-- status: doing
+- status: done
 - owner: claude
 - depends_on: P0-00
 - goal: Turn the folder into a git repo with a sane .gitignore and an env template.
@@ -31,20 +31,21 @@ their phase with the next free number.
   - `.gitattributes` normalises line endings (`* text=auto`, `*.ps1 text eol=crlf`).
   - First commit contains docs only, made after owner approval.
 - verify: `git status --short`
-- notes: git init done 2026-12-20 (owner approved). .gitignore and secret scan verified. Waiting for owner approval of the initial commit. Git is installed at C:\Program Files\Git\cmd but not on PowerShell PATH.
+- notes: git init done 2026-12-20 (owner approved). .gitignore and secret scan verified. Initial commit a4ecba6 made after owner approval (author identity from global git config, kept by owner's choice). Git is installed at C:\Program Files\Git\cmd but not on PowerShell PATH.
 
 ### P0-02 Backend skeleton and quality tooling
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P0-01
 - goal: Minimal FastAPI app with lint, typecheck, and test tooling.
-- files: backend/pyproject.toml, backend/app/main.py, backend/app/config.py, backend/tests/test_health.py
+- files: backend/pyproject.toml, backend/app/__init__.py, backend/app/main.py, backend/app/config.py, backend/tests/test_health.py
 - acceptance:
   - Python 3.12 venv in `backend/.venv`; deps pinned with lower/upper bounds.
   - `GET /health` returns `{"status":"ok"}` and nothing sensitive.
   - ruff, mypy (strict on `app/`), pytest configured in pyproject.
   - Server binds 127.0.0.1 by default.
 - verify: `cd backend; .venv\Scripts\python -m pytest; .venv\Scripts\ruff check .; .venv\Scripts\mypy app`
+- notes: FastAPI provides the ASGI health endpoint; Uvicorn serves the app on loopback. From `backend/`, run `.venv\Scripts\python -m app.main` to start it. Tests exercise ASGI and assert the Uvicorn bind arguments without starting the server.
 
 ### P0-03 Frontend skeleton
 - status: todo
