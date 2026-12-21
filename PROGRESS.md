@@ -1,13 +1,13 @@
 # PROGRESS
 
 Current phase: 1
-Next task: P1-07
+Next task: P1-08
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-05 commit `1bbf262`.
-- The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02). Mock execution is planned for P1-07.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-06 commit `51ead20`.
+- The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
 - The local Ollama hardware spike measured both Qwen3 variants on the owner's machine (P0-05).
@@ -18,6 +18,7 @@ Next task: P1-07
 - The API uses console pairing, hashed SQLite sessions, and CSRF protection (P1-04).
 - The task state machine defines pure transition rules for planning, approval, execution, cancellation, and crash recovery (P1-05).
 - The SQLite queue persists idempotent tasks, events, and worker leases and interrupts unfinished tasks on startup (P1-06).
+- The backend dispatcher runs ready mock jobs, persists mock progress and results, and handles cancellation, deadlines, and shutdown (P1-07).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -29,6 +30,12 @@ Next task: P1-07
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-20 — codex — P1-07
+- Changed: Added a worker protocol, a deterministic MockWorker, and an in-process dispatcher using the existing local SQLite lease. Starts after backend recovery when the database exists. Progress and terminal worker results include `mock: true`. Cancellation stops progress and ends in `CANCELLED`, and expired job deadlines end in `TIMED_OUT`. No schema or dependency changes.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_dispatcher.py -q --maxfail=1 --tb=short -W error` → 9 passed. `.venv\Scripts\python.exe -m pytest -ra --tb=short -W error` → 301 passed, 1 skipped (Windows symlink privilege error 1314). `.venv\Scripts\ruff.exe check .` → passed. `.venv\Scripts\mypy.exe app` → no issues in 20 source files. Dispatcher tests used temporary SQLite databases and no provider calls.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK, 0 warnings. Parsed snapshot confirmed P1-07 done and P1-08 next.
+- Next: P1-08 (Task API and SSE stream), pending owner approval. P1-07 commit pending owner approval.
 
 ### 2026-12-20 — codex — P1-06
 - Changed: Added a SQLite queue with unique idempotency keys, transactional task events, and one lease per cloud or local pool. Worker updates are fenced by the current lease ID. Startup recovery interrupts persisted non-terminal tasks, and lease expiry releases the slot without retrying interrupted work. Added migration `0002` to preserve published revision `0001` (ADR-015).

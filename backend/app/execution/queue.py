@@ -1,6 +1,6 @@
 """SQLite task queue with transactional events and fenced worker leases."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -10,10 +10,11 @@ from sqlalchemy import false, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.db.models import Task
+from app.db.models import Task, TaskEvent
 from app.execution.events import append_task_event
 from app.execution.state_machine import (
     TERMINAL_STATES,
+    InvalidTransitionError,
     TaskState,
     TransitionEvent,
     transition,
@@ -95,16 +96,28 @@ class TaskQueue:
             append_task_event(session, task, now)
             return task
 
-    def ready_tasks(self, *, limit: int = 100) -> list[Task]:
+    @property
+    def lease_duration(self) -> timedelta:
+        return self._lease_duration
+
+    def get(self, task_id: UUID) -> Task:
+        with Session(self._engine) as session:
+            return self._get(session, task_id)
+
+    def ready_tasks(
+        self, *, limit: int = 100, requested_workers: tuple[str, ...] | None = None
+    ) -> list[Task]:
         if limit < 1:
             raise ValueError("The ready task limit must be positive.")
+        query = select(Task).where(Task.state == TaskState.READY.value)
+        if requested_workers is not None:
+            query = query.where(Task.requested_worker.in_(requested_workers))
         with Session(self._engine) as session:
             return list(
                 session.scalars(
-                    select(Task)
-                    .where(Task.state == TaskState.READY.value)
-                    .order_by(Task.priority.desc(), Task.created_at, Task.id)
-                    .limit(limit)
+                    query.order_by(
+                        Task.priority.desc(), Task.created_at, Task.id
+                    ).limit(limit)
                 )
             )
 
@@ -155,6 +168,85 @@ class TaskQueue:
             expires_at = now + self._lease_duration
             task.lease_expires_at = expires_at
             return expires_at
+
+    def request_cancel(self, task_id: UUID) -> Task:
+        """Cancel idle work immediately or retain the lease until its worker stops."""
+        with self._write() as session:
+            task = self._get(session, task_id)
+            if task.state in (TaskState.CANCEL_REQUESTED, TaskState.CANCELLED):
+                return task
+            now = self._clock()
+            self._apply(session, task, TransitionEvent.REQUEST_CANCEL, now)
+            if task.lease_id is None:
+                self._apply(session, task, TransitionEvent.CONFIRM_CANCEL, now)
+            return task
+
+    def record_progress(
+        self, task_id: UUID, lease_id: UUID, percent: int, *, mock: bool
+    ) -> None:
+        if not 0 <= percent <= 100:
+            raise ValueError("Progress must be between 0 and 100.")
+        with self._write() as session:
+            task = self._get(session, task_id)
+            now = self._clock()
+            self._check_lease(task, lease_id, now)
+            if task.state != TaskState.RUNNING:
+                raise InvalidTransitionError("Progress requires a running task.")
+            session.add(
+                TaskEvent(
+                    task_id=task.id,
+                    type="task.progress",
+                    payload_json={
+                        "task_id": str(task.id),
+                        "percent": percent,
+                        "mock": mock,
+                    },
+                    ts=now,
+                )
+            )
+
+    def finish(
+        self,
+        task_id: UUID,
+        lease_id: UUID,
+        event: TransitionEvent,
+        *,
+        result: Mapping[str, object],
+        cancelled_result: Mapping[str, object],
+    ) -> None:
+        """Commit the worker result, letting an already recorded cancel take precedence."""
+        if event not in (
+            TransitionEvent.SUCCEED,
+            TransitionEvent.FAIL,
+            TransitionEvent.TIME_OUT,
+            TransitionEvent.CONFIRM_CANCEL,
+        ):
+            raise ValueError("Expected a terminal worker event.")
+        with self._write() as session:
+            task = self._get(session, task_id)
+            now = self._clock()
+            self._check_lease(task, lease_id, now)
+            if task.state == TaskState.CANCEL_REQUESTED:
+                event, result = TransitionEvent.CONFIRM_CANCEL, cancelled_result
+            elif event is TransitionEvent.CONFIRM_CANCEL:
+                self._apply(session, task, TransitionEvent.REQUEST_CANCEL, now)
+            elif event is TransitionEvent.SUCCEED and task.state == TaskState.RUNNING:
+                self._apply(session, task, TransitionEvent.START_VERIFYING, now)
+            self._apply(session, task, event, now, result=result)
+
+    def interrupt(self, task_id: UUID, lease_id: UUID) -> None:
+        """Record a dispatcher shutdown after the lease holder has stopped."""
+        with self._write() as session:
+            task = self._get(session, task_id)
+            now = self._clock()
+            self._check_lease(task, lease_id, now)
+            self._apply(
+                session,
+                task,
+                TransitionEvent.INTERRUPT,
+                now,
+                reason="dispatcher_shutdown",
+            )
 
     def expire_leases(self) -> tuple[UUID, ...]:
         """Interrupt expired work. The dispatcher stops those jobs before dispatching more."""
@@ -217,6 +309,7 @@ class TaskQueue:
         now: datetime,
         *,
         reason: str | None = None,
+        result: Mapping[str, object] | None = None,
     ) -> None:
         previous = TaskState(task.state)
         state = transition(previous, event)
@@ -226,5 +319,11 @@ class TaskQueue:
             task.lease_pool = None
             task.lease_expires_at = None
         append_task_event(
-            session, task, now, previous_state=previous, event=event, reason=reason
+            session,
+            task,
+            now,
+            previous_state=previous,
+            event=event,
+            reason=reason,
+            result=result,
         )

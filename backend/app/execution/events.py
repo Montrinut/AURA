@@ -1,5 +1,6 @@
 """Persist task events and read them using an exclusive SSE cursor."""
 
+from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
@@ -18,12 +19,15 @@ def append_task_event(
     previous_state: TaskState | None = None,
     event: TransitionEvent | None = None,
     reason: str | None = None,
+    result: Mapping[str, object] | None = None,
 ) -> None:
-    payload = {"task_id": str(task.id), "state": task.state}
+    payload: dict[str, object] = {"task_id": str(task.id), "state": task.state}
     if previous_state is not None and event is not None:
         payload.update(previous_state=previous_state.value, transition=event.value)
     if reason is not None:
         payload["reason"] = reason
+    if result is not None:
+        payload["result"] = dict(result)
     session.add(
         TaskEvent(
             task_id=task.id,

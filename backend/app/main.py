@@ -1,6 +1,7 @@
 """FastAPI application and local development entry point."""
 
 import argparse
+import asyncio
 import sys
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -16,8 +17,10 @@ from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
 from app.config import ConfigurationError, Settings, load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
+from app.execution.dispatcher import Dispatcher
 from app.execution.queue import TaskQueue
 from app.security.auth import PAIRING_SECONDS, AuthService
+from app.workers.mock import MockWorker
 
 
 def _require_auth_database(path: Path, engine: Engine) -> None:
@@ -40,9 +43,12 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
         application.state.settings = startup_settings
         database_path = startup_settings.data_dir / DATABASE_FILENAME
         engine = create_sqlite_engine(database_path)
+        dispatch_stop = asyncio.Event()
+        dispatch_task: asyncio.Task[None] | None = None
         try:
             queue = TaskQueue(engine)
-            if database_path.is_file():
+            database_exists = database_path.is_file()
+            if database_exists:
                 try:
                     queue.recover_interrupted()
                 except SQLAlchemyError:
@@ -55,9 +61,18 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                 _require_auth_database(database_path, engine)
                 code = application.state.auth.start_pairing()
                 print(f"AURA pairing code (expires in {PAIRING_SECONDS // 60} minutes): {code}", flush=True)
+            if database_exists:
+                dispatcher = Dispatcher(queue, MockWorker())
+                application.state.dispatcher = dispatcher
+                dispatch_task = asyncio.create_task(dispatcher.run(dispatch_stop), name="aura-dispatcher")
             yield
         finally:
-            engine.dispose()
+            try:
+                if dispatch_task is not None:
+                    dispatch_stop.set()
+                    await dispatch_task
+            finally:
+                engine.dispose()
 
     application = FastAPI(openapi_url=None, lifespan=lifespan)
     application.middleware("http")(enforce_api_auth)

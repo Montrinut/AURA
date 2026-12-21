@@ -183,15 +183,16 @@ their phase with the next free number.
 - notes: Run `alembic upgrade head` to apply the queue schema to an existing database. Revision `0001` is preserved under ADR-015. Leases expire after 30 seconds by default. The dispatcher owns worker cleanup and renewal scheduling in P1-07.
 
 ### P1-07 MockWorker and dispatcher loop
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-06
 - goal: Worker protocol + MockWorker simulating progress, success, error, timeout, and cancel.
-- files: backend/app/workers/base.py, backend/app/workers/mock.py, backend/app/execution/dispatcher.py, backend/tests/test_dispatcher.py
+- files: backend/app/workers/__init__.py, backend/app/workers/base.py, backend/app/workers/mock.py, backend/app/execution/dispatcher.py, backend/app/execution/queue.py, backend/app/execution/events.py, backend/app/main.py, backend/tests/test_dispatcher.py
 - acceptance:
   - Mock results are labelled as mock in result payloads.
   - Cancel moves task to CANCELLED and stops emission; timeout → TIMED_OUT.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_dispatcher.py`
+- notes: The backend lifespan dispatches READY tasks requesting `auto` or `mock` through the local lease. Progress and terminal worker results are stored in task events.
 
 ### P1-08 Task API and SSE stream
 - status: todo
