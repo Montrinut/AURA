@@ -15,6 +15,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
+from app.api.events import router as events_router
+from app.api.tasks import router as tasks_router
 from app.config import ConfigurationError, Settings, load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
 from app.execution.dispatcher import Dispatcher
@@ -77,6 +79,8 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
     application = FastAPI(openapi_url=None, lifespan=lifespan)
     application.middleware("http")(enforce_api_auth)
     application.include_router(auth_router)
+    application.include_router(tasks_router)
+    application.include_router(events_router)
 
     @application.get("/health")
     async def health() -> dict[str, str]:

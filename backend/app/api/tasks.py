@@ -1,0 +1,116 @@
+"""Authenticated REST endpoints for the mock task lifecycle."""
+
+from datetime import datetime
+from typing import Annotated, Literal, cast
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, StringConstraints
+
+from app.api.auth import API_PREFIX
+from app.execution.queue import ProjectUnavailableError, TaskQueue
+from app.execution.state_machine import InvalidTransitionError, TaskState
+
+router = APIRouter(prefix=f"{API_PREFIX}/tasks")
+
+
+class CreateTask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
+    ] = Field(validation_alias=AliasChoices("message", "goal"))
+    idempotency_key: Annotated[
+        str, StringConstraints(min_length=1, max_length=128, pattern=r"\S")
+    ]
+    project_id: UUID | None = None
+    worker: Literal["auto", "mock"] = "auto"
+
+
+class TaskAccepted(BaseModel):
+    task_id: UUID
+
+
+class TaskStatus(TaskAccepted):
+    state: TaskState
+
+
+class TaskSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    goal: str
+    state: TaskState
+    project_id: UUID | None
+    conversation_id: UUID | None
+    requested_worker: str
+    priority: int
+    created_at: datetime
+    deadline: datetime | None
+
+
+class TaskDetail(TaskSummary):
+    result: dict[str, object] | None
+
+
+def _queue(request: Request) -> TaskQueue:
+    return cast(TaskQueue, request.app.state.queue)
+
+
+@router.post("", status_code=202)
+def create_task(body: CreateTask, request: Request, response: Response) -> TaskAccepted:
+    try:
+        task = _queue(request).enqueue(
+            goal=body.message,
+            idempotency_key=body.idempotency_key,
+            project_id=body.project_id,
+            prepare_mock=True,
+        )
+    except ProjectUnavailableError:
+        raise HTTPException(
+            status_code=404, detail="The project is unavailable."
+        ) from None
+    response.headers["Cache-Control"] = "no-store"
+    return TaskAccepted(task_id=task.id)
+
+
+@router.get("")
+def list_tasks(
+    request: Request,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+) -> list[TaskSummary]:
+    response.headers["Cache-Control"] = "no-store"
+    return [
+        TaskSummary.model_validate(task)
+        for task in _queue(request).list_tasks(limit=limit, offset=offset)
+    ]
+
+
+@router.get("/{task_id}")
+def read_task(task_id: UUID, request: Request, response: Response) -> TaskDetail:
+    try:
+        task, result = _queue(request).detail(task_id)
+    except LookupError:
+        raise HTTPException(
+            status_code=404, detail="The task does not exist."
+        ) from None
+    response.headers["Cache-Control"] = "no-store"
+    return TaskDetail(**TaskSummary.model_validate(task).model_dump(), result=result)
+
+
+@router.post("/{task_id}/cancel", status_code=202)
+def cancel_task(task_id: UUID, request: Request, response: Response) -> TaskStatus:
+    try:
+        task = _queue(request).request_cancel(task_id)
+    except LookupError:
+        raise HTTPException(
+            status_code=404, detail="The task does not exist."
+        ) from None
+    except InvalidTransitionError:
+        raise HTTPException(
+            status_code=409, detail="The task has already ended."
+        ) from None
+    response.headers["Cache-Control"] = "no-store"
+    return TaskStatus(task_id=task.id, state=TaskState(task.state))

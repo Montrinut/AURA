@@ -131,6 +131,10 @@ Per plan §7 (`/api/v1/...`), plus:
 | POST | `/api/v1/auth/pair` | Exchange one-time pairing code → session cookie |
 | GET | `/api/v1/auth/session` | Recover the session's CSRF token after a client reload |
 | POST | `/api/v1/auth/logout` | Revoke current session |
+| POST | `/api/v1/tasks` | Create a mock task from `message`, `idempotency_key`, and optional `project_id` and `worker`. Returns `202` with `task_id`. |
+| GET | `/api/v1/tasks` | List tasks newest first with `limit` and `offset`. |
+| GET | `/api/v1/tasks/{id}` | Read task status, details, and any persisted worker result. |
+| POST | `/api/v1/tasks/{id}/cancel` | Request cancellation. Returns `202` with the current state, or `409` if the task ended without being cancelled. |
 | GET | `/api/v1/tasks/{id}/events` | SSE, resumable with `Last-Event-ID` |
 | GET | `/health` | Liveness only, no sensitive data, no auth |
 
@@ -145,6 +149,14 @@ the session endpoint. Cookies are host-only, HttpOnly, SameSite=Strict, and
 Secure for HTTPS. The backend trusts forwarded scheme information from
 loopback proxies. From `backend/`, run `python -m app.main --revoke-sessions`
 to revoke active sessions in the configured database.
+
+The direct task creation endpoint accepts `auto` and `mock` and pins both to
+the mock worker. Reusing an idempotency key returns the existing task ID.
+The event stream replays persisted events strictly after `Last-Event-ID`, or
+from the first event when the header is absent. It polls for new events and
+closes after delivering all terminal task events. An exhausted reconnect for
+a terminal task returns `204`. An active stream also closes when its session
+expires or is revoked.
 
 ## 7. Local LLM and GPU slot
 

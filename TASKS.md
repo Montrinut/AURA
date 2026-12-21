@@ -195,16 +195,17 @@ their phase with the next free number.
 - notes: The backend lifespan dispatches READY tasks requesting `auto` or `mock` through the local lease. Progress and terminal worker results are stored in task events.
 
 ### P1-08 Task API and SSE stream
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-04, P1-07
 - goal: Task REST endpoints and resumable SSE per plan §7.
-- files: backend/app/api/tasks.py, backend/app/api/events.py, backend/tests/test_api_tasks.py
+- files: backend/app/api/tasks.py, backend/app/api/events.py, backend/app/execution/queue.py, backend/app/main.py, backend/tests/test_api_tasks.py, ARCHITECTURE.md
 - acceptance:
   - POST creates task (202 + task_id); GET list/detail; POST cancel.
   - SSE resumes from `Last-Event-ID` with no gaps or duplicates.
   - Unauthenticated requests get 401.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_api_tasks.py`
+- notes: Direct task creation pins `auto` and `mock` to MockWorker. SSE uses existing SQLite events and requires an active session throughout the stream. No new dependencies.
 
 ### P1-09 Policy engine and approvals
 - status: todo

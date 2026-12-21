@@ -10,8 +10,8 @@ from sqlalchemy import false, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.db.models import Task, TaskEvent
-from app.execution.events import append_task_event
+from app.db.models import Project, Task, TaskEvent
+from app.execution.events import append_task_event, read_task_events
 from app.execution.state_machine import (
     TERMINAL_STATES,
     InvalidTransitionError,
@@ -28,6 +28,10 @@ class WorkerPool(StrEnum):
 
 class LeaseLostError(RuntimeError):
     """The lease is absent, stale, or owned by another claimant."""
+
+
+class ProjectUnavailableError(LookupError):
+    """The project does not exist or is inactive."""
 
 
 def _utc_now() -> datetime:
@@ -67,6 +71,7 @@ class TaskQueue:
         conversation_id: UUID | None = None,
         project_id: UUID | None = None,
         deadline: datetime | None = None,
+        prepare_mock: bool = False,
     ) -> Task:
         if not idempotency_key.strip() or len(idempotency_key) > 128:
             raise ValueError(
@@ -79,11 +84,16 @@ class TaskQueue:
             if existing is not None:
                 return existing
 
+            if prepare_mock and project_id is not None:
+                project = session.get(Project, project_id)
+                if project is None or not project.active:
+                    raise ProjectUnavailableError("The project is unavailable.")
+
             now = self._clock()
             task = Task(
                 goal=goal,
                 idempotency_key=idempotency_key,
-                requested_worker=requested_worker,
+                requested_worker="mock" if prepare_mock else requested_worker,
                 priority=priority,
                 conversation_id=conversation_id,
                 project_id=project_id,
@@ -94,6 +104,9 @@ class TaskQueue:
             session.add(task)
             session.flush()
             append_task_event(session, task, now)
+            if prepare_mock:
+                self._apply(session, task, TransitionEvent.START_PLANNING, now)
+                self._apply(session, task, TransitionEvent.PLAN_READY, now)
             return task
 
     @property
@@ -103,6 +116,40 @@ class TaskQueue:
     def get(self, task_id: UUID) -> Task:
         with Session(self._engine) as session:
             return self._get(session, task_id)
+
+    def list_tasks(self, *, limit: int, offset: int) -> list[Task]:
+        with Session(self._engine) as session:
+            return list(
+                session.scalars(
+                    select(Task)
+                    .order_by(Task.created_at.desc(), Task.id.desc())
+                    .limit(limit)
+                    .offset(offset)
+                )
+            )
+
+    def detail(self, task_id: UUID) -> tuple[Task, dict[str, object] | None]:
+        with Session(self._engine) as session:
+            task = self._get(session, task_id)
+            if task.state not in TERMINAL_STATES:
+                return task, None
+            payload = session.scalar(
+                select(TaskEvent.payload_json)
+                .where(TaskEvent.task_id == task_id, TaskEvent.type == "task.updated")
+                .order_by(TaskEvent.id.desc())
+                .limit(1)
+            )
+            result = payload.get("result") if payload is not None else None
+            return task, result if isinstance(result, dict) else None
+
+    def event_batch(
+        self, task_id: UUID, *, after_id: int, limit: int
+    ) -> tuple[list[TaskEvent], bool]:
+        with Session(self._engine) as session:
+            # Read the state first so a terminal observation cannot miss its event.
+            task = self._get(session, task_id)
+            events = read_task_events(session, task_id, after_id=after_id, limit=limit)
+            return events, task.state in TERMINAL_STATES
 
     def ready_tasks(
         self, *, limit: int = 100, requested_workers: tuple[str, ...] | None = None
