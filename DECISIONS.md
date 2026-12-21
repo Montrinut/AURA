@@ -39,7 +39,7 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Consequences: Requests may wait for model swaps (seconds). Predictable memory use.
 
 ## ADR-006: Windows Job Objects for process-tree cancellation
-- Status: accepted
+- Status: superseded by ADR-016
 - Date: 2026-12-20
 - Context: CLI workers spawn child processes (node, git, shells); killing the parent leaves orphans.
 - Decision: Assign every worker process to a Job Object with KILL_ON_JOB_CLOSE using `pywin32`; `psutil` descendant kill as fallback.
@@ -107,3 +107,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Revision `0001` has been published and can already be present on an owner's database. The persistent queue needs additional task columns and indexes.
 - Decision: Keep SQLite WAL, SQLAlchemy, and Alembic. Preserve revision `0001` and add revision `0002` for queue fields and uniqueness indexes. Apply later schema changes as new revisions.
 - Consequences: A database stamped with `0001` can advance with `alembic upgrade head` while preserving tasks, sessions, and event history.
+
+## ADR-016: Require Job Object assignment before starting worker commands
+- Status: accepted
+- Date: 2026-12-21
+- Context: Assigning a running worker after launch can leave its earlier descendants outside the job. A best-effort process snapshot cannot guarantee tree termination.
+- Decision: Start a minimal trusted Python launcher blocked on a private pipe. Assign the launcher to a pywin32 Job Object with kill-on-close and no breakaway before sending the worker argv. Fail closed when assignment fails. Use Proactor subprocess pipes for output.
+- Consequences: Worker processes start inside the job and cancellation terminates the full tree. Job Object support and a compatible host job are required. The runner remains internal to trusted adapters and the job is a lifecycle boundary.

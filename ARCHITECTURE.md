@@ -198,9 +198,16 @@ class Worker(Protocol):
 - **Event loop**: asyncio subprocesses require the Proactor event loop (default
   on Windows). `uvicorn --reload` can switch to a selector loop and break
   subprocesses → Phase 1 includes a test; dev reload is only for API work.
-- **Process tree**: each worker process is assigned to a Job Object with
-  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (via `pywin32`); cancel closes the job.
-  Fallback: `psutil` descendant kill. Verified by tests that spawn grandchildren.
+- **Process tree**: the base Python launcher waits for argv on a private pipe
+  until assigned to a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
+  (via `pywin32`). The runner stops the entire job on cancellation, timeout,
+  or launcher exit. Job assignment failure prevents worker startup (ADR-016).
+  Tests wait on real child and grandchild process handles to verify termination.
+- **Process I/O**: the internal runner accepts trusted argv and an absolute
+  working directory and gives the worker only the OS-required `SystemRoot`
+  environment value. It concurrently drains stdout and stderr, with a shared
+  byte budget for captured and streamed output. Job Objects manage process
+  lifetime. Filesystem and provider isolation are enforced separately (§8).
 - **Executables**: resolve `codex`/`claude` once at startup to trusted absolute
   paths. npm `.cmd` shims are resolved to `node.exe <entry.js>`; never launch
   through `cmd.exe /c` with untrusted arguments.

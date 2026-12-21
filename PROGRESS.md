@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 1
-Next task: P1-10
+Next task: P1-11
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-08 commit `533e535`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-09 commit `3226de6`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -21,6 +21,7 @@ Next task: P1-10
 - The backend dispatcher runs ready mock jobs, persists mock progress and results, and handles cancellation, deadlines, and shutdown (P1-07).
 - The authenticated task API creates, lists, reads, and cancels tasks and streams SQLite events with cursor-based resume (P1-08).
 - The policy gate defaults to deny and checks lease, project paths, and expiring single-use approvals before a protected action. Authenticated approval review and decisions use the existing SQLite tables (P1-09).
+- The internal Windows runner starts contained process trees with bounded stdout and stderr and reaps descendants on cancellation, timeout, or launcher exit (P1-10).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -32,6 +33,12 @@ Next task: P1-10
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-21 — codex — P1-10
+- Changed: Added the Proactor process runner with trusted argv, an explicit working directory, a minimal environment, and a shared byte budget for captured and streamed output. Starts a gated launcher with the base Python interpreter, assigns it to the Job Object, then releases worker argv. Assignment failure prevents worker startup. Added ADR-016 and installed Windows-only pywin32 312 in `backend/.venv` with owner approval.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_process_runner.py -q --tb=short -W error` → 10 passed. Verified real process handles for Python descendants on event cancellation, coroutine cancellation, timeout, and normal exit. `.venv\Scripts\python.exe -m pytest -ra --tb=short -W error` → 337 passed, 1 skipped (Windows symlink privilege error 1314). `.venv\Scripts\ruff.exe check .` → passed. `.venv\Scripts\mypy.exe app` → no issues in 27 source files. `.venv\Scripts\python.exe -m pip check` → no broken requirements. Tests used local Python subprocesses. No provider adapters or endpoints were connected to the runner.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. The running `/api/status` reported P1-10 done, P1-11 next, 17 of 43 tasks done, and no warnings.
+- Next: P1-11 (Phase 1 demo and review), pending owner approval. P1-10 commit pending owner approval.
 
 ### 2026-12-21 — codex — P1-09
 - Changed: Added the default-deny policy table, a scope-bound approval service with ten-minute expiry, and authenticated approval review and decision routes. Authorization rechecks the exact scope and current lease and consumes an approval atomically with its audit entry. Reused the SQLite writer reservation and project path guard. Current mock execution performs no protected I/O. No schema or dependency changes.

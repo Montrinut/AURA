@@ -221,18 +221,18 @@ their phase with the next free number.
 - notes: The gate checks the active lease and revalidates paths before consuming a scope-bound approval once. Existing mock tasks perform no protected I/O. No schema or dependency changes.
 
 ### P1-10 Process runner with Job Object cancellation
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P0-02
 - goal: Bounded async subprocess runner with streaming, timeout, max output, tree-kill.
-- files: backend/app/workers/process_runner.py, backend/tests/test_process_runner.py
+- files: backend/app/workers/process_runner.py, backend/app/workers/_process_launcher.py, backend/tests/test_process_runner.py, backend/pyproject.toml, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - `shell=False`, explicit argv, explicit cwd and minimal env.
   - Concurrent stdout/stderr reads; output truncated at max bytes with a flag.
   - Cancel/timeout kills grandchildren (test spawns python → python → sleep).
   - Test documents the Proactor event loop requirement.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_process_runner.py`
-- notes: Adds pywin32 (ADR-006).
+- notes: Adds pywin32 on Windows for mandatory Job Object containment (ADR-016). The runner is internal and has no worker or API integration yet.
 
 ### P1-11 Phase 1 demo and review
 - status: todo
