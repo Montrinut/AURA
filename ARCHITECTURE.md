@@ -136,6 +136,8 @@ Per plan §7 (`/api/v1/...`), plus:
 | GET | `/api/v1/tasks/{id}` | Read task status, details, and any persisted worker result. |
 | POST | `/api/v1/tasks/{id}/cancel` | Request cancellation. Returns `202` with the current state, or `409` if the task ended without being cancelled. |
 | GET | `/api/v1/tasks/{id}/events` | SSE, resumable with `Last-Event-ID` |
+| GET | `/api/v1/approvals` | List current pending approvals with their scope, hash, and expiry. |
+| POST | `/api/v1/approvals/{id}/decision` | Submit `decision` (`approve` or `deny`) and the displayed `scope_hash`. |
 | GET | `/health` | Liveness only, no sensitive data, no auth |
 
 The pairing endpoint accepts the console code in a JSON body. The interactive
@@ -225,6 +227,20 @@ class Worker(Protocol):
 | Emergency stop | Stops dispatch, cancels active jobs, revokes desktop control. |
 
 Threat model: see plan §11. Security tests start in Phase 1.
+
+The approval service accepts proposals only from backend callers. Scope hashes
+cover the task, tool, action, worker, project, ordered relative paths, input
+digests, sensitivity flag, and expiry. Review records expire after ten minutes.
+The authorization gate checks the running task and its current lease, resolves
+declared paths through the project registry, and consumes a matching approval
+once in the same transaction as the audit entry. Cloud sharing and source
+writes require a host-verified isolated workspace. Source writes also require
+a checkpoint and separate authorization for applying or merging changes.
+Decision and authorization audits store outcomes and task IDs.
+
+The current mock task path performs no protected I/O. A protected runner must
+recompute scope from its exact inputs and call the authorization gate before
+acting. The service does not provision a workspace or perform any action.
 
 ## 11. Desktop control (Phase 7)
 

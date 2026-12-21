@@ -1,14 +1,27 @@
 """Shared connection settings for AURA's file-backed SQLite database."""
 
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 from sqlite3 import Connection
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, false, update
 from sqlalchemy.engine import URL, Engine
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import ConnectionPoolEntry
 
+from app.db.models import Task
+
 DATABASE_FILENAME = "aura.db"
+
+
+@contextmanager
+def sqlite_write_session(engine: Engine) -> Iterator[Session]:
+    """Reserve the SQLite writer before reading state used by a write."""
+    with Session(engine, expire_on_commit=False) as session, session.begin():
+        # SQLite acquires the writer reservation even when no rows match.
+        session.execute(update(Task).where(false()).values(state=Task.state))
+        yield session
 
 
 def create_sqlite_engine(database_path: Path) -> Engine:

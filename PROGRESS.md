@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 1
-Next task: P1-09
+Next task: P1-10
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-07 commit `2190238`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-08 commit `533e535`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -20,6 +20,7 @@ Next task: P1-09
 - The SQLite queue persists idempotent tasks, events, and worker leases and interrupts unfinished tasks on startup (P1-06).
 - The backend dispatcher runs ready mock jobs, persists mock progress and results, and handles cancellation, deadlines, and shutdown (P1-07).
 - The authenticated task API creates, lists, reads, and cancels tasks and streams SQLite events with cursor-based resume (P1-08).
+- The policy gate defaults to deny and checks lease, project paths, and expiring single-use approvals before a protected action. Authenticated approval review and decisions use the existing SQLite tables (P1-09).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -31,6 +32,12 @@ Next task: P1-09
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-21 — codex — P1-09
+- Changed: Added the default-deny policy table, a scope-bound approval service with ten-minute expiry, and authenticated approval review and decision routes. Authorization rechecks the exact scope and current lease and consumes an approval atomically with its audit entry. Reused the SQLite writer reservation and project path guard. Current mock execution performs no protected I/O. No schema or dependency changes.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_policy.py -q --tb=short -W error` → 15 passed. `.venv\Scripts\python.exe -m pytest -ra --tb=short -W error` → 327 passed, 1 skipped (Windows symlink privilege error 1314). `.venv\Scripts\ruff.exe check .` → passed. `.venv\Scripts\mypy.exe app` → no issues in 25 source files. Tests used temporary files and SQLite with no real runner or provider calls.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. The running `/api/status` reported P1-09 done, P1-10 next, 16 of 43 tasks done, and no warnings.
+- Next: P1-10 (Process runner with Job Object cancellation), pending owner approval. P1-09 commit pending owner approval.
 
 ### 2026-12-21 — codex — P1-08
 - Changed: Added authenticated task creation, list, detail, and cancel routes. Direct task creation is idempotent and pins admitted jobs to MockWorker. SSE replays and polls SQLite events using an exclusive `Last-Event-ID` cursor and closes after the final event or session invalidation. Documented the API contract in `ARCHITECTURE.md`. No dependency or schema changes.

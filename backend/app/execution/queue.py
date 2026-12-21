@@ -1,15 +1,15 @@
 """SQLite task queue with transactional events and fenced worker leases."""
 
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import false, select, update
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.db.engine import sqlite_write_session
 from app.db.models import Project, Task, TaskEvent
 from app.execution.events import append_task_event, read_task_events
 from app.execution.state_machine import (
@@ -52,15 +52,6 @@ class TaskQueue:
         self._lease_duration = lease_duration
         self._clock = clock
 
-    @contextmanager
-    def _write(self) -> Iterator[Session]:
-        with Session(self._engine, expire_on_commit=False) as session, session.begin():
-            # Reserve the SQLite writer before reading any state used by a write.
-            # A write statement as the first statement acquires the reservation even
-            # when its predicate matches no rows.
-            session.execute(update(Task).where(false()).values(state=Task.state))
-            yield session
-
     def enqueue(
         self,
         *,
@@ -77,7 +68,7 @@ class TaskQueue:
             raise ValueError(
                 "An idempotency key must be nonblank and at most 128 characters."
             )
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             existing = session.scalar(
                 select(Task).where(Task.idempotency_key == idempotency_key)
             )
@@ -172,7 +163,7 @@ class TaskQueue:
         """Atomically start a ready task if its selected worker pool is free."""
         if not isinstance(pool, WorkerPool):
             raise ValueError("Select a known worker pool.")
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             task = session.get(Task, task_id)
             if task is None or task.state != TaskState.READY.value:
                 return None
@@ -197,7 +188,7 @@ class TaskQueue:
             raise ValueError(
                 "Use the queue's claim or recovery operation for this event."
             )
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             task = self._get(session, task_id)
             now = self._clock()
             if event is not TransitionEvent.REQUEST_CANCEL or lease_id is not None:
@@ -208,7 +199,7 @@ class TaskQueue:
     def renew(self, task_id: UUID, lease_id: UUID) -> datetime:
         if not isinstance(lease_id, UUID):
             raise LeaseLostError("The worker lease is no longer valid.")
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             task = self._get(session, task_id)
             now = self._clock()
             self._check_lease(task, lease_id, now)
@@ -218,7 +209,7 @@ class TaskQueue:
 
     def request_cancel(self, task_id: UUID) -> Task:
         """Cancel idle work immediately or retain the lease until its worker stops."""
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             task = self._get(session, task_id)
             if task.state in (TaskState.CANCEL_REQUESTED, TaskState.CANCELLED):
                 return task
@@ -233,7 +224,7 @@ class TaskQueue:
     ) -> None:
         if not 0 <= percent <= 100:
             raise ValueError("Progress must be between 0 and 100.")
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             task = self._get(session, task_id)
             now = self._clock()
             self._check_lease(task, lease_id, now)
@@ -269,7 +260,7 @@ class TaskQueue:
             TransitionEvent.CONFIRM_CANCEL,
         ):
             raise ValueError("Expected a terminal worker event.")
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             task = self._get(session, task_id)
             now = self._clock()
             self._check_lease(task, lease_id, now)
@@ -283,7 +274,7 @@ class TaskQueue:
 
     def interrupt(self, task_id: UUID, lease_id: UUID) -> None:
         """Record a dispatcher shutdown after the lease holder has stopped."""
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             task = self._get(session, task_id)
             now = self._clock()
             self._check_lease(task, lease_id, now)
@@ -297,7 +288,7 @@ class TaskQueue:
 
     def expire_leases(self) -> tuple[UUID, ...]:
         """Interrupt expired work. The dispatcher stops those jobs before dispatching more."""
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             now = self._clock()
             tasks = session.scalars(
                 select(Task)
@@ -316,7 +307,7 @@ class TaskQueue:
 
     def recover_interrupted(self) -> tuple[UUID, ...]:
         """Interrupt persisted non-terminal work once at backend startup."""
-        with self._write() as session:
+        with sqlite_write_session(self._engine) as session:
             now = self._clock()
             tasks = session.scalars(
                 select(Task)

@@ -208,16 +208,17 @@ their phase with the next free number.
 - notes: Direct task creation pins `auto` and `mock` to MockWorker. SSE uses existing SQLite events and requires an active session throughout the stream. No new dependencies.
 
 ### P1-09 Policy engine and approvals
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-03, P1-06
 - goal: Default-deny policy table (plan §11) and scope-hash approvals with expiry.
-- files: backend/app/security/policy.py, backend/app/security/approvals.py, backend/app/api/approvals.py, backend/tests/test_policy.py
+- files: backend/app/security/policy.py, backend/app/security/approvals.py, backend/app/api/approvals.py, backend/app/db/engine.py, backend/app/execution/queue.py, backend/app/main.py, backend/tests/test_policy.py, ARCHITECTURE.md
 - acceptance:
   - Unknown tool/action denied. Disabled actions (delete, install, email, shell, admin) always denied.
   - Approval bound to SHA-256 of task, action, worker, file/data scope; scope change invalidates it.
   - Denied/expired approvals never execute; every decision audit-logged.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_policy.py`
+- notes: The gate checks the active lease and revalidates paths before consuming a scope-bound approval once. Existing mock tasks perform no protected I/O. No schema or dependency changes.
 
 ### P1-10 Process runner with Job Object cancellation
 - status: todo

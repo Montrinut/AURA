@@ -1,0 +1,74 @@
+"""Default-deny rules for proposals, without filesystem or database access."""
+
+import re
+from dataclasses import dataclass
+from enum import StrEnum
+from uuid import UUID
+
+
+class PolicyDecision(StrEnum):
+    ALLOW = "allow"
+    REQUIRE_APPROVAL = "require_approval"
+    DENY = "deny"
+
+
+@dataclass(frozen=True)
+class ActionScope:
+    task_id: UUID
+    tool: str
+    action: str
+    worker: str
+    project_id: UUID | None = None
+    files: tuple[str, ...] = ()
+    data: tuple[str, ...] = ()  # SHA-256 digests of exact inputs, never their contents.
+    sensitive: bool = False
+
+    def payload(self) -> dict[str, object]:
+        return {
+            "task_id": str(self.task_id),
+            "tool": self.tool,
+            "action": self.action,
+            "worker": self.worker,
+            "project_id": str(self.project_id) if self.project_id is not None else None,
+            "files": list(self.files),
+            "data": list(self.data),
+            "sensitive": self.sensitive,
+        }
+
+
+_DISABLED_ACTIONS = frozenset(
+    {"delete", "install", "email", "transaction", "shell", "admin", "credentials"}
+)
+_READS = frozenset({("list_project_files", "list"), ("read_project_file", "read")})
+WRITE_ACTIONS = frozenset(
+    {("source_editor", "edit"), ("git", "apply_diff"), ("git", "merge")}
+)
+CLOUD_ACTION = ("cloud_worker", "share")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def evaluate(scope: ActionScope) -> PolicyDecision:
+    """Classify an exact tool/action pair and the shape of its declared scope."""
+    if scope.sensitive or scope.action in _DISABLED_ACTIONS:
+        return PolicyDecision.DENY
+    if (
+        len(scope.files) > 100
+        or len(scope.data) > 100
+        or any(not path or len(path) > 1024 for path in scope.files)
+        or any(not _SHA256.fullmatch(digest) for digest in scope.data)
+    ):
+        return PolicyDecision.DENY
+    if scope.files and scope.project_id is None:
+        return PolicyDecision.DENY
+
+    pair = (scope.tool, scope.action)
+    if pair == ("get_system_status", "read") and scope.worker == "local":
+        if scope.project_id is None and not scope.files and not scope.data:
+            return PolicyDecision.ALLOW
+    if pair in _READS and scope.worker == "local" and scope.files and not scope.data:
+        return PolicyDecision.ALLOW
+    if pair == CLOUD_ACTION and scope.worker in {"codex", "claude"} and scope.data:
+        return PolicyDecision.REQUIRE_APPROVAL
+    if pair in WRITE_ACTIONS and scope.worker == "local" and scope.files and scope.data:
+        return PolicyDecision.REQUIRE_APPROVAL
+    return PolicyDecision.DENY

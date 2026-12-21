@@ -1,0 +1,277 @@
+"""Store approval decisions and authorize exact, leased actions transactionally."""
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from hashlib import sha256
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from app.db.engine import sqlite_write_session
+from app.db.models import Approval, AuditLog, Task
+from app.execution.queue import WorkerPool
+from app.execution.state_machine import TERMINAL_STATES, TaskState
+from app.projects import ProjectUnavailableError, resolve_project_path
+from app.security.paths import UnsafePathError
+from app.security.policy import (
+    CLOUD_ACTION,
+    WRITE_ACTIONS,
+    ActionScope,
+    PolicyDecision,
+    evaluate,
+)
+
+
+class ApprovalStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    DENIED = "denied"
+    EXPIRED = "expired"
+    CONSUMED = "consumed"
+
+
+class DecisionOutcome(StrEnum):
+    APPROVED = "approved"
+    DENIED = "denied"
+    NOT_FOUND = "not_found"
+    UNAVAILABLE = "unavailable"
+    SCOPE_CHANGED = "scope_changed"
+
+
+@dataclass(frozen=True)
+class ExecutionChecks:
+    """Host-verified safeguards, supplied by a trusted future runner."""
+
+    isolated_workspace: bool = False
+    checkpoint_created: bool = False
+
+
+def _scope_hash(payload: dict[str, object], expires_at: datetime) -> str:
+    document = {"scope": payload, "expires_at": expires_at.astimezone(UTC).isoformat()}
+    content = json.dumps(
+        document, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
+    return sha256(content.encode("ascii")).hexdigest()
+
+
+def _audit(
+    session: Session,
+    *,
+    action: str,
+    actor: str,
+    outcome: str,
+    now: datetime,
+    task_id: UUID | None,
+) -> None:
+    session.add(
+        AuditLog(action=action, actor=actor, task_id=task_id, outcome=outcome, ts=now)
+    )
+
+
+def _expire(session: Session, approval: Approval, now: datetime) -> None:
+    if (
+        approval.status in {ApprovalStatus.PENDING, ApprovalStatus.APPROVED}
+        and approval.expires_at <= now
+    ):
+        approval.status = ApprovalStatus.EXPIRED
+        _audit(
+            session,
+            action="approval.expire",
+            actor="policy",
+            outcome="expired",
+            now=now,
+            task_id=approval.task_id,
+        )
+
+
+def _task_active(task: Task | None) -> bool:
+    return (
+        task is not None
+        and task.state not in TERMINAL_STATES
+        and task.state != TaskState.CANCEL_REQUESTED
+    )
+
+
+def _check_paths(session: Session, task: Task, scope: ActionScope) -> bool:
+    if scope.project_id is None:
+        return True
+    if task.project_id != scope.project_id:
+        return False
+    try:
+        for relative in scope.files:
+            resolved = resolve_project_path(
+                session, project_id=scope.project_id, relative_path=relative
+            )
+            if scope.tool != "list_project_files" and not resolved.is_file():
+                return False
+            if scope.tool == "list_project_files" and not resolved.is_dir():
+                return False
+    except (ProjectUnavailableError, UnsafePathError, OSError):
+        return False
+    return True
+
+
+class ApprovalService:
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._engine = engine
+        self._clock = clock
+
+    def request(self, scope: ActionScope) -> Approval | None:
+        """Record a proposal from the backend. Rejected scope is never stored."""
+        with sqlite_write_session(self._engine) as session:
+            task = session.get(Task, scope.task_id)
+            ruling = evaluate(scope)
+            if (
+                not _task_active(task)
+                or task is None
+                or (
+                    ruling != PolicyDecision.DENY
+                    and not _check_paths(session, task, scope)
+                )
+            ):
+                ruling = PolicyDecision.DENY
+            now = self._clock()
+            _audit(
+                session,
+                action="approval.request",
+                actor="policy",
+                outcome=ruling,
+                now=now,
+                task_id=task.id if task is not None else None,
+            )
+            if ruling != PolicyDecision.REQUIRE_APPROVAL:
+                return None
+            expiry = now + timedelta(minutes=10)
+            payload = scope.payload()
+            approval = Approval(
+                task_id=scope.task_id,
+                scope_hash=_scope_hash(payload, expiry),
+                scope_json=payload,
+                status=ApprovalStatus.PENDING,
+                expires_at=expiry,
+            )
+            session.add(approval)
+            session.flush()
+            return approval
+
+    def list_pending(self) -> list[Approval]:
+        with Session(self._engine) as session:
+            return list(
+                session.scalars(
+                    select(Approval)
+                    .join(Task)
+                    .where(
+                        Approval.status == ApprovalStatus.PENDING,
+                        Approval.expires_at > self._clock(),
+                        Task.state.not_in(
+                            TERMINAL_STATES | {TaskState.CANCEL_REQUESTED}
+                        ),
+                    )
+                    .order_by(Approval.expires_at, Approval.id)
+                )
+            )
+
+    def decide(
+        self, approval_id: UUID, displayed_hash: str, *, approve: bool
+    ) -> DecisionOutcome:
+        with sqlite_write_session(self._engine) as session:
+            now = self._clock()
+            approval = session.get(Approval, approval_id)
+            if approval is None:
+                outcome = DecisionOutcome.NOT_FOUND
+            else:
+                _expire(session, approval, now)
+                task = session.get(Task, approval.task_id)
+                if approval.status != ApprovalStatus.PENDING or not _task_active(task):
+                    outcome = DecisionOutcome.UNAVAILABLE
+                elif (
+                    displayed_hash != approval.scope_hash
+                    or displayed_hash
+                    != _scope_hash(approval.scope_json, approval.expires_at)
+                ):
+                    outcome = DecisionOutcome.SCOPE_CHANGED
+                else:
+                    outcome = (
+                        DecisionOutcome.APPROVED if approve else DecisionOutcome.DENIED
+                    )
+                    approval.status = outcome.value
+                    approval.decided_at = now
+            _audit(
+                session,
+                action="approval.approve" if approve else "approval.deny",
+                actor="owner",
+                outcome=outcome,
+                now=now,
+                task_id=approval.task_id if approval is not None else None,
+            )
+            return outcome
+
+    def authorize(
+        self,
+        scope: ActionScope,
+        *,
+        lease_id: UUID,
+        approval_id: UUID | None = None,
+        checks: ExecutionChecks = ExecutionChecks(),
+    ) -> bool:
+        """Recheck actual scope and consume a matching approval before protected I/O."""
+        with sqlite_write_session(self._engine) as session:
+            task = session.get(Task, scope.task_id)
+            approval = (
+                session.get(Approval, approval_id) if approval_id is not None else None
+            )
+            ruling = evaluate(scope)
+            pair = (scope.tool, scope.action)
+            pool = WorkerPool.CLOUD if pair == CLOUD_ACTION else WorkerPool.LOCAL
+            safe_paths = (
+                ruling != PolicyDecision.DENY
+                and task is not None
+                and _check_paths(session, task, scope)
+            )
+            now = self._clock()
+            if approval is not None and approval.task_id == scope.task_id:
+                _expire(session, approval, now)
+            valid_lease = (
+                task is not None
+                and task.state == TaskState.RUNNING
+                and task.lease_id == lease_id
+                and task.lease_pool == pool
+                and task.lease_expires_at is not None
+                and task.lease_expires_at > now
+            )
+            allowed = False
+            if valid_lease and safe_paths:
+                if ruling == PolicyDecision.ALLOW:
+                    allowed = approval_id is None
+                elif (
+                    approval is not None
+                    and approval.task_id == scope.task_id
+                    and approval.status == ApprovalStatus.APPROVED
+                    and checks.isolated_workspace
+                    and (pair not in WRITE_ACTIONS or checks.checkpoint_created)
+                    and approval.scope_hash
+                    == _scope_hash(scope.payload(), approval.expires_at)
+                    and approval.scope_hash
+                    == _scope_hash(approval.scope_json, approval.expires_at)
+                ):
+                    approval.status = ApprovalStatus.CONSUMED
+                    allowed = True
+            _audit(
+                session,
+                action="policy.authorize",
+                actor="policy",
+                outcome="allow" if allowed else "deny",
+                now=now,
+                task_id=task.id if task is not None else None,
+            )
+            return allowed

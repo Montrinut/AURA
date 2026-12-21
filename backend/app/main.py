@@ -13,6 +13,7 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.approvals import router as approvals_router
 from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
 from app.api.events import router as events_router
@@ -21,6 +22,7 @@ from app.config import ConfigurationError, Settings, load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
 from app.execution.dispatcher import Dispatcher
 from app.execution.queue import TaskQueue
+from app.security.approvals import ApprovalService
 from app.security.auth import PAIRING_SECONDS, AuthService
 from app.workers.mock import MockWorker
 
@@ -59,6 +61,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                     ) from None
             application.state.queue = queue
             application.state.auth = AuthService(engine)
+            application.state.approvals = ApprovalService(engine)
             if show_pairing_code and sys.stdout.isatty():
                 _require_auth_database(database_path, engine)
                 code = application.state.auth.start_pairing()
@@ -79,6 +82,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
     application = FastAPI(openapi_url=None, lifespan=lifespan)
     application.middleware("http")(enforce_api_auth)
     application.include_router(auth_router)
+    application.include_router(approvals_router)
     application.include_router(tasks_router)
     application.include_router(events_router)
 
