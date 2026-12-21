@@ -167,12 +167,27 @@ expires or is revoked.
 
 ## 7. Local LLM and GPU slot
 
-- Ollama config: `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_NUM_PARALLEL=1`,
-  `keep_alive` ≈ 5 min, `num_ctx` 4096 (tune after Phase 0 spike).
+- The Ollama service uses `OLLAMA_MAX_LOADED_MODELS=1` and
+  `OLLAMA_NUM_PARALLEL=1` (ADR-005). AURA connects to `127.0.0.1:11434`.
+- AURA reads its local model defaults from `[ollama]` in the existing
+  `%LOCALAPPDATA%\AURA\config.toml`. The defaults follow the
+  [Phase 0 hardware spike](docs/spikes/ollama-spike.md) for interactive chat.
+
+  ```toml
+  [ollama]
+  model = "qwen3:1.7b"
+  num_ctx = 2048
+  keep_alive = "5m"
+  think = false
+  ```
+
 - Planner calls use `format=<JSON schema>` and `think=false` for Qwen3.
 - A backend `GpuSlot` asyncio lock serialises every GPU consumer (chat LLM,
   planner, optional vision model). Requests wait or are deferred; they never
   load a second model concurrently.
+- The Ollama client holds the shared slot until the HTTP response closes,
+  including early stream exits and cancellation. It sends one request per call
+  and forwards assistant content. Callers validate structured content locally.
 - If Ollama is unreachable: chat returns a clear error and the UI offers
   explicit worker selection; deterministic tools still work.
 

@@ -162,7 +162,7 @@ def test_allowlists_process_settings_and_rejects_repo_data_dir(
     default_data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("AURA_API_KEY", "sentinel-secret")
-    assert set(load_settings().model_dump()) == {"data_dir", "host", "port"}
+    assert set(load_settings().model_dump()) == {"data_dir", "host", "port", "ollama"}
 
     repo = Path(__file__).resolve().parents[2]
     monkeypatch.setenv("AURA_DATA_DIR", str(repo / "runtime"))

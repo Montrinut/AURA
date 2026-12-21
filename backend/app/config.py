@@ -5,12 +5,14 @@ import os
 import tomllib
 from ipaddress import ip_address
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     StrictInt,
+    StringConstraints,
     ValidationError,
     field_validator,
 )
@@ -24,12 +26,27 @@ class ConfigurationError(ValueError):
     """A configuration failure with a message suitable for startup logs."""
 
 
+class OllamaSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = (
+        "qwen3:1.7b"
+    )
+    num_ctx: StrictInt = Field(default=2048, ge=1)
+    keep_alive: (
+        StrictInt
+        | Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    ) = "5m"
+    think: bool = False
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
     data_dir: Path
     host: str = DEFAULT_HOST
     port: StrictInt = Field(default=DEFAULT_PORT, ge=1, le=65535)
+    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
 
     @field_validator("data_dir")
     @classmethod
@@ -39,7 +56,9 @@ class Settings(BaseModel):
 
         resolved = path.resolve()
         app_dir = Path(__file__).resolve().parent
-        if app_dir.parent.name == "backend" and resolved.is_relative_to(app_dir.parents[1]):
+        if app_dir.parent.name == "backend" and resolved.is_relative_to(
+            app_dir.parents[1]
+        ):
             raise ValueError("data_dir must be outside the repository")
         return resolved
 
@@ -82,10 +101,14 @@ def load_settings(*, allow_non_loopback: bool = False) -> Settings:
     try:
         settings = Settings.model_validate(values)
     except (OSError, ValidationError):
-        raise ConfigurationError("Invalid AURA settings. Check data_dir, host, and port.") from None
+        raise ConfigurationError(
+            "Invalid AURA settings. Check data_dir, host, and port."
+        ) from None
 
     if not ip_address(settings.host).is_loopback:
         if not allow_non_loopback:
-            raise ConfigurationError("A non-loopback host requires --allow-non-loopback.")
+            raise ConfigurationError(
+                "A non-loopback host requires --allow-non-loopback."
+            )
         LOGGER.warning("AURA is configured to listen on a non-loopback address.")
     return settings

@@ -22,9 +22,11 @@ from app.config import ConfigurationError, Settings, load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
 from app.execution.dispatcher import Dispatcher
 from app.execution.queue import TaskQueue
+from app.monitoring.gpu_slot import GpuSlot
 from app.security.approvals import ApprovalService
 from app.security.auth import PAIRING_SECONDS, AuthService
 from app.workers.mock import MockWorker
+from app.workers.ollama import OllamaClient
 
 
 def _require_auth_database(path: Path, engine: Engine) -> None:
@@ -49,6 +51,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
         engine = create_sqlite_engine(database_path)
         dispatch_stop = asyncio.Event()
         dispatch_task: asyncio.Task[None] | None = None
+        ollama: OllamaClient | None = None
         try:
             queue = TaskQueue(engine)
             database_exists = database_path.is_file()
@@ -62,6 +65,10 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
             application.state.queue = queue
             application.state.auth = AuthService(engine)
             application.state.approvals = ApprovalService(engine)
+            gpu_slot = GpuSlot()
+            ollama = OllamaClient(startup_settings.ollama, gpu_slot)
+            application.state.gpu_slot = gpu_slot
+            application.state.ollama = ollama
             if show_pairing_code and sys.stdout.isatty():
                 _require_auth_database(database_path, engine)
                 code = application.state.auth.start_pairing()
@@ -77,7 +84,11 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                     dispatch_stop.set()
                     await dispatch_task
             finally:
-                engine.dispose()
+                try:
+                    if ollama is not None:
+                        await ollama.aclose()
+                finally:
+                    engine.dispose()
 
     application = FastAPI(openapi_url=None, lifespan=lifespan)
     application.middleware("http")(enforce_api_auth)

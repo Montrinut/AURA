@@ -249,15 +249,16 @@ their phase with the next free number.
 ## Phase 2 — Local chat & planner
 
 ### P2-01 Ollama client and GPU slot
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-11, P0-05
 - goal: Async Ollama client (chat, streaming, structured format) guarded by the GpuSlot lock.
-- files: backend/app/workers/ollama.py, backend/app/monitoring/gpu_slot.py, backend/tests/test_ollama.py
+- files: backend/app/workers/ollama.py, backend/app/monitoring/__init__.py, backend/app/monitoring/gpu_slot.py, backend/app/config.py, backend/app/main.py, backend/pyproject.toml, backend/tests/test_ollama.py, backend/tests/test_config.py, ARCHITECTURE.md
 - acceptance:
   - Uses model, num_ctx, keep_alive, think from config; tests use a fake HTTP server.
   - Clear error when Ollama is down; no retries storm.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_ollama.py`
+- notes: Promotes the existing HTTPX test dependency to runtime for asynchronous HTTP and streamed responses.
 
 ### P2-02 Planner schema and validation
 - status: todo
