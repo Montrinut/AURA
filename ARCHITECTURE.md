@@ -182,6 +182,12 @@ expires or is revoked.
   ```
 
 - Planner calls use `format=<JSON schema>` and `think=false` for Qwen3.
+- The planner checks the response against the Pydantic contract and a
+  backend-supplied catalog of available tools, worker hints, and registered
+  project IDs. It rejects cyclic dependencies and limits plans to three
+  steps. An invalid proposal allows one repair using the original request,
+  followed by a clarification with no steps if repair fails. Valid plans are
+  proposals for downstream policy checks.
 - A backend `GpuSlot` asyncio lock serialises every GPU consumer (chat LLM,
   planner, optional vision model). Requests wait or are deferred; they never
   load a second model concurrently.

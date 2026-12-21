@@ -13,6 +13,7 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.agents.planner import Planner
 from app.api.approvals import router as approvals_router
 from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
             ollama = OllamaClient(startup_settings.ollama, gpu_slot)
             application.state.gpu_slot = gpu_slot
             application.state.ollama = ollama
+            application.state.planner = Planner(ollama)
             if show_pairing_code and sys.stdout.isatty():
                 _require_auth_database(database_path, engine)
                 code = application.state.auth.start_pairing()

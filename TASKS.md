@@ -261,15 +261,16 @@ their phase with the next free number.
 - notes: Promotes the existing HTTPX test dependency to runtime for asynchronous HTTP and streamed responses.
 
 ### P2-02 Planner schema and validation
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P2-01
 - goal: Pydantic plan schema (plan §8) with enums, max 3 steps, DAG check, one repair attempt.
-- files: backend/app/schemas/plan.py, backend/app/agents/planner.py, backend/tests/test_planner.py
+- files: backend/app/schemas/__init__.py, backend/app/schemas/plan.py, backend/app/agents/__init__.py, backend/app/agents/planner.py, backend/app/workers/ollama.py, backend/app/main.py, backend/tests/test_planner.py, ARCHITECTURE.md
 - acceptance:
   - Malformed JSON, unknown worker/tool/project, cycles are rejected.
   - After failed repair → clarification response, never execution.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_planner.py`
+- notes: Planner emits proposals only. Available project IDs, tools, and worker hints are supplied by trusted callers. No new dependencies.
 
 ### P2-03 Tool registry with scoped local tools
 - status: todo

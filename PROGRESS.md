@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 2
-Next task: P2-02
+Next task: P2-03
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-11 commit `f6aee90`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P2-01 commit `eeafc28`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -24,6 +24,7 @@ Next task: P2-02
 - The internal Windows runner starts contained process trees with bounded stdout and stderr and reaps descendants on cancellation, timeout, or launcher exit (P1-10).
 - Phase 1 is complete. The isolated loopback demo covers pairing, approval, persisted SSE results, and restart recovery (P1-11).
 - Phase 2 has started. The local Ollama client supports async chat, NDJSON streaming, and JSON schema requests through a shared GPU slot (P2-01).
+- The local planner validates model proposals against the plan schema and request catalog, checks the dependency graph, and asks for clarification when one repair fails (P2-02).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -35,6 +36,12 @@ Next task: P2-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-21 — codex — P2-02
+- Changed: Added the Pydantic plan and step contract, closed intent/tool/worker enums, a three-step limit, DAG validation, and backend-catalog validation for worker, tool, and project references. The planner uses the shared Ollama client with `think=false`, makes at most one repair request, and returns a clarification with no steps if repair fails. It returns proposals only. No dependencies added.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_planner.py -q --tb=short -W error` → 24 passed. `.venv\Scripts\python.exe -m pytest -ra --tb=short -W error` → 378 passed, 1 skipped (existing Windows symlink privilege error 1314). `.venv\Scripts\ruff.exe check .` → passed. `.venv\Scripts\mypy.exe app` → no issues in 34 source files. `.venv\Scripts\python.exe -m pip check` → no broken requirements. Planner tests used simulated responses and HTTPX mock transport. Live model inference was not run.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. The running `/api/status` reported P2-02 done, P2-03 next, 20 of 45 tasks done, and no warnings.
+- Next: P2-03 (Tool registry with scoped local tools), pending owner approval. P2-02 commit pending owner approval.
 
 ### 2026-12-21 — codex — P2-01
 - Changed: Added a loopback-only Ollama chat client and a shared async GPU slot owned by the backend lifespan. The streamed response holds the slot until it closes, including early exit and cancellation. Configured `qwen3:1.7b`, `num_ctx = 2048`, `keep_alive = "5m"`, and `think = false` as defaults. Requests fail with a clear error and no automatic retry. Moved the existing HTTPX dependency to runtime. No packages were installed in this session.

@@ -85,13 +85,14 @@ class OllamaClient:
         *,
         stream: bool,
         schema: Mapping[str, object] | None,
+        think: bool | None,
     ) -> dict[str, object]:
         payload: dict[str, object] = {
             "model": self._settings.model,
             "messages": list(messages),
             "options": {"num_ctx": self._settings.num_ctx},
             "keep_alive": self._settings.keep_alive,
-            "think": self._settings.think,
+            "think": self._settings.think if think is None else think,
             "stream": stream,
         }
         if schema is not None:
@@ -105,13 +106,16 @@ class OllamaClient:
         *,
         stream: bool,
         schema: Mapping[str, object] | None,
+        think: bool | None = None,
     ) -> AsyncIterator[httpx.Response]:
         async with self._gpu_slot.acquire():
             try:
                 async with self._http.stream(
                     "POST",
                     "/api/chat",
-                    json=self._payload(messages, stream=stream, schema=schema),
+                    json=self._payload(
+                        messages, stream=stream, schema=schema, think=think
+                    ),
                 ) as response:
                     _check_status(response)
                     yield response
@@ -129,9 +133,12 @@ class OllamaClient:
         messages: Sequence[ChatMessage],
         *,
         schema: Mapping[str, object] | None = None,
+        think: bool | None = None,
     ) -> str:
         """Return assistant content. Structured content still needs caller validation."""
-        async with self._response(messages, stream=False, schema=schema) as response:
+        async with self._response(
+            messages, stream=False, schema=schema, think=think
+        ) as response:
             content, done = _decode_frame(await response.aread())
             if not done:
                 raise OllamaResponseError("Ollama returned an incomplete chat reply.")
