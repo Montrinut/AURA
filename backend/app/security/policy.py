@@ -44,6 +44,7 @@ WRITE_ACTIONS = frozenset(
     {("source_editor", "edit"), ("git", "apply_diff"), ("git", "merge")}
 )
 CLOUD_ACTION = ("cloud_worker", "share")
+MOCK_ACTION = ("mock_worker", "run")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -62,6 +63,13 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
 
     pair = (scope.tool, scope.action)
+    if (
+        pair == MOCK_ACTION
+        and scope.worker == "mock"
+        and not scope.files
+        and len(scope.data) == 1
+    ):
+        return PolicyDecision.REQUIRE_APPROVAL
     if pair == ("get_system_status", "read") and scope.worker == "local":
         if scope.project_id is None and not scope.files and not scope.data:
             return PolicyDecision.ALLOW

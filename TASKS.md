@@ -235,15 +235,16 @@ their phase with the next free number.
 - notes: Adds pywin32 on Windows for mandatory Job Object containment (ADR-016). The runner is internal and has no worker or API integration yet.
 
 ### P1-11 Phase 1 demo and review
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-08, P1-09, P1-10
 - goal: End-to-end demo: pair → create mock task → approval → SSE → result; restart recovery.
-- files: scripts/start.ps1, README.md
+- files: scripts/start.ps1, README.md, backend/app/api/tasks.py, backend/app/execution/dispatcher.py, backend/app/execution/events.py, backend/app/execution/queue.py, backend/app/security/approvals.py, backend/app/security/policy.py, backend/tests/test_phase1_demo.py, ARCHITECTURE.md
 - acceptance:
   - Documented demo steps work on the owner's machine.
   - Full test suite, lint, typecheck pass; Prompt F review done and issues triaged.
 - verify: `cd backend; .venv\Scripts\python -m pytest`
+- notes: Verified the startup script on PowerShell 7 and the complete demo over loopback HTTP with a separate SQLite database. Prompt F follow-ups are tracked in P3-06 and P4-07.
 
 ## Phase 2 — Local chat & planner
 
@@ -327,7 +328,7 @@ their phase with the next free number.
 ### P3-03 Codex adapter
 - status: todo
 - owner: -
-- depends_on: P3-01, P3-02
+- depends_on: P3-01, P3-02, P3-06
 - goal: Read-only `codex exec --json` adapter with JSONL parsing and error normalisation.
 - files: backend/app/workers/codex.py, backend/tests/fixtures/codex/, backend/tests/test_codex.py
 - acceptance:
@@ -338,7 +339,7 @@ their phase with the next free number.
 ### P3-04 Claude Code adapter
 - status: todo
 - owner: -
-- depends_on: P3-01, P3-02
+- depends_on: P3-01, P3-02, P3-06
 - goal: `claude -p --output-format stream-json` adapter with restricted allowed tools.
 - files: backend/app/workers/claude.py, backend/tests/fixtures/claude/, backend/tests/test_claude.py
 - acceptance:
@@ -355,6 +356,16 @@ their phase with the next free number.
 - acceptance:
   - Run only with explicit owner approval; results recorded verbatim; unavailable workers shown disabled.
 - verify: `-`
+
+### P3-06 Bound worker startup deadline
+- status: todo
+- owner: -
+- depends_on: P1-10
+- goal: Apply the worker timeout and cancellation to launcher startup before CLI integration.
+- files: backend/app/workers/process_runner.py, backend/tests/test_process_runner.py
+- acceptance:
+  - A delayed subprocess startup obeys the configured deadline and leaves no launcher or worker running.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_process_runner.py`
 
 ## Phase 4 — Mobile PWA & remote connection
 
@@ -401,7 +412,7 @@ their phase with the next free number.
 ### P4-05 Tailscale serve guide and backup/retention
 - status: todo
 - owner: -
-- depends_on: P4-04
+- depends_on: P4-04, P4-07
 - goal: Document `tailscale serve` setup; implement SQLite backup and log retention.
 - files: docs/security.md, backend/app/maintenance.py
 - acceptance:
@@ -418,6 +429,17 @@ their phase with the next free number.
 - acceptance:
   - Phone assigns task → approval → worker runs → result; reload keeps state.
 - verify: `cd frontend; npx playwright test`
+
+### P4-07 Bound task request bodies before parsing
+- status: todo
+- owner: -
+- depends_on: P4-04
+- goal: Limit task creation request bytes before JSON parsing in remote mode.
+- files: backend/app/api/tasks.py, backend/tests/test_api_tasks.py
+- acceptance:
+  - Normal task requests still work and requests over the cap return 413 before validation.
+  - The cap applies both with and without Content-Length.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_api_tasks.py`
 
 ## Phase 5 — Adaptive scheduling
 

@@ -154,6 +154,11 @@ to revoke active sessions in the configured database.
 
 The direct task creation endpoint accepts `auto` and `mock` and pins both to
 the mock worker. Reusing an idempotency key returns the existing task ID.
+With `require_approval: true`, the Phase 1 demo creates a mock task and its
+pending approval in one transaction. The task stays in `WAITING_APPROVAL`
+until an owner decision. The SQLite queue consumes a matching approval when
+claiming the task. Reusing an idempotency key with a different approval mode
+returns `409`.
 The event stream replays persisted events strictly after `Last-Event-ID`, or
 from the first event when the header is absent. It polls for new events and
 closes after delivering all terminal task events. An exhausted reconnect for

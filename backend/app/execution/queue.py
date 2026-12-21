@@ -11,13 +11,17 @@ from sqlalchemy.orm import Session
 
 from app.db.engine import sqlite_write_session
 from app.db.models import Project, Task, TaskEvent
-from app.execution.events import append_task_event, read_task_events
+from app.execution.events import append_task_event, apply_task_event, read_task_events
 from app.execution.state_machine import (
     TERMINAL_STATES,
     InvalidTransitionError,
     TaskState,
     TransitionEvent,
-    transition,
+)
+from app.security.approvals import (
+    APPROVAL_MOCK_WORKER,
+    consume_mock_approval,
+    prepare_mock_approval,
 )
 
 
@@ -32,6 +36,10 @@ class LeaseLostError(RuntimeError):
 
 class ProjectUnavailableError(LookupError):
     """The project does not exist or is inactive."""
+
+
+class ApprovalModeConflictError(ValueError):
+    """An idempotency key cannot switch the approval mode of an existing task."""
 
 
 def _utc_now() -> datetime:
@@ -63,16 +71,27 @@ class TaskQueue:
         project_id: UUID | None = None,
         deadline: datetime | None = None,
         prepare_mock: bool = False,
+        require_approval: bool = False,
     ) -> Task:
         if not idempotency_key.strip() or len(idempotency_key) > 128:
             raise ValueError(
                 "An idempotency key must be nonblank and at most 128 characters."
             )
+        if require_approval and not prepare_mock:
+            raise ValueError("Approval is supported for prepared mock tasks only.")
+        if prepare_mock:
+            requested_worker = APPROVAL_MOCK_WORKER if require_approval else "mock"
         with sqlite_write_session(self._engine) as session:
             existing = session.scalar(
                 select(Task).where(Task.idempotency_key == idempotency_key)
             )
             if existing is not None:
+                if prepare_mock and require_approval != (
+                    existing.requested_worker == APPROVAL_MOCK_WORKER
+                ):
+                    raise ApprovalModeConflictError(
+                        "The existing task uses a different approval mode."
+                    )
                 return existing
 
             if prepare_mock and project_id is not None:
@@ -84,7 +103,7 @@ class TaskQueue:
             task = Task(
                 goal=goal,
                 idempotency_key=idempotency_key,
-                requested_worker="mock" if prepare_mock else requested_worker,
+                requested_worker=requested_worker,
                 priority=priority,
                 conversation_id=conversation_id,
                 project_id=project_id,
@@ -96,8 +115,11 @@ class TaskQueue:
             session.flush()
             append_task_event(session, task, now)
             if prepare_mock:
-                self._apply(session, task, TransitionEvent.START_PLANNING, now)
-                self._apply(session, task, TransitionEvent.PLAN_READY, now)
+                apply_task_event(session, task, TransitionEvent.START_PLANNING, now)
+                if require_approval:
+                    prepare_mock_approval(session, task, now)
+                else:
+                    apply_task_event(session, task, TransitionEvent.PLAN_READY, now)
             return task
 
     @property
@@ -174,10 +196,15 @@ class TaskQueue:
                 return None
 
             now = self._clock()
+            if task.requested_worker == APPROVAL_MOCK_WORKER and (
+                pool != WorkerPool.LOCAL
+                or not consume_mock_approval(session, task, now)
+            ):
+                return None
             task.lease_id = uuid4()
             task.lease_pool = pool.value
             task.lease_expires_at = now + self._lease_duration
-            self._apply(session, task, TransitionEvent.START_RUNNING, now)
+            apply_task_event(session, task, TransitionEvent.START_RUNNING, now)
             return task
 
     def advance(
@@ -193,7 +220,7 @@ class TaskQueue:
             now = self._clock()
             if event is not TransitionEvent.REQUEST_CANCEL or lease_id is not None:
                 self._check_lease(task, lease_id, now)
-            self._apply(session, task, event, now)
+            apply_task_event(session, task, event, now)
             return task
 
     def renew(self, task_id: UUID, lease_id: UUID) -> datetime:
@@ -214,9 +241,9 @@ class TaskQueue:
             if task.state in (TaskState.CANCEL_REQUESTED, TaskState.CANCELLED):
                 return task
             now = self._clock()
-            self._apply(session, task, TransitionEvent.REQUEST_CANCEL, now)
+            apply_task_event(session, task, TransitionEvent.REQUEST_CANCEL, now)
             if task.lease_id is None:
-                self._apply(session, task, TransitionEvent.CONFIRM_CANCEL, now)
+                apply_task_event(session, task, TransitionEvent.CONFIRM_CANCEL, now)
             return task
 
     def record_progress(
@@ -267,10 +294,10 @@ class TaskQueue:
             if task.state == TaskState.CANCEL_REQUESTED:
                 event, result = TransitionEvent.CONFIRM_CANCEL, cancelled_result
             elif event is TransitionEvent.CONFIRM_CANCEL:
-                self._apply(session, task, TransitionEvent.REQUEST_CANCEL, now)
+                apply_task_event(session, task, TransitionEvent.REQUEST_CANCEL, now)
             elif event is TransitionEvent.SUCCEED and task.state == TaskState.RUNNING:
-                self._apply(session, task, TransitionEvent.START_VERIFYING, now)
-            self._apply(session, task, event, now, result=result)
+                apply_task_event(session, task, TransitionEvent.START_VERIFYING, now)
+            apply_task_event(session, task, event, now, result=result)
 
     def interrupt(self, task_id: UUID, lease_id: UUID) -> None:
         """Record a dispatcher shutdown after the lease holder has stopped."""
@@ -278,7 +305,7 @@ class TaskQueue:
             task = self._get(session, task_id)
             now = self._clock()
             self._check_lease(task, lease_id, now)
-            self._apply(
+            apply_task_event(
                 session,
                 task,
                 TransitionEvent.INTERRUPT,
@@ -296,7 +323,7 @@ class TaskQueue:
                 .order_by(Task.lease_expires_at, Task.id)
             ).all()
             for task in tasks:
-                self._apply(
+                apply_task_event(
                     session,
                     task,
                     TransitionEvent.INTERRUPT,
@@ -315,7 +342,7 @@ class TaskQueue:
                 .order_by(Task.created_at, Task.id)
             ).all()
             for task in tasks:
-                self._apply(
+                apply_task_event(
                     session,
                     task,
                     TransitionEvent.INTERRUPT,
@@ -338,30 +365,3 @@ class TaskQueue:
             and (task.lease_expires_at is None or task.lease_expires_at <= now)
         ):
             raise LeaseLostError("The worker lease is no longer valid.")
-
-    @staticmethod
-    def _apply(
-        session: Session,
-        task: Task,
-        event: TransitionEvent,
-        now: datetime,
-        *,
-        reason: str | None = None,
-        result: Mapping[str, object] | None = None,
-    ) -> None:
-        previous = TaskState(task.state)
-        state = transition(previous, event)
-        task.state = state.value
-        if state in TERMINAL_STATES:
-            task.lease_id = None
-            task.lease_pool = None
-            task.lease_expires_at = None
-        append_task_event(
-            session,
-            task,
-            now,
-            previous_state=previous,
-            event=event,
-            reason=reason,
-            result=result,
-        )

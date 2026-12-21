@@ -7,7 +7,7 @@ private Tailscale network; a local LLM (Ollama) understands requests and
 proposes plans, the backend enforces security policy, and approved work is
 delegated to local tools or to the official Codex / Claude Code CLIs.
 
-**Status: planning complete, application not implemented yet.**
+**Status: Phase 1 local backend demo.** The demo uses MockWorker.
 See [PROGRESS.md](PROGRESS.md) for the current state.
 
 ## Documents
@@ -31,8 +31,8 @@ packages.
 ```powershell
 python tools/devboard/devboard.py          # open http://127.0.0.1:8765
 python tools/devboard/devboard.py --check  # validate doc formats, no server
-# or
-powershell -ExecutionPolicy Bypass -File scripts/devboard.ps1
+# or, from the repository root
+.\scripts\devboard.ps1
 ```
 
 ## Target environment
@@ -44,16 +44,103 @@ powershell -ExecutionPolicy Bypass -File scripts/devboard.ps1
 Install every tool from its official source yourself. Agents never run
 installers or log in on your behalf.
 
-## Planned setup (not implemented yet)
-
-These steps will work after Phase 0–1 tasks are done:
+## Windows setup
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/doctor.ps1   # check tools (P0-04)
-cd backend; py -3.12 -m venv .venv; .venv\Scripts\pip install -e ".[dev]"   # (P0-02)
-cd frontend; npm install                                       # (P0-03)
-powershell -ExecutionPolicy Bypass -File scripts/start.ps1    # (P1-11)
+.\scripts\doctor.ps1
+Push-Location backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
+Pop-Location
 ```
+
+## Phase 1 demo
+
+From the repository root, run this in the first PowerShell window. Use a shell
+that permits local scripts, such as PowerShell 7 with its normal local policy.
+
+```powershell
+.\scripts\start.ps1
+```
+
+It migrates the separate `%LOCALAPPDATA%\AURA\phase1-demo` SQLite database and
+starts the backend on `127.0.0.1:8000`. Keep this window open for the single-use
+pairing code. Use `-Port` if the default port is occupied and use that same port
+in the following commands. No frontend, Ollama, or cloud CLI is required.
+
+If Windows PowerShell blocks local scripts, the following commands start the
+same demo without changing the execution policy. Run them from the repository
+root in the first window:
+
+```powershell
+$env:AURA_DATA_DIR = Join-Path $env:LOCALAPPDATA 'AURA\phase1-demo'
+$env:AURA_HOST = '127.0.0.1'
+$env:AURA_PORT = '8000'
+Set-Location backend
+.\.venv\Scripts\python.exe -m alembic upgrade head
+# Continue only after the migration succeeds.
+.\.venv\Scripts\python.exe -m app.main
+```
+
+In a second PowerShell window, pair and create an approval-gated mock task:
+
+```powershell
+$base = 'http://127.0.0.1:8000/api/v1'
+$aura = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$pair = Invoke-RestMethod -Method Post -Uri "$base/auth/pair" -WebSession $aura `
+    -ContentType 'application/json' -Body (@{ code = (Read-Host 'Pairing code') } | ConvertTo-Json)
+$csrf = @{ 'X-CSRF-Token' = $pair.csrf_token }
+
+$goal = @{
+    message = 'Phase 1 simulated task'
+    worker = 'mock'
+    require_approval = $true
+    idempotency_key = [guid]::NewGuid().ToString()
+}
+$task = Invoke-RestMethod -Method Post -Uri "$base/tasks" -WebSession $aura -Headers $csrf `
+    -ContentType 'application/json' -Body ($goal | ConvertTo-Json)
+$taskUrl = "$base/tasks/$($task.task_id)"
+(Invoke-RestMethod -Uri $taskUrl -WebSession $aura).state      # WAITING_APPROVAL
+$pending = Invoke-RestMethod -Uri "$base/approvals" -WebSession $aura
+$approval = $pending | Where-Object task_id -eq $task.task_id
+$approval.scope_json                                        # Review the mock scope
+```
+
+Approve the displayed scope, then read the SSE history and stored result:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$base/approvals/$($approval.id)/decision" `
+    -WebSession $aura -Headers $csrf -ContentType 'application/json' `
+    -Body (@{ decision = 'approve'; scope_hash = $approval.scope_hash } | ConvertTo-Json)
+(Invoke-WebRequest -UseBasicParsing -Uri "$taskUrl/events" -WebSession $aura -TimeoutSec 10).Content
+Invoke-RestMethod -Uri $taskUrl -WebSession $aura | ConvertTo-Json -Depth 5
+```
+
+The stream closes after the final event. Expect `SUCCEEDED` and `mock: true` in
+the stored result. To resume, send `-Headers @{ 'Last-Event-ID' = '<event id>' }`
+with the SSE request. Use a numeric ID from the stream. To test denial, submit a
+new task with a fresh key and choose `deny`. It ends in `DENIED` without progress.
+
+For restart recovery, submit a fresh approval-gated task and leave it waiting:
+
+```powershell
+$goal.idempotency_key = [guid]::NewGuid().ToString()
+$waiting = Invoke-RestMethod -Method Post -Uri "$base/tasks" -WebSession $aura -Headers $csrf `
+    -ContentType 'application/json' -Body ($goal | ConvertTo-Json)
+```
+
+Stop the first window's backend with Ctrl+C and repeat your startup command
+with the same data directory and port. The existing session stays valid within its
+lifetime. If it expired, repeat the pairing commands with the new code.
+
+```powershell
+$waitingUrl = "$base/tasks/$($waiting.task_id)"
+(Invoke-RestMethod -Uri $waitingUrl -WebSession $aura).state   # INTERRUPTED
+(Invoke-WebRequest -UseBasicParsing -Uri "$waitingUrl/events" -WebSession $aura -TimeoutSec 10).Content
+```
+
+The final event has reason `startup_recovery`. Resubmitting the same `$goal`
+returns the existing `task_id`. A completed task retains its original result.
 
 ## Working with AI agents
 

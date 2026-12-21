@@ -8,7 +8,39 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Task, TaskEvent
-from app.execution.state_machine import TaskState, TransitionEvent
+from app.execution.state_machine import (
+    TERMINAL_STATES,
+    TaskState,
+    TransitionEvent,
+    transition,
+)
+
+
+def apply_task_event(
+    session: Session,
+    task: Task,
+    event: TransitionEvent,
+    now: datetime,
+    *,
+    reason: str | None = None,
+    result: Mapping[str, object] | None = None,
+) -> None:
+    previous = TaskState(task.state)
+    state = transition(previous, event)
+    task.state = state.value
+    if state in TERMINAL_STATES:
+        task.lease_id = None
+        task.lease_pool = None
+        task.lease_expires_at = None
+    append_task_event(
+        session,
+        task,
+        now,
+        previous_state=previous,
+        event=event,
+        reason=reason,
+        result=result,
+    )
 
 
 def append_task_event(

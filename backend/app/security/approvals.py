@@ -14,17 +14,20 @@ from sqlalchemy.orm import Session
 
 from app.db.engine import sqlite_write_session
 from app.db.models import Approval, AuditLog, Task
-from app.execution.queue import WorkerPool
-from app.execution.state_machine import TERMINAL_STATES, TaskState
+from app.execution.events import apply_task_event
+from app.execution.state_machine import TERMINAL_STATES, TaskState, TransitionEvent
 from app.projects import ProjectUnavailableError, resolve_project_path
 from app.security.paths import UnsafePathError
 from app.security.policy import (
     CLOUD_ACTION,
+    MOCK_ACTION,
     WRITE_ACTIONS,
     ActionScope,
     PolicyDecision,
     evaluate,
 )
+
+APPROVAL_MOCK_WORKER = "mock_approved"
 
 
 class ApprovalStatus(StrEnum):
@@ -89,6 +92,92 @@ def _expire(session: Session, approval: Approval, now: datetime) -> None:
         )
 
 
+def _create_pending(session: Session, scope: ActionScope, now: datetime) -> Approval:
+    expiry = now + timedelta(minutes=10)
+    payload = scope.payload()
+    approval = Approval(
+        task_id=scope.task_id,
+        scope_hash=_scope_hash(payload, expiry),
+        scope_json=payload,
+        status=ApprovalStatus.PENDING,
+        expires_at=expiry,
+    )
+    session.add(approval)
+    session.flush()
+    return approval
+
+
+def _mock_scope(task: Task) -> ActionScope:
+    return ActionScope(
+        task.id,
+        *MOCK_ACTION,
+        "mock",
+        project_id=task.project_id,
+        data=(sha256(task.goal.encode("utf-8")).hexdigest(),),
+    )
+
+
+def _is_mock_approval(approval: Approval) -> bool:
+    return (
+        approval.scope_json.get("tool"),
+        approval.scope_json.get("action"),
+    ) == MOCK_ACTION
+
+
+def prepare_mock_approval(session: Session, task: Task, now: datetime) -> None:
+    scope = _mock_scope(task)
+    if evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL:
+        raise ValueError("The mock scope does not meet the approval policy.")
+    _create_pending(session, scope, now)
+    _audit(
+        session,
+        action="approval.request",
+        actor="policy",
+        outcome=PolicyDecision.REQUIRE_APPROVAL,
+        now=now,
+        task_id=task.id,
+    )
+    apply_task_event(session, task, TransitionEvent.REQUIRE_APPROVAL, now)
+
+
+def consume_mock_approval(session: Session, task: Task, now: datetime) -> bool:
+    """Consume only the current mock scope in the same transaction as the claim."""
+    approved = session.scalars(
+        select(Approval).where(
+            Approval.task_id == task.id, Approval.status == ApprovalStatus.APPROVED
+        )
+    )
+    scope = _mock_scope(task)
+    allowed = False
+    for approval in approved:
+        if not _is_mock_approval(approval):
+            continue
+        _expire(session, approval, now)
+        if (
+            approval.status == ApprovalStatus.APPROVED
+            and evaluate(scope) == PolicyDecision.REQUIRE_APPROVAL
+            and approval.scope_hash == _scope_hash(scope.payload(), approval.expires_at)
+            and approval.scope_hash
+            == _scope_hash(approval.scope_json, approval.expires_at)
+        ):
+            approval.status = ApprovalStatus.CONSUMED
+            allowed = True
+            break
+    _audit(
+        session,
+        action="policy.authorize",
+        actor="policy",
+        outcome="allow" if allowed else "deny",
+        now=now,
+        task_id=task.id,
+    )
+    if not allowed:
+        apply_task_event(
+            session, task, TransitionEvent.INTERRUPT, now, reason="approval_unavailable"
+        )
+    return allowed
+
+
 def _task_active(task: Task | None) -> bool:
     return (
         task is not None
@@ -134,6 +223,7 @@ class ApprovalService:
             if (
                 not _task_active(task)
                 or task is None
+                or (scope.tool, scope.action) == MOCK_ACTION
                 or (
                     ruling != PolicyDecision.DENY
                     and not _check_paths(session, task, scope)
@@ -151,18 +241,7 @@ class ApprovalService:
             )
             if ruling != PolicyDecision.REQUIRE_APPROVAL:
                 return None
-            expiry = now + timedelta(minutes=10)
-            payload = scope.payload()
-            approval = Approval(
-                task_id=scope.task_id,
-                scope_hash=_scope_hash(payload, expiry),
-                scope_json=payload,
-                status=ApprovalStatus.PENDING,
-                expires_at=expiry,
-            )
-            session.add(approval)
-            session.flush()
-            return approval
+            return _create_pending(session, scope, now)
 
     def list_pending(self) -> list[Approval]:
         with Session(self._engine) as session:
@@ -192,12 +271,34 @@ class ApprovalService:
             else:
                 _expire(session, approval, now)
                 task = session.get(Task, approval.task_id)
+                demo = _is_mock_approval(approval)
+                if (
+                    demo
+                    and task is not None
+                    and task.state == TaskState.WAITING_APPROVAL
+                    and approval.status == ApprovalStatus.EXPIRED
+                ):
+                    apply_task_event(
+                        session, task, TransitionEvent.EXPIRE_APPROVAL, now
+                    )
                 if approval.status != ApprovalStatus.PENDING or not _task_active(task):
+                    outcome = DecisionOutcome.UNAVAILABLE
+                elif demo and (
+                    task is None
+                    or task.requested_worker != APPROVAL_MOCK_WORKER
+                    or task.state != TaskState.WAITING_APPROVAL
+                ):
                     outcome = DecisionOutcome.UNAVAILABLE
                 elif (
                     displayed_hash != approval.scope_hash
                     or displayed_hash
                     != _scope_hash(approval.scope_json, approval.expires_at)
+                    or (
+                        demo
+                        and task is not None
+                        and displayed_hash
+                        != _scope_hash(_mock_scope(task).payload(), approval.expires_at)
+                    )
                 ):
                     outcome = DecisionOutcome.SCOPE_CHANGED
                 else:
@@ -206,6 +307,15 @@ class ApprovalService:
                     )
                     approval.status = outcome.value
                     approval.decided_at = now
+                    if demo and task is not None:
+                        apply_task_event(
+                            session,
+                            task,
+                            TransitionEvent.APPROVE
+                            if approve
+                            else TransitionEvent.DENY,
+                            now,
+                        )
             _audit(
                 session,
                 action="approval.approve" if approve else "approval.deny",
@@ -232,9 +342,10 @@ class ApprovalService:
             )
             ruling = evaluate(scope)
             pair = (scope.tool, scope.action)
-            pool = WorkerPool.CLOUD if pair == CLOUD_ACTION else WorkerPool.LOCAL
+            pool = "cloud" if pair == CLOUD_ACTION else "local"
             safe_paths = (
                 ruling != PolicyDecision.DENY
+                and pair != MOCK_ACTION
                 and task is not None
                 and _check_paths(session, task, scope)
             )

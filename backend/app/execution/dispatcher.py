@@ -9,6 +9,7 @@ from uuid import UUID
 from app.db.models import Task
 from app.execution.queue import LeaseLostError, TaskQueue, WorkerPool
 from app.execution.state_machine import TaskState, TransitionEvent
+from app.security.approvals import APPROVAL_MOCK_WORKER
 from app.workers.base import ResultStatus, Worker, WorkerRequest, WorkerResult
 
 _RESULT_EVENT = {
@@ -46,7 +47,7 @@ class Dispatcher:
             ready = await asyncio.to_thread(
                 self._queue.ready_tasks,
                 limit=1,
-                requested_workers=("auto", self._worker.name),
+                requested_workers=("auto", self._worker.name, APPROVAL_MOCK_WORKER),
             )
             if ready and not stop.is_set():
                 task = await asyncio.to_thread(

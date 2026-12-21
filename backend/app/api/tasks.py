@@ -8,7 +8,11 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.api.auth import API_PREFIX
-from app.execution.queue import ProjectUnavailableError, TaskQueue
+from app.execution.queue import (
+    ApprovalModeConflictError,
+    ProjectUnavailableError,
+    TaskQueue,
+)
 from app.execution.state_machine import InvalidTransitionError, TaskState
 
 router = APIRouter(prefix=f"{API_PREFIX}/tasks")
@@ -25,6 +29,7 @@ class CreateTask(BaseModel):
     ]
     project_id: UUID | None = None
     worker: Literal["auto", "mock"] = "auto"
+    require_approval: bool = False
 
 
 class TaskAccepted(BaseModel):
@@ -65,10 +70,15 @@ def create_task(body: CreateTask, request: Request, response: Response) -> TaskA
             idempotency_key=body.idempotency_key,
             project_id=body.project_id,
             prepare_mock=True,
+            require_approval=body.require_approval,
         )
     except ProjectUnavailableError:
         raise HTTPException(
             status_code=404, detail="The project is unavailable."
+        ) from None
+    except ApprovalModeConflictError:
+        raise HTTPException(
+            status_code=409, detail="The existing task uses a different approval mode."
         ) from None
     response.headers["Cache-Control"] = "no-store"
     return TaskAccepted(task_id=task.id)

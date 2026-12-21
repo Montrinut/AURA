@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 1
-Next task: P1-11
+Next task: P2-01
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-09 commit `3226de6`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P1-10 commit `2fbd4ae`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -22,6 +22,7 @@ Next task: P1-11
 - The authenticated task API creates, lists, reads, and cancels tasks and streams SQLite events with cursor-based resume (P1-08).
 - The policy gate defaults to deny and checks lease, project paths, and expiring single-use approvals before a protected action. Authenticated approval review and decisions use the existing SQLite tables (P1-09).
 - The internal Windows runner starts contained process trees with bounded stdout and stderr and reaps descendants on cancellation, timeout, or launcher exit (P1-10).
+- Phase 1 is complete. The isolated loopback demo covers pairing, approval, persisted SSE results, and restart recovery (P1-11). Phase 2 awaits owner approval.
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -33,6 +34,16 @@ Next task: P1-11
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-21 — codex — P1-11
+- Changed: Added a Windows demo launcher and walkthrough. Added opt-in mock approvals on the existing task API. Task creation and approval preparation are atomic, and the queue consumes the exact approved scope when claiming the task. Added end-to-end coverage and kept direct mock submissions compatible. No new dependencies or migrations.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest -ra --tb=short -W error` → 340 passed, 1 skipped (existing Windows symlink privilege error 1314). `.venv\Scripts\ruff.exe check .` → passed. `.venv\Scripts\mypy.exe app` → no issues in 27 source files. From `frontend/`, `node .\node_modules\vitest\vitest.mjs run` → 1 passed. `node .\node_modules\typescript\bin\tsc --noEmit` and `node .\node_modules\vite\bin\vite.js build` → passed.
+- Live demo: From `backend/`, with `AURA_TEST_LIVE_DEMO=1`, `.venv\Scripts\python.exe -m pytest tests/test_phase1_demo.py -q --tb=short -W error` → 3 passed. The live test verified pairing, an approved result, SSE resume, denial, no rerun after restart, and stale approval rejection. Separately, `start.ps1` on PowerShell 7 migrated fresh SQLite and served `/health` on loopback. Windows PowerShell 5.1 used `Restricted` on this host, so the README includes direct startup commands. PowerShell client walkthrough commands were not run verbatim.
+- Prompt F review: Read the roadmap, Phase 1 Git changes, and tests before implementation. Connected the approval-to-queue path required by the demo. No new dependencies or runner exposure were needed. The following findings are triaged as prerequisites for later phases.
+- Medium (P4-07): `backend/app/api/tasks.py:66` parses the JSON body before validating the bounded `message` field. An oversized authenticated request reaches parsing before rejection. Add a byte limit before JSON decoding and test normal and oversized requests before enabling remote access.
+- Low (P3-06): `backend/app/workers/process_runner.py:152` sets a deadline but awaits launcher creation at line 167 before checking it. A delayed launch exceeds the caller's timeout before cleanup starts. Use a controlled delayed-launch fixture and bound startup while preserving launcher cleanup before enabling CLI adapters.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. The running `/api/status` reported all 11 Phase 1 tasks done, P2-01 next, 18 of 45 total tasks done including the two review follow-ups, and no warnings.
+- Next: P2-01 (Ollama client and GPU slot), pending owner approval. P1-11 commit pending owner approval.
 
 ### 2026-12-21 — codex — P1-10
 - Changed: Added the Proactor process runner with trusted argv, an explicit working directory, a minimal environment, and a shared byte budget for captured and streamed output. Starts a gated launcher with the base Python interpreter, assigns it to the Job Object, then releases worker argv. Assignment failure prevents worker startup. Added ADR-016 and installed Windows-only pywin32 312 in `backend/.venv` with owner approval.
