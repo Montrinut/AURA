@@ -275,6 +275,14 @@ The current mock task path performs no protected I/O. A protected runner must
 recompute scope from its exact inputs and call the authorization gate before
 acting. The service does not provision a workspace or perform any action.
 
+The local tool registry exposes `get_system_status` and `list_project_files`
+to backend callers. Both require a current local task lease and a successful
+policy check. A directory listing is tied to the task's registered project and
+returns at most 100 direct entries after applying the path guard to each name.
+It does not open file contents. System status uses psutil and an optional
+read-only `nvidia-smi` query from a Windows driver directory. Missing NVIDIA
+metrics are reported as unavailable while CPU and RAM remain available.
+
 ## 11. Desktop control (Phase 7)
 
 Separate `desktop_helper` process running in the owner's interactive session,

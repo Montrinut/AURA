@@ -16,7 +16,11 @@ from app.db.engine import sqlite_write_session
 from app.db.models import Approval, AuditLog, Task
 from app.execution.events import apply_task_event
 from app.execution.state_machine import TERMINAL_STATES, TaskState, TransitionEvent
-from app.projects import ProjectUnavailableError, resolve_project_path
+from app.projects import (
+    ProjectUnavailableError,
+    resolve_project_directory,
+    resolve_project_path,
+)
 from app.security.paths import UnsafePathError
 from app.security.policy import (
     CLOUD_ACTION,
@@ -193,12 +197,13 @@ def _check_paths(session: Session, task: Task, scope: ActionScope) -> bool:
         return False
     try:
         for relative in scope.files:
-            resolved = resolve_project_path(
+            if scope.tool == "list_project_files":
+                resolve_project_directory(
+                    session, project_id=scope.project_id, relative_path=relative
+                )
+            elif not resolve_project_path(
                 session, project_id=scope.project_id, relative_path=relative
-            )
-            if scope.tool != "list_project_files" and not resolved.is_file():
-                return False
-            if scope.tool == "list_project_files" and not resolved.is_dir():
+            ).is_file():
                 return False
     except (ProjectUnavailableError, UnsafePathError, OSError):
         return False

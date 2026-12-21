@@ -26,6 +26,7 @@ from app.execution.queue import TaskQueue
 from app.monitoring.gpu_slot import GpuSlot
 from app.security.approvals import ApprovalService
 from app.security.auth import PAIRING_SECONDS, AuthService
+from app.tools.registry import ToolRegistry
 from app.workers.mock import MockWorker
 from app.workers.ollama import OllamaClient
 
@@ -65,7 +66,9 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                     ) from None
             application.state.queue = queue
             application.state.auth = AuthService(engine)
-            application.state.approvals = ApprovalService(engine)
+            approvals = ApprovalService(engine)
+            application.state.approvals = approvals
+            application.state.tools = ToolRegistry(engine, approvals)
             gpu_slot = GpuSlot()
             ollama = OllamaClient(startup_settings.ollama, gpu_slot)
             application.state.gpu_slot = gpu_slot

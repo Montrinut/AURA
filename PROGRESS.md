@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 2
-Next task: P2-03
+Next task: P2-04
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P2-01 commit `eeafc28`.
+- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P2-02 commit `db8992f`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -25,6 +25,7 @@ Next task: P2-03
 - Phase 1 is complete. The isolated loopback demo covers pairing, approval, persisted SSE results, and restart recovery (P1-11).
 - Phase 2 has started. The local Ollama client supports async chat, NDJSON streaming, and JSON schema requests through a shared GPU slot (P2-01).
 - The local planner validates model proposals against the plan schema and request catalog, checks the dependency graph, and asks for clarification when one repair fails (P2-02).
+- The local tool registry exposes policy-gated system metrics and guarded project directory listings to backend callers (P2-03).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -36,6 +37,13 @@ Next task: P2-03
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-21 — codex — P2-03
+- Changed: Added an internal registry for `get_system_status` and `list_project_files`. Both require policy authorization for the current local task lease. Project listings validate the directory and each visible entry through the Windows path guard and cap output at 100 entries. System metrics use psutil and an optional, fixed NVIDIA query. Installed psutil 7.2.2 in `backend/.venv` with owner approval. No endpoints or migrations added.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_tools.py -q --tb=short -W error` → 9 passed. `.venv\Scripts\python.exe -m pytest -ra --tb=short -W error` → 387 passed, 1 skipped (existing Windows symlink privilege error 1314). `.venv\Scripts\ruff.exe check .` → passed. `.venv\Scripts\mypy.exe app` → no issues in 38 source files. `.venv\Scripts\python.exe -m pip check` → no broken requirements.
+- Live smoke: Ran the policy-gated system status tool with a temporary SQLite task and a standard Windows token. CPU and RAM readings and NVIDIA VRAM data were available after passing `ProgramFiles` and `SystemRoot` to the NVIDIA driver utility. The Windows administrator check returned false.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. The running `/api/status` reported P2-03 done, P2-04 next, 21 of 45 tasks done, and no warnings.
+- Next: P2-04 (Chat API and conversation context), pending owner approval. P2-03 commit pending owner approval.
 
 ### 2026-12-21 — codex — P2-02
 - Changed: Added the Pydantic plan and step contract, closed intent/tool/worker enums, a three-step limit, DAG validation, and backend-catalog validation for worker, tool, and project references. The planner uses the shared Ollama client with `think=false`, makes at most one repair request, and returns a clarification with no steps if repair fails. It returns proposals only. No dependencies added.

@@ -273,15 +273,16 @@ their phase with the next free number.
 - notes: Planner emits proposals only. Available project IDs, tools, and worker hints are supplied by trusted callers. No new dependencies.
 
 ### P2-03 Tool registry with scoped local tools
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-09
 - goal: Registry with `get_system_status` and `list_project_files` (scoped by path guard).
-- files: backend/app/tools/, backend/tests/test_tools.py
+- files: backend/app/tools/, backend/app/projects.py, backend/app/security/approvals.py, backend/app/main.py, backend/pyproject.toml, backend/tests/test_tools.py, ARCHITECTURE.md
 - acceptance:
   - Unregistered tools cannot run; every tool call passes policy.
   - System status uses psutil (+ nvidia-smi if present), no admin rights.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_tools.py`
+- notes: Adds psutil for read-only CPU and physical-memory metrics from the current host.
 
 ### P2-04 Chat API and conversation context
 - status: todo
