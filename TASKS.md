@@ -297,14 +297,15 @@ their phase with the next free number.
 - notes: Ordinary replies use local Ollama. Available local actions pass policy before queueing and again at invocation. Manual cloud action selection reports unavailable until provider adapters exist. Migration 0003 adds conversation summaries, per-conversation message idempotency, and persisted tool names.
 
 ### P2-05 Thai/English routing fixtures
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P2-04
 - goal: At least 20 TH/EN prompts with expected intent/tool/worker outcomes.
 - files: evals/datasets/routing_basic.jsonl, backend/tests/test_routing_fixtures.py
 - acceptance:
   - Deterministic tests with recorded LLM outputs; optional live run against real Ollama reports actual accuracy.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_routing_fixtures.py`
+- notes: Includes 12 Thai and 12 English prompts with authored model-response recordings. Set `AURA_TEST_LIVE_ROUTING=1` and run the live pytest case with `-s -k live_ollama_routing` to report measured exact-match accuracy.
 
 ## Phase 3 — Official CLI workers
 

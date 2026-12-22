@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 2
-Next task: P2-05
+Next task: P3-01
 
 ## Status summary
 
@@ -27,6 +27,7 @@ Next task: P2-05
 - The local planner validates model proposals against the plan schema and request catalog, checks the dependency graph, and asks for clarification when one repair fails (P2-02).
 - The local tool registry exposes policy-gated system metrics and guarded project directory listings to backend callers (P2-03).
 - The chat API persists idempotent turns with bounded conversation context and returns SSE-backed results for policy-authorized local tool plans (P2-04).
+- Phase 2 implementation is complete locally. The routing corpus covers 24 Thai and English prompts with deterministic replay through the planner and chat orchestrator (P2-05).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -38,6 +39,14 @@ Next task: P2-05
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-22 — codex — P2-05
+- Changed: Added `evals/datasets/routing_basic.jsonl` and `backend/tests/test_routing_fixtures.py`. The 12 Thai and 12 English prompts cover local replies, eligible local actions, dependency order, clarification, unavailable manual cloud workers, rejected references, and one repair. Recorded outputs are authored fixtures. No runtime code or dependencies changed for P2-05.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_routing_fixtures.py -ra --tb=short -W error` → 25 passed and 1 opt-in live case skipped. `.venv\Scripts\python.exe -m pytest -ra --tb=short -W error` → 415 passed, 5 skipped, 1 failed because the Windows sandbox denied hard-link creation in the existing P2-03 test. Automatic permission review timed out when requesting the same suite outside the sandbox. Adding `-k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 415 passed, 5 skipped, 1 deselected. Ruff, mypy (41 source files), and `pip check` passed.
+- Live evaluation: Not run. With `AURA_TEST_LIVE_ROUTING=1`, `.venv\Scripts\python.exe -m pytest tests/test_routing_fixtures.py -s -k live_ollama_routing` reports actual exact-match counts and accuracy overall and by language against local Ollama.
+- Git: P2-04 commit and push are pending. Automatic permission review timed out twice, and the sandbox denied writes to `.git`. The owner approved completing P2-05 separately while Git is blocked. `main` and `origin/main` still point to P2-03 commit `acc3de1`.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Parsed data confirmed P2-05 done, P3-01 ready, 23 of 45 tasks done, and no warnings. The sandbox's live HTTP check timed out.
+- Next: P3-01 (Isolated workspace export), pending owner approval. P2-05 commit pending owner approval.
 
 ### 2026-12-21 — codex — P2-04
 - Changed: Added authenticated conversation and message routes, bounded recent context and rolling summaries, and atomic per-conversation idempotent responses. Ordinary replies use the local planner. Auto and manual local actions are gated before queueing and checked again during leased execution of the registered tools. Explicit cloud actions report the unavailable worker. No raw planner replies or reasoning fields are persisted.
