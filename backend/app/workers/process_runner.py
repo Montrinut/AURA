@@ -84,6 +84,16 @@ async def _terminate_job(job: int) -> None:
             await asyncio.sleep(_POLL_SECONDS)
 
 
+def _stop_requested(
+    deadline: float, cancel: asyncio.Event | None
+) -> ProcessStatus | None:
+    if cancel is not None and cancel.is_set():
+        return ProcessStatus.CANCELLED
+    if asyncio.get_running_loop().time() >= deadline:
+        return ProcessStatus.TIMED_OUT
+    return None
+
+
 async def _wait_for_exit(
     process: asyncio.subprocess.Process,
     readers: Sequence[asyncio.Task[None]],
@@ -97,14 +107,11 @@ async def _wait_for_exit(
                 reader.result()
         if process.returncode is not None:
             return ProcessStatus.EXITED
-        if cancel is not None and cancel.is_set():
-            return ProcessStatus.CANCELLED
-        remaining = deadline - loop.time()
-        if remaining <= 0:
-            return ProcessStatus.TIMED_OUT
+        if status := _stop_requested(deadline, cancel):
+            return status
         # Process.wait() can wait for inherited pipes after the launcher exits.
         # Detect the exit independently so remaining descendants can be killed.
-        await asyncio.sleep(min(_POLL_SECONDS, remaining))
+        await asyncio.sleep(min(_POLL_SECONDS, deadline - loop.time()))
 
 
 async def run_process(
@@ -152,6 +159,8 @@ async def run_process(
     deadline = loop.time() + timeout
     job = win32job.CreateJobObject(None, "")
     process: asyncio.subprocess.Process | None = None
+    startup: asyncio.Task[asyncio.subprocess.Process] | None = None
+    cancellation: asyncio.Task[bool] | None = None
     assigned = False
     readers: list[asyncio.Task[None]] = []
     try:
@@ -164,17 +173,35 @@ async def run_process(
         win32job.SetInformationJobObject(
             job, win32job.JobObjectExtendedLimitInformation, limits
         )
-        process = await asyncio.create_subprocess_exec(
-            launcher_python,
-            "-I",
-            "-S",
-            str(_LAUNCHER),
-            cwd=cwd,
-            env=environment,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+        if status := _stop_requested(deadline, cancel):
+            return capture.result(status, None)
+        startup = asyncio.create_task(
+            asyncio.create_subprocess_exec(
+                launcher_python,
+                "-I",
+                "-S",
+                str(_LAUNCHER),
+                cwd=cwd,
+                env=environment,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
         )
+        if cancel is not None:
+            cancellation = asyncio.create_task(cancel.wait())
+        completed, _ = await asyncio.wait(
+            (startup,) if cancellation is None else (startup, cancellation),
+            timeout=max(0, deadline - loop.time()),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if status := _stop_requested(deadline, cancel):
+            return capture.result(status, None)
+        if cancellation in completed:
+            return capture.result(ProcessStatus.CANCELLED, None)
+        if startup not in completed:
+            return capture.result(ProcessStatus.TIMED_OUT, None)
+        process = startup.result()
         assert (
             process.stdin is not None
             and process.stdout is not None
@@ -184,18 +211,24 @@ async def run_process(
             asyncio.create_task(capture.drain("stdout", process.stdout)),
             asyncio.create_task(capture.drain("stderr", process.stderr)),
         ]
-        if cancel is not None and cancel.is_set():
-            status = ProcessStatus.CANCELLED
-        elif deadline <= loop.time():
-            status = ProcessStatus.TIMED_OUT
-        else:
-            _assign_job(job, process.pid)
-            assigned = True
-            process.stdin.write(payload)
-            process.stdin.close()
-            status = await _wait_for_exit(process, readers, deadline, cancel)
+        _assign_job(job, process.pid)
+        assigned = True
+        if status := _stop_requested(deadline, cancel):
+            return capture.result(status, None)
+        process.stdin.write(payload)
+        process.stdin.close()
+        status = await _wait_for_exit(process, readers, deadline, cancel)
     finally:
         try:
+            if cancellation is not None:
+                cancellation.cancel()
+            if startup is not None and process is None:
+                # Cancellation closes a Proactor transport that was only partly
+                # opened. A completed startup may already own a live launcher.
+                startup.cancel()
+                (started,) = await asyncio.gather(startup, return_exceptions=True)
+                if isinstance(started, asyncio.subprocess.Process):
+                    process = started
             if assigned:
                 await _terminate_job(job)
             elif process is not None and process.returncode is None:

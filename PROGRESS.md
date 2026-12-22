@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 3
-Next task: P3-06
+Next task: P3-03
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The owner pushed P3-01 `33a4711` to `Montrinut/AURA` and confirmed that local HEAD and remote `main` matched.
+- Git repository initialised on `main` (P0-01). The owner pushed P3-02 `8dbbe94` to `Montrinut/AURA` and confirmed that local HEAD and remote `main` matched.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -30,6 +30,7 @@ Next task: P3-06
 - Phase 2 is complete. The routing corpus covers 24 Thai and English prompts with deterministic replay through the planner and chat orchestrator (P2-05).
 - The workspace exporter writes a digest-verified copy of the approved file list with a matching manifest and cleanup on exit (P3-01).
 - The CLI resolver uses trusted installation directories and reports local version and sign-in health for Codex and Claude Code (P3-02).
+- The Windows process runner applies one deadline to launcher startup and worker execution. Startup cancellation preserves the private stdin gate and reaps the launcher (P3-06).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -41,6 +42,12 @@ Next task: P3-06
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-22 — codex — P3-06
+- Changed: Applied the existing worker deadline and cancellation to asynchronous Proactor launcher startup. Waits for cleanup of a partially opened transport or a launcher returned during cancellation. Rechecks the stop condition after Job Object assignment and before sending argv. Added four Windows regression cases that use real launchers and synthetic worker commands. Synchronous Windows calls remain non-preemptible by asyncio.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_process_runner.py tests/test_resolve.py -ra --tb=short -W error` → 35 passed. `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 455 passed, 6 skipped, 1 deselected. The deselected pre-existing test requires hard-link creation denied by this sandbox. `.venv\Scripts\ruff.exe check .`, `.venv\Scripts\ruff.exe format --check app/workers/process_runner.py tests/test_process_runner.py`, `.venv\Scripts\mypy.exe app` (43 source files), and `.venv\Scripts\python.exe -m pip check` passed.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified P3-06 done, P3-03 next, and 26 of 45 tasks done with no warnings.
+- Next: P3-03 (Codex adapter), pending owner approval.
 
 ### 2026-12-22 — codex — P3-02
 - Changed: Added trusted Windows CLI resolution and bounded local health probes for Codex and Claude Code. Native executables take precedence. Supported npm shims resolve to absolute Node and package entry point paths. Tests use recorded or synthetic output through a fake runner. No new dependencies.

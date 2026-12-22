@@ -365,14 +365,15 @@ their phase with the next free number.
 - verify: `-`
 
 ### P3-06 Bound worker startup deadline
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-10
 - goal: Apply the worker timeout and cancellation to launcher startup before CLI integration.
 - files: backend/app/workers/process_runner.py, backend/tests/test_process_runner.py
 - acceptance:
   - A delayed subprocess startup obeys the configured deadline and leaves no launcher or worker running.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_process_runner.py`
+- notes: Startup and execution share one deadline. Startup cancellation reaps the launcher before returning. An in-progress synchronous Windows call cannot be preempted by asyncio.
 
 ## Phase 4 — Mobile PWA & remote connection
 

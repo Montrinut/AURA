@@ -160,6 +160,108 @@ async def test_job_reaps_a_real_process_tree(tmp_path: Path, termination: str) -
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("termination", ["timeout", "cancel", "task_cancel"])
+async def test_stop_during_launcher_startup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, termination: str
+) -> None:
+    from asyncio.base_subprocess import BaseSubprocessTransport
+
+    import win32api
+    import win32con
+    import win32event
+
+    connected = asyncio.Event()
+    release = asyncio.Event()
+    finished = asyncio.Event()
+    cancel = asyncio.Event()
+    handle = None
+    connect_pipes = BaseSubprocessTransport._connect_pipes
+    loop = asyncio.get_running_loop()
+
+    async def delay_startup(transport, waiter):
+        nonlocal handle
+        try:
+            # Finish real Windows pipe setup but withhold the Proactor startup
+            # notification while the launcher is alive and gated on stdin.
+            pipes_ready = loop.create_future()
+            await connect_pipes(transport, pipes_ready)
+            await pipes_ready
+            handle = win32api.OpenProcess(
+                win32con.SYNCHRONIZE, False, transport.get_pid()
+            )
+            connected.set()
+            await release.wait()
+            if not waiter.done():
+                waiter.set_result(None)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(BaseSubprocessTransport, "_connect_pipes", delay_startup)
+    operation = asyncio.create_task(
+        run_process(
+            [sys.executable, "-c", "import pathlib; pathlib.Path('started').touch()"],
+            cwd=tmp_path,
+            timeout=1 if termination == "timeout" else 30,
+            cancel=cancel,
+        )
+    )
+    try:
+        await asyncio.wait_for(connected.wait(), timeout=3)
+        if termination == "task_cancel":
+            operation.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(operation, timeout=4)
+        else:
+            if termination == "cancel":
+                cancel.set()
+            result = await asyncio.wait_for(operation, timeout=4)
+            expected = (
+                ProcessStatus.CANCELLED
+                if termination == "cancel"
+                else ProcessStatus.TIMED_OUT
+            )
+            assert result.status == expected and result.returncode is None
+        assert handle is not None
+        assert win32event.WaitForSingleObject(handle, 0) == win32event.WAIT_OBJECT_0
+        assert not (tmp_path / "started").exists()
+    finally:
+        release.set()
+        if not operation.done():
+            operation.cancel()
+        await asyncio.gather(operation, return_exceptions=True)
+        if connected.is_set():
+            await asyncio.wait_for(finished.wait(), timeout=3)
+        if handle is not None:
+            handle.Close()
+
+
+@pytest.mark.anyio
+async def test_cancel_when_launcher_is_returned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cancel = asyncio.Event()
+    create = asyncio.create_subprocess_exec
+    launcher = None
+
+    async def spawn_and_cancel(*args, **kwargs):
+        nonlocal launcher
+        launcher = await create(*args, **kwargs)
+        cancel.set()
+        return launcher
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn_and_cancel)
+    result = await run_process(
+        [sys.executable, "-c", "import pathlib; pathlib.Path('started').touch()"],
+        cwd=tmp_path,
+        timeout=5,
+        cancel=cancel,
+    )
+    assert result.status == ProcessStatus.CANCELLED
+    assert launcher is not None and launcher.returncode is not None
+    assert not (tmp_path / "started").exists()
+
+
+@pytest.mark.anyio
 async def test_assignment_failure_never_starts_worker(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
