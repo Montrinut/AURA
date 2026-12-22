@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -55,6 +56,7 @@ class Conversation(UUIDPrimaryKey, Base):
     __tablename__ = "conversations"
 
     title: Mapped[str]
+    summary: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
     created_at: Mapped[datetime] = mapped_column(
         server_default=func.current_timestamp()
     )
@@ -65,10 +67,21 @@ class Conversation(UUIDPrimaryKey, Base):
 
 class Message(UUIDPrimaryKey, Base):
     __tablename__ = "messages"
+    __table_args__ = (
+        Index(
+            "ux_messages_conversation_request",
+            "conversation_id",
+            "idempotency_key",
+            unique=True,
+        ),
+    )
 
     conversation_id: Mapped[UUID] = mapped_column(ForeignKey("conversations.id"))
     role: Mapped[str]
     content: Mapped[str] = mapped_column(Text)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    response_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(
         server_default=func.current_timestamp()
     )
@@ -118,6 +131,7 @@ class TaskStep(UUIDPrimaryKey, Base):
     task_id: Mapped[UUID] = mapped_column(ForeignKey("tasks.id"))
     ordinal: Mapped[int]
     worker: Mapped[str]
+    tool: Mapped[str | None]
     instruction: Mapped[str] = mapped_column(Text)
     depends_on: Mapped[list[int]] = mapped_column(JSON, default=list)
     state: Mapped[str]

@@ -7,7 +7,7 @@ from typing import Protocol
 from uuid import UUID
 
 type EventSink = Callable[[int], Awaitable[None]]
-type ResultPayload = dict[str, str | bool | None]
+type ResultPayload = dict[str, object]
 
 
 class WorkerHealth(StrEnum):
@@ -31,6 +31,7 @@ class WorkerRequest:
     task_id: UUID
     prompt: str
     timeout_seconds: float
+    lease_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,14 +40,18 @@ class WorkerResult:
     summary: str
     mock: bool
     error_code: str | None = None
+    details: dict[str, object] | None = None
 
     def payload(self) -> ResultPayload:
-        return {
+        payload: ResultPayload = {
             "status": self.status.value,
             "summary": self.summary,
             "mock": self.mock,
             "error_code": self.error_code,
         }
+        if self.details is not None:
+            payload["details"] = self.details
+        return payload
 
 
 class Worker(Protocol):

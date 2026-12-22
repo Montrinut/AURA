@@ -4,10 +4,10 @@ from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.db.models import Task, TaskEvent
+from app.db.models import Task, TaskEvent, TaskStep
 from app.execution.state_machine import (
     TERMINAL_STATES,
     TaskState,
@@ -32,6 +32,14 @@ def apply_task_event(
         task.lease_id = None
         task.lease_pool = None
         task.lease_expires_at = None
+        if state != TaskState.SUCCEEDED:
+            session.execute(
+                update(TaskStep)
+                .where(
+                    TaskStep.task_id == task.id, TaskStep.state.not_in(TERMINAL_STATES)
+                )
+                .values(state=state)
+            )
     append_task_event(
         session,
         task,

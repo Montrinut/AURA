@@ -1,4 +1,4 @@
-"""Dispatch ready tasks to the mock worker in the backend process."""
+"""Dispatch ready tasks to the configured local workers in the backend process."""
 
 import asyncio
 from contextlib import suppress
@@ -11,6 +11,7 @@ from app.execution.queue import LeaseLostError, TaskQueue, WorkerPool
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.security.approvals import APPROVAL_MOCK_WORKER
 from app.workers.base import ResultStatus, Worker, WorkerRequest, WorkerResult
+from app.workers.local_tools import LOCAL_TOOL_WORKER, LocalToolWorker
 
 _RESULT_EVENT = {
     ResultStatus.SUCCEEDED: TransitionEvent.SUCCEED,
@@ -26,6 +27,7 @@ class Dispatcher:
         queue: TaskQueue,
         worker: Worker,
         *,
+        local_tools: LocalToolWorker | None = None,
         poll_interval: float = 0.1,
         default_timeout: float = 30.0,
     ) -> None:
@@ -37,24 +39,34 @@ class Dispatcher:
             raise ValueError("This dispatcher accepts mock workers only.")
         self._queue = queue
         self._worker = worker
+        self._local_tools = local_tools
+        self._worker_names: tuple[str, ...] = ("auto", worker.name, APPROVAL_MOCK_WORKER)
+        if local_tools is not None:
+            self._worker_names += (LOCAL_TOOL_WORKER,)
         self._poll_interval = poll_interval
         self._default_timeout = default_timeout
 
     async def run(self, stop: asyncio.Event) -> None:
-        """Poll and execute one leased mock job at a time until stopped."""
+        """Poll and execute one leased local job at a time until stopped."""
         await asyncio.to_thread(self._queue.expire_leases)
         while not stop.is_set():
             ready = await asyncio.to_thread(
                 self._queue.ready_tasks,
                 limit=1,
-                requested_workers=("auto", self._worker.name, APPROVAL_MOCK_WORKER),
+                requested_workers=self._worker_names,
             )
             if ready and not stop.is_set():
                 task = await asyncio.to_thread(
                     self._queue.claim, ready[0].id, WorkerPool.LOCAL
                 )
                 if task is not None:
-                    await self._execute(task, stop)
+                    worker = (
+                        self._local_tools
+                        if task.requested_worker == LOCAL_TOOL_WORKER
+                        else self._worker
+                    )
+                    if worker is not None:
+                        await self._execute(task, stop, worker)
                     continue
             with suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=self._poll_interval)
@@ -63,7 +75,7 @@ class Dispatcher:
         """Record cancellation with the queue and return the resulting state."""
         return await asyncio.to_thread(self._queue.request_cancel, task_id)
 
-    async def _execute(self, task: Task, stop: asyncio.Event) -> None:
+    async def _execute(self, task: Task, stop: asyncio.Event, worker: Worker) -> None:
         lease_id = task.lease_id
         if lease_id is None:
             raise LeaseLostError("A dispatcher job requires a lease.")
@@ -73,12 +85,12 @@ class Dispatcher:
             timeout = min(timeout, (task.deadline - datetime.now(UTC)).total_seconds())
 
         cancelled = WorkerResult(
-            ResultStatus.CANCELLED, "Worker job cancelled.", mock=self._worker.is_mock
+            ResultStatus.CANCELLED, "Worker job cancelled.", mock=worker.is_mock
         )
         timed_out = WorkerResult(
             ResultStatus.TIMED_OUT,
             "Worker job timed out.",
-            mock=self._worker.is_mock,
+            mock=worker.is_mock,
             error_code="timeout",
         )
 
@@ -88,7 +100,7 @@ class Dispatcher:
                 task.id,
                 lease_id,
                 percent,
-                mock=self._worker.is_mock,
+                mock=worker.is_mock,
             )
 
         try:
@@ -98,14 +110,14 @@ class Dispatcher:
             if timeout <= 0:
                 result: WorkerResult | None = timed_out
             else:
-                request = WorkerRequest(task.id, task.goal, timeout)
-                running = asyncio.create_task(self._worker.run(request, emit))
+                request = WorkerRequest(task.id, task.goal, timeout, lease_id=lease_id)
+                running = asyncio.create_task(worker.run(request, emit))
                 try:
                     result = await self._supervise(
-                        request, lease_id, running, stop, cancelled, timed_out
+                        request, lease_id, running, stop, cancelled, timed_out, worker
                     )
                 finally:
-                    await self._stop_worker(task.id, running)
+                    await self._stop_worker(task.id, running, worker)
 
             if result is None:
                 await asyncio.to_thread(self._queue.interrupt, task.id, lease_id)
@@ -130,6 +142,7 @@ class Dispatcher:
         stop: asyncio.Event,
         cancelled: WorkerResult,
         timed_out: WorkerResult,
+        worker: Worker,
     ) -> WorkerResult | None:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + request.timeout_seconds
@@ -153,7 +166,7 @@ class Dispatcher:
                     return WorkerResult(
                         ResultStatus.FAILED,
                         "Worker job failed.",
-                        mock=self._worker.is_mock,
+                        mock=worker.is_mock,
                         error_code="worker_error",
                     )
             if now >= renew_at:
@@ -168,11 +181,11 @@ class Dispatcher:
             )
 
     async def _stop_worker(
-        self, task_id: UUID, running: asyncio.Task[WorkerResult]
+        self, task_id: UUID, running: asyncio.Task[WorkerResult], worker: Worker
     ) -> None:
         try:
             if not running.done():
-                await self._worker.cancel(task_id)
+                await worker.cancel(task_id)
         finally:
             if not running.done():
                 running.cancel()

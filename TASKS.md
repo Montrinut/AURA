@@ -285,15 +285,16 @@ their phase with the next free number.
 - notes: Adds psutil for read-only CPU and physical-memory metrics from the current host.
 
 ### P2-04 Chat API and conversation context
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P2-02, P2-03
 - goal: Conversation/message endpoints, recent-messages + summary context, auto/manual worker selection.
-- files: backend/app/api/chat.py, backend/app/agents/orchestrator.py, backend/tests/test_chat.py
+- files: backend/app/api/chat.py, backend/app/agents/orchestrator.py, backend/app/agents/planner.py, backend/app/db/models.py, backend/app/execution/dispatcher.py, backend/app/execution/events.py, backend/app/main.py, backend/app/tools/registry.py, backend/app/workers/base.py, backend/app/workers/local_tools.py, backend/alembic/versions/0003_chat_context.py, backend/tests/test_chat.py, ARCHITECTURE.md
 - acceptance:
   - Simple chat answered locally; action intents produce plans that go through policy.
   - Works with cloud workers offline; no chain-of-thought stored.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_chat.py`
+- notes: Ordinary replies use local Ollama. Available local actions pass policy before queueing and again at invocation. Manual cloud action selection reports unavailable until provider adapters exist. Migration 0003 adds conversation summaries, per-conversation message idempotency, and persisted tool names.
 
 ### P2-05 Thai/English routing fixtures
 - status: todo

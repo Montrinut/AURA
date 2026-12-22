@@ -131,6 +131,10 @@ Per plan §7 (`/api/v1/...`), plus:
 | POST | `/api/v1/auth/pair` | Exchange one-time pairing code → session cookie |
 | GET | `/api/v1/auth/session` | Recover the session's CSRF token after a client reload |
 | POST | `/api/v1/auth/logout` | Revoke current session |
+| POST | `/api/v1/conversations` | Create a conversation with an optional `title`. |
+| GET | `/api/v1/conversations` | List conversations, most recently updated first. |
+| POST | `/api/v1/conversations/{id}/messages` | Post a `message` with an `idempotency_key`, optional `project_id`, and `worker` selection. Returns `200` for a local reply or `202` with `task_id` for a queued local action. |
+| GET | `/api/v1/conversations/{id}/messages` | Read user-visible messages, with `limit` and `offset` applied from newest to oldest and each page returned in chronological order. |
 | POST | `/api/v1/tasks` | Create a mock task from `message`, `idempotency_key`, and optional `project_id` and `worker`. Returns `202` with `task_id`. |
 | GET | `/api/v1/tasks` | List tasks newest first with `limit` and `offset`. |
 | GET | `/api/v1/tasks/{id}` | Read task status, details, and any persisted worker result. |
@@ -165,6 +169,14 @@ closes after delivering all terminal task events. An exhausted reconnect for
 a terminal task returns `204`. An active stream also closes when its session
 expires or is revoked.
 
+Conversation message keys are scoped to one conversation. An identical retry
+replays the stored response with its original task ID, and a key reused for
+different input returns `409`. Accepted tool plans, user messages and visible
+assistant replies are committed together. Basic conversation is local for
+all worker selections. `auto` and `local` can queue registered local tools.
+An action explicitly assigned to `codex` or `claude` reports the unavailable
+worker without queueing or rerouting the action in Phase 2.
+
 ## 7. Local LLM and GPU slot
 
 - The Ollama service uses `OLLAMA_MAX_LOADED_MODELS=1` and
@@ -188,6 +200,9 @@ expires or is revoked.
   steps. An invalid proposal allows one repair using the original request,
   followed by a clarification with no steps if repair fails. Valid plans are
   proposals for downstream policy checks.
+- The chat orchestrator passes up to six recent user-visible excerpts and a
+  bounded rolling summary of earlier turns as conversation context. The
+  worker's reasoning fields and raw planner responses are not stored.
 - A backend `GpuSlot` asyncio lock serialises every GPU consumer (chat LLM,
   planner, optional vision model). Requests wait or are deferred; they never
   load a second model concurrently.
@@ -282,6 +297,10 @@ returns at most 100 direct entries after applying the path guard to each name.
 It does not open file contents. System status uses psutil and an optional
 read-only `nvidia-smi` query from a Windows driver directory. Missing NVIDIA
 metrics are reported as unavailable while CPU and RAM remain available.
+Chat action plans pass the local tool policy before queueing. The dispatcher
+executes their persisted steps in dependency order, and each invocation
+rechecks policy and its task lease through the registry. Structured tool
+results are available in task detail and the final SSE event.
 
 ## 11. Desktop control (Phase 7)
 

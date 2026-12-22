@@ -33,16 +33,15 @@ class ToolRegistry:
     def tools(self) -> frozenset[PlanTool]:
         return frozenset(_ACTIONS)
 
-    def run(
+    def scope_for(
         self,
         name: str,
         *,
         task_id: UUID,
-        lease_id: UUID,
         project_id: UUID | None = None,
         relative_path: str | None = None,
-    ) -> SystemStatus | ProjectFiles:
-        """Run a read-only local tool using the current task lease."""
+    ) -> ActionScope:
+        """Describe the exact registered operation for planning or execution."""
         try:
             tool = PlanTool(name)
             action = _ACTIONS[tool]
@@ -53,7 +52,7 @@ class ToolRegistry:
 
         if tool == PlanTool.LIST_PROJECT_FILES and relative_path is None:
             relative_path = "."
-        scope = ActionScope(
+        return ActionScope(
             task_id=task_id,
             tool=tool,
             action=action,
@@ -61,16 +60,30 @@ class ToolRegistry:
             project_id=project_id,
             files=() if relative_path is None else (relative_path,),
         )
+
+    def run(
+        self,
+        name: str,
+        *,
+        task_id: UUID,
+        lease_id: UUID,
+        project_id: UUID | None = None,
+        relative_path: str | None = None,
+    ) -> SystemStatus | ProjectFiles:
+        """Run a read-only local tool using the current task lease."""
+        scope = self.scope_for(
+            name, task_id=task_id, project_id=project_id, relative_path=relative_path
+        )
         if not self._approvals.authorize(scope, lease_id=lease_id):
             raise ToolDeniedError("The requested local tool scope is not authorized.")
-        if tool == PlanTool.SYSTEM_STATUS:
+        if scope.tool == PlanTool.SYSTEM_STATUS:
             return get_system_status()
 
-        if project_id is None or relative_path is None:
+        if scope.project_id is None or not scope.files:
             raise ToolDeniedError("A project directory is required for listing files.")
         with Session(self._engine) as session:
             try:
-                return list_project_files(session, project_id, relative_path)
+                return list_project_files(session, scope.project_id, scope.files[0])
             except (ProjectUnavailableError, UnsafePathError, OSError):
                 raise ToolDeniedError(
                     "The requested project directory is unavailable."

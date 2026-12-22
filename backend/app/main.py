@@ -13,10 +13,12 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.agents.orchestrator import ChatOrchestrator
 from app.agents.planner import Planner
 from app.api.approvals import router as approvals_router
 from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
+from app.api.chat import router as chat_router
 from app.api.events import router as events_router
 from app.api.tasks import router as tasks_router
 from app.config import ConfigurationError, Settings, load_settings
@@ -27,6 +29,7 @@ from app.monitoring.gpu_slot import GpuSlot
 from app.security.approvals import ApprovalService
 from app.security.auth import PAIRING_SECONDS, AuthService
 from app.tools.registry import ToolRegistry
+from app.workers.local_tools import LocalToolWorker
 from app.workers.mock import MockWorker
 from app.workers.ollama import OllamaClient
 
@@ -68,18 +71,21 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
             application.state.auth = AuthService(engine)
             approvals = ApprovalService(engine)
             application.state.approvals = approvals
-            application.state.tools = ToolRegistry(engine, approvals)
+            tools = ToolRegistry(engine, approvals)
+            application.state.tools = tools
             gpu_slot = GpuSlot()
             ollama = OllamaClient(startup_settings.ollama, gpu_slot)
             application.state.gpu_slot = gpu_slot
             application.state.ollama = ollama
-            application.state.planner = Planner(ollama)
+            planner = Planner(ollama)
+            application.state.planner = planner
+            application.state.chat = ChatOrchestrator(engine, planner, tools)
             if show_pairing_code and sys.stdout.isatty():
                 _require_auth_database(database_path, engine)
                 code = application.state.auth.start_pairing()
                 print(f"AURA pairing code (expires in {PAIRING_SECONDS // 60} minutes): {code}", flush=True)
             if database_exists:
-                dispatcher = Dispatcher(queue, MockWorker())
+                dispatcher = Dispatcher(queue, MockWorker(), local_tools=LocalToolWorker(engine, tools))
                 application.state.dispatcher = dispatcher
                 dispatch_task = asyncio.create_task(dispatcher.run(dispatch_stop), name="aura-dispatcher")
             yield
@@ -101,6 +107,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
     application.include_router(approvals_router)
     application.include_router(tasks_router)
     application.include_router(events_router)
+    application.include_router(chat_router)
 
     @application.get("/health")
     async def health() -> dict[str, str]:
