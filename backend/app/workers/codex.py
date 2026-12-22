@@ -1,0 +1,261 @@
+"""Run the official Codex CLI against a policy-approved workspace export."""
+
+import asyncio
+import json
+import re
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+from uuid import UUID
+
+from app.execution.workspace import WorkspaceExport, WorkspaceExportError
+from app.workers.base import (
+    EventSink,
+    ResultStatus,
+    WorkerHealth,
+    WorkerRequest,
+    WorkerResult,
+)
+from app.workers.process_runner import ProcessResult, ProcessStatus, run_process
+from app.workers.resolve import CLIProvider, check_cli_health, resolve_cli
+
+type ApprovedWorkspace = Callable[
+    [WorkerRequest], AbstractContextManager[WorkspaceExport]
+]
+
+_OUTPUT_BYTES = 1024 * 1024
+_ANSWER_CHARS = 16_384
+_AUTH = re.compile(
+    r"\b(?:unauthorized|authentication required|not logged in|"
+    r"(?:status(?: code)?|http)\s*[:=]?\s*401)\b",
+    re.IGNORECASE,
+)
+_RATE = re.compile(
+    r"\b(?:rate limit(?:ed| exceeded| reached| hit)?|too many requests|usage limit|"
+    r"(?:status(?: code)?|http)\s*[:=]?\s*429)\b",
+    re.IGNORECASE,
+)
+_ITEM_TYPES = {
+    "agent_message",
+    "command_execution",
+    "error",
+    "file_change",
+    "mcp_tool_call",
+    "reasoning",
+    "todo_list",
+    "web_search",
+}
+_ITEM_EVENTS = {"item.started", "item.updated", "item.completed"}
+
+
+class CodexRunner(Protocol):
+    async def __call__(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: Path,
+        timeout: float,
+        max_output_bytes: int,
+        cancel: asyncio.Event | None = None,
+    ) -> ProcessResult: ...
+
+
+@dataclass
+class _Events:
+    answer: str | None = None
+    completed: bool = False
+    failed: bool = False
+    invalid: bool = False
+    unknown: int = 0
+    error_code: str | None = None
+
+
+def _error_code(message: object) -> str | None:
+    if not isinstance(message, str):
+        return None
+    if _AUTH.search(message):
+        return "auth_required"
+    if _RATE.search(message):
+        return "rate_limited"
+    return None
+
+
+def _parse_events(stdout: bytes) -> _Events:
+    events = _Events()
+    for line in stdout.split(b"\n"):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line.decode("utf-8"))
+        except (ValueError, RecursionError):
+            events.invalid = True
+            continue
+        if not isinstance(event, dict):
+            events.invalid = True
+            continue
+        kind = event.get("type")
+        if not isinstance(kind, str):
+            events.unknown += 1
+        elif kind in _ITEM_EVENTS:
+            item = event.get("item")
+            if not isinstance(item, dict):
+                events.unknown += 1
+                continue
+            item_kind = item.get("type")
+            if not isinstance(item_kind, str) or item_kind not in _ITEM_TYPES:
+                events.unknown += 1
+            elif kind == "item.completed" and item_kind == "agent_message":
+                text = item.get("text")
+                if isinstance(text, str) and text.strip():
+                    events.answer = text.encode("utf-8", errors="replace").decode(
+                        "utf-8"
+                    )[:_ANSWER_CHARS]
+        elif kind == "turn.completed":
+            events.completed = True
+        elif kind in {"turn.failed", "error"}:
+            events.failed |= kind == "turn.failed"
+            error = event.get("error") if kind == "turn.failed" else event
+            if isinstance(error, dict):
+                events.error_code = (
+                    _error_code(error.get("message")) or events.error_code
+                )
+        elif kind not in {"thread.started", "turn.started"}:
+            events.unknown += 1
+    return events
+
+
+def _failure(
+    code: str,
+    summary: str,
+    *,
+    status: ResultStatus = ResultStatus.FAILED,
+    details: dict[str, object] | None = None,
+) -> WorkerResult:
+    return WorkerResult(status, summary, False, code, details)
+
+
+def _result(process: ProcessResult) -> WorkerResult:
+    if process.status == ProcessStatus.CANCELLED:
+        return _failure(
+            "cancelled", "Codex was cancelled.", status=ResultStatus.CANCELLED
+        )
+    if process.status == ProcessStatus.TIMED_OUT:
+        return _failure("timeout", "Codex timed out.", status=ResultStatus.TIMED_OUT)
+    events = _parse_events(process.stdout)
+    details: dict[str, object] = {}
+    if events.unknown:
+        details["unknown_events"] = {"count": events.unknown, "event": "[redacted]"}
+    if process.returncode != 0 or events.failed:
+        code = events.error_code or _error_code(
+            process.stderr.decode("utf-8", errors="replace")
+        )
+        if code == "auth_required":
+            return _failure(code, "Codex requires sign-in.", details=details or None)
+        if code == "rate_limited":
+            return _failure(
+                code, "Codex reported a rate limit.", details=details or None
+            )
+        return _failure(
+            "codex_failed", "Codex did not complete.", details=details or None
+        )
+    if (
+        process.truncated
+        or events.invalid
+        or not events.completed
+        or events.answer is None
+    ):
+        return _failure(
+            "invalid_output",
+            "Codex output was incomplete or invalid.",
+            details=details or None,
+        )
+    details["answer"] = events.answer
+    return WorkerResult(
+        ResultStatus.SUCCEEDED, "Codex completed.", False, details=details
+    )
+
+
+class CodexWorker:
+    """Internal adapter. The caller must authorize cloud use and workspace export."""
+
+    name = "codex"
+    is_mock = False
+
+    def __init__(
+        self,
+        trusted_roots: Sequence[Path],
+        open_approved_workspace: ApprovedWorkspace,
+        *,
+        runner: CodexRunner = run_process,
+    ) -> None:
+        self._roots = tuple(trusted_roots)
+        self._open_approved_workspace = open_approved_workspace
+        self._runner = runner
+        self._active: dict[UUID, asyncio.Event] = {}
+
+    async def health(self) -> WorkerHealth:
+        return (
+            await check_cli_health(CLIProvider.CODEX, self._roots, runner=self._runner)
+        ).status
+
+    async def cancel(self, task_id: UUID) -> None:
+        if event := self._active.get(task_id):
+            event.set()
+
+    async def run(self, request: WorkerRequest, emit: EventSink) -> WorkerResult:
+        if request.lease_id is None:
+            return _failure("workspace_denied", "Codex requires a task lease.")
+        if (
+            not request.prompt.strip()
+            or request.prompt == "-"
+            or "\x00" in request.prompt
+        ):
+            return _failure("invalid_prompt", "Codex requires a valid prompt.")
+        cli = resolve_cli(CLIProvider.CODEX, self._roots)
+        if cli is None:
+            return _failure("unavailable", "The trusted Codex CLI was not found.")
+        if request.task_id in self._active:
+            return _failure("already_running", "Codex is already running this task.")
+
+        cancel = asyncio.Event()
+        self._active[request.task_id] = cancel
+        try:
+            with self._open_approved_workspace(request) as export:
+                process = await self._runner(
+                    (
+                        *cli,
+                        "--ask-for-approval",
+                        "never",
+                        "exec",
+                        "--json",
+                        "--sandbox",
+                        "read-only",
+                        "--ephemeral",
+                        "--ignore-user-config",
+                        "--skip-git-repo-check",
+                        "--",
+                        request.prompt,
+                    ),
+                    cwd=export.directory,
+                    timeout=request.timeout_seconds,
+                    max_output_bytes=_OUTPUT_BYTES,
+                    cancel=cancel,
+                )
+        except (PermissionError, WorkspaceExportError):
+            return _failure(
+                "workspace_denied", "The approved workspace could not be used."
+            )
+        except FileNotFoundError:
+            return _failure(
+                "unavailable", "The trusted Codex CLI or workspace was unavailable."
+            )
+        except OSError:
+            return _failure("codex_failed", "Codex could not be started.")
+        finally:
+            del self._active[request.task_id]
+        result = _result(process)
+        if result.status == ResultStatus.SUCCEEDED:
+            await emit(100)
+        return result

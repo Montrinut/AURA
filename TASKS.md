@@ -333,8 +333,8 @@ their phase with the next free number.
 - notes: Resolution requires backend-supplied trusted installation roots. Health behavior was verified with fixtures. Provider adapter wiring and live smoke tests are tracked separately.
 
 ### P3-03 Codex adapter
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P3-01, P3-02, P3-06
 - goal: Read-only `codex exec --json` adapter with JSONL parsing and error normalisation.
 - files: backend/app/workers/codex.py, backend/tests/fixtures/codex/, backend/tests/test_codex.py
@@ -342,6 +342,7 @@ their phase with the next free number.
   - Flags verified against installed `--help`; unknown events stored redacted.
   - Auth failure, rate limit, timeout map to clear error codes.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_codex.py`
+- notes: Verified flags using local Codex CLI 0.179.0 help. The internal adapter requires a task lease and a backend-supplied approved workspace context. Dispatcher registration and live smoke testing are outside this task.
 
 ### P3-04 Claude Code adapter
 - status: todo

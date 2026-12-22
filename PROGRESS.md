@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 3
-Next task: P3-03
+Next task: P3-04
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The owner pushed P3-02 `8dbbe94` to `Montrinut/AURA` and confirmed that local HEAD and remote `main` matched.
+- Git repository initialised on `main` (P0-01). P3-06 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `fbeac8f`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -31,6 +31,7 @@ Next task: P3-03
 - The workspace exporter writes a digest-verified copy of the approved file list with a matching manifest and cleanup on exit (P3-01).
 - The CLI resolver uses trusted installation directories and reports local version and sign-in health for Codex and Claude Code (P3-02).
 - The Windows process runner applies one deadline to launcher startup and worker execution. Startup cancellation preserves the private stdin gate and reaps the launcher (P3-06).
+- The internal Codex adapter runs read-only against a backend-approved workspace context, parses bounded JSONL, and reports normalized failures (P3-03).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -42,6 +43,13 @@ Next task: P3-03
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-22 — codex — P3-03
+- Changed: Added the internal Codex Worker implementation, JSONL fixtures, and tests. It uses trusted executable resolution, a leased request with a backend-authorized workspace context, and the existing bounded process runner. Unknown events retain only a count and redacted marker. Raw diagnostics and tool output are excluded from results. The adapter remains unregistered in the application dispatcher. No new dependencies.
+- CLI verification: The installed Codex CLI reported version 0.179.0. Verified the approval option in `codex --help`, and checked JSONL, read-only sandbox mode, ephemeral sessions, configuration isolation, and exported-directory support in `codex --ask-for-approval never exec --help`. No model prompt or live cloud test was run. [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive)
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_codex.py tests/test_resolve.py tests/test_process_runner.py -ra --tb=short -W error` → 46 passed, including 11 adapter tests. `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 466 passed, 6 skipped, 1 deselected. The deselected pre-existing test requires hard-link creation denied by this sandbox. Ruff lint and formatting for touched Python files, mypy (44 source files), and `pip check` passed.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified P3-03 done, P3-04 next, and 27 of 45 tasks done with no warnings.
+- Next: P3-04 (Claude Code adapter), pending owner approval.
 
 ### 2026-12-22 — codex — P3-06
 - Changed: Applied the existing worker deadline and cancellation to asynchronous Proactor launcher startup. Waits for cleanup of a partially opened transport or a launcher returned during cancellation. Rechecks the stop condition after Job Object assignment and before sending argv. Added four Windows regression cases that use real launchers and synthetic worker commands. Synchronous Windows calls remain non-preemptible by asyncio.

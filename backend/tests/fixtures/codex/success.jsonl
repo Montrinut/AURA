@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"synthetic-thread"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"type":"command_execution","command":"fixture-only command"}}
+{"type":"item.completed","item":{"type":"agent_message","text":"กำลังตรวจไฟล์"}}
+{"type":"future-event-with-private-data","path":"C:\\Private\\fixture.txt","metadata":{"value":"synthetic-private-value"}}
+{"type":"item.completed","item":{"type":"future-item","text":"synthetic-private-item"}}
+{"type":"item.completed","item":{"type":"agent_message","text":"ตรวจไฟล์ตัวอย่างแล้ว"}}
+{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}
