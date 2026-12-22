@@ -1,12 +1,12 @@
 # PROGRESS
 
-Current phase: 2
-Next task: P3-01
+Current phase: 3
+Next task: P3-02
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The public GitHub remote `Montrinut/AURA` tracks `main` through P2-03 commit `acc3de1`.
+- Git repository initialised on `main` (P0-01). The owner pushed P2-04 `abb6bec` and P2-05 `4c940b5` to `Montrinut/AURA` and confirmed the remote `main` SHA.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -27,7 +27,8 @@ Next task: P3-01
 - The local planner validates model proposals against the plan schema and request catalog, checks the dependency graph, and asks for clarification when one repair fails (P2-02).
 - The local tool registry exposes policy-gated system metrics and guarded project directory listings to backend callers (P2-03).
 - The chat API persists idempotent turns with bounded conversation context and returns SSE-backed results for policy-authorized local tool plans (P2-04).
-- Phase 2 implementation is complete locally. The routing corpus covers 24 Thai and English prompts with deterministic replay through the planner and chat orchestrator (P2-05).
+- Phase 2 is complete. The routing corpus covers 24 Thai and English prompts with deterministic replay through the planner and chat orchestrator (P2-05).
+- The workspace exporter writes a digest-verified copy of the approved file list with a matching manifest and cleanup on exit (P3-01).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -39,6 +40,12 @@ Next task: P3-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-22 — codex — P3-01
+- Changed: Added the internal Windows workspace exporter. It validates paths through the active project registry, checks open handles for path changes, reparse points, and hard links, and checks approved SHA-256 values before writing copies. Publishes complete snapshots with a sibling manifest and cleans up on context exit unless retention was requested. No new dependencies or provider integration.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_workspace.py -ra --tb=short -W error` → 15 passed, 1 skipped (Windows sandbox denied hard-link creation). Simulated hard-link and reparse-point handle checks passed. `.venv\Scripts\python.exe -m pytest -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 430 passed, 6 skipped, 1 deselected. The deselected pre-existing test requires hard-link creation denied by this sandbox. Ruff, mypy (42 source files), and `pip check` passed.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Parsed dashboard data showed Phase 3, P3-01 done, P3-02 next, 24 of 45 tasks done, and no warnings.
+- Next: P3-02 (Trusted executable resolution and health checks), pending owner approval. P3-01 commit pending owner approval.
 
 ### 2026-12-22 — codex — P2-05
 - Changed: Added `evals/datasets/routing_basic.jsonl` and `backend/tests/test_routing_fixtures.py`. The 12 Thai and 12 English prompts cover local replies, eligible local actions, dependency order, clarification, unavailable manual cloud workers, rejected references, and one repair. Recorded outputs are authored fixtures. No runtime code or dependencies changed for P2-05.

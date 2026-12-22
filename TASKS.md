@@ -310,8 +310,8 @@ their phase with the next free number.
 ## Phase 3 — Official CLI workers
 
 ### P3-01 Isolated workspace export
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P2-05
 - goal: Copy only approved files into `%LOCALAPPDATA%\AURA\workspaces\<task_id>` and record the manifest (sha256).
 - files: backend/app/execution/workspace.py, backend/tests/test_workspace.py
@@ -319,6 +319,7 @@ their phase with the next free number.
   - Secret/blocked files never copied; manifest equals approved scope exactly.
   - Cleanup after task with retention option.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_workspace.py`
+- notes: Internal context manager exports a trusted approved path-and-digest list, writes the matching manifest, and cleans up by default. Provider execution is outside this task.
 
 ### P3-02 Trusted executable resolution and health checks
 - status: todo

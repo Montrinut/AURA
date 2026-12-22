@@ -232,6 +232,11 @@ class Worker(Protocol):
 - **Isolation**: cloud workers always run inside an isolated copy under
   `%LOCALAPPDATA%\AURA\workspaces\<task_id>\` that contains only the files the
   owner approved. The provider sandbox is defence-in-depth, not the boundary.
+  The exporter receives an approved list of project-relative paths and SHA-256
+  digests from trusted backend callers. It verifies the open Windows handle and
+  the approved digest before copying each file into `files/`. It publishes the
+  complete snapshot together with a sibling `manifest.json` and removes the
+  workspace on exit unless retention was requested. Worker integration is separate.
 - No automatic fallback to paid APIs. No credential reuse outside official CLIs.
 
 ## 9. Windows-specific design
