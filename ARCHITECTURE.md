@@ -257,6 +257,13 @@ class Worker(Protocol):
 - **Executables**: resolve `codex`/`claude` once at startup to trusted absolute
   paths. npm `.cmd` shims are resolved to `node.exe <entry.js>`; never launch
   through `cmd.exe /c` with untrusted arguments.
+  The resolver accepts trusted installation directories from the backend. It
+  does not search PATH or read shim contents. It prefers native executables and
+  validates both Node and the known package entry point for npm installations.
+  Health probes use fixed version and sign-in status commands with bounded
+  output and a neutral temporary working directory. They return the parsed
+  version and local status without exposing probe output or establishing
+  subscription eligibility. Provider adapter wiring is separate.
 - **Paths**: canonicalise with `Path.resolve(strict=True)`; reject UNC, `\\?\`,
   alternate data streams (`:` after drive), reserved device names, 8.3 short
   names, and any component that is a reparse point (junction/symlink); then

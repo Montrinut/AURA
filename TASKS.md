@@ -322,14 +322,15 @@ their phase with the next free number.
 - notes: Internal context manager exports a trusted approved path-and-digest list, writes the matching manifest, and cleans up by default. Provider execution is outside this task.
 
 ### P3-02 Trusted executable resolution and health checks
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-10, P0-06
 - goal: Resolve codex/claude binaries (incl. npm .cmd shims → node + entry js) and report health states.
-- files: backend/app/workers/resolve.py, backend/tests/test_resolve.py
+- files: backend/app/workers/resolve.py, backend/tests/test_resolve.py, ARCHITECTURE.md
 - acceptance:
   - Never executes via cmd.exe; health returns available/auth_required/unavailable/unknown honestly.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_resolve.py`
+- notes: Resolution requires backend-supplied trusted installation roots. Health behavior was verified with fixtures. Provider adapter wiring and live smoke tests are tracked separately.
 
 ### P3-03 Codex adapter
 - status: todo

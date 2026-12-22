@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 3
-Next task: P3-02
+Next task: P3-06
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The owner pushed P2-04 `abb6bec` and P2-05 `4c940b5` to `Montrinut/AURA` and confirmed the remote `main` SHA.
+- Git repository initialised on `main` (P0-01). The owner pushed P3-01 `33a4711` to `Montrinut/AURA` and confirmed that local HEAD and remote `main` matched.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -29,6 +29,7 @@ Next task: P3-02
 - The chat API persists idempotent turns with bounded conversation context and returns SSE-backed results for policy-authorized local tool plans (P2-04).
 - Phase 2 is complete. The routing corpus covers 24 Thai and English prompts with deterministic replay through the planner and chat orchestrator (P2-05).
 - The workspace exporter writes a digest-verified copy of the approved file list with a matching manifest and cleanup on exit (P3-01).
+- The CLI resolver uses trusted installation directories and reports local version and sign-in health for Codex and Claude Code (P3-02).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -40,6 +41,12 @@ Next task: P3-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-22 — codex — P3-02
+- Changed: Added trusted Windows CLI resolution and bounded local health probes for Codex and Claude Code. Native executables take precedence. Supported npm shims resolve to absolute Node and package entry point paths. Tests use recorded or synthetic output through a fake runner. No new dependencies.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_resolve.py -ra --tb=short -W error` → 21 passed. `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 451 passed, 6 skipped, 1 deselected. The deselected pre-existing test requires hard-link creation denied by this sandbox. `.venv\Scripts\ruff.exe check .`, `.venv\Scripts\mypy.exe app` (43 source files), and `.venv\Scripts\python.exe -m pip check` passed. Live CLI execution was not run.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Phase 3 has P3-02 done and P3-06 next, with 25 of 45 tasks done overall and no warnings.
+- Next: P3-06 (Bound worker startup deadline), required by both adapters and pending owner approval.
 
 ### 2026-12-22 — codex — P3-01
 - Changed: Added the internal Windows workspace exporter. It validates paths through the active project registry, checks open handles for path changes, reparse points, and hard links, and checks approved SHA-256 values before writing copies. Publishes complete snapshots with a sibling manifest and cleans up on context exit unless retention was requested. No new dependencies or provider integration.
