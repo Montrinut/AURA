@@ -391,8 +391,8 @@ their phase with the next free number.
 - notes: The CLI reported a failed README command without a command exit code or output, then completed the turn. A no-tool control passed. AURA classified the completed turn as success. Codex remains disabled pending P3-08.
 
 ### P3-08 Resolve Codex read-only file-read failure
-- status: todo
-- owner: -
+- status: blocked
+- owner: codex
 - depends_on: P3-07
 - goal: Identify why the Codex command fails and make the read-only workspace smoke test pass without weakening isolation.
 - files: docs/spikes/cli-smoke.md, backend/app/workers/codex.py, backend/tests/test_codex.py
@@ -400,6 +400,7 @@ their phase with the next free number.
   - Capture sanitized evidence for the command failure and verify the expected file value on an explicitly approved read-only smoke run.
   - Cover the observed completed-turn and failed-read sequence with a regression test if adapter behavior changes.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_codex.py`
+- notes: The adapter now reports command_unavailable for a failed command without an exit code. The unchanged read-only invocation still cannot read the synthetic README. The CLI does not expose the rejecting rule or mechanism in its JSONL. Codex stays disabled until the content check passes without weakening isolation.
 
 ## Phase 4 — Mobile PWA & remote connection
 

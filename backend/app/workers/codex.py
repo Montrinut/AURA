@@ -67,6 +67,7 @@ class _Events:
     answer: str | None = None
     completed: bool = False
     failed: bool = False
+    command_unavailable: bool = False
     invalid: bool = False
     unknown: int = 0
     error_code: str | None = None
@@ -112,6 +113,13 @@ def _parse_events(stdout: bytes) -> _Events:
                     events.answer = text.encode("utf-8", errors="replace").decode(
                         "utf-8"
                     )[:_ANSWER_CHARS]
+            elif (
+                kind == "item.completed"
+                and item_kind == "command_execution"
+                and item.get("status") == "failed"
+                and item.get("exit_code") is None
+            ):
+                events.command_unavailable = True
         elif kind == "turn.completed":
             events.completed = True
         elif kind in {"turn.failed", "error"}:
@@ -169,6 +177,12 @@ def _result(process: ProcessResult) -> WorkerResult:
         return _failure(
             "invalid_output",
             "Codex output was incomplete or invalid.",
+            details=details or None,
+        )
+    if events.command_unavailable:
+        return _failure(
+            "command_unavailable",
+            "A Codex command failed without reporting an exit code.",
             details=details or None,
         )
     details["answer"] = events.answer

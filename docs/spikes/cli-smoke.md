@@ -80,3 +80,26 @@ does not use command outcomes to determine success. The no-tool control
 confirmed that the adapter can preserve a valid final answer. The events
 did not identify the underlying reason for the command failure. Codex
 remains disabled pending P3-08.
+
+## P3-08 Read-only failure reporting
+
+Run on 2026-12-23 with explicit owner approval. Used Codex CLI 0.179.0,
+the existing read-only arguments, and the same single-file synthetic export.
+An explicit plain read still produced a failed command item with no exit
+code or output. The final model text mentioned approval and rejection,
+while the structured command event carried no cause. Upstream documentation
+describes the interaction between read-only mode and command approval.
+It does not identify the precise policy decision in this run.
+[Codex sandbox documentation](https://learn.chatgpt.com/docs/sandboxing)
+
+| Patched comparison | Command count | CLI exit | Adapter result | Expected value |
+| --- | ---: | ---: | --- | --- |
+| Synthetic README read | 1 | 0 | `failed / command_unavailable` | Missing |
+| No-tool prompt control | 0 | 0 | `succeeded` | Exact match, `AURA-FIXTURE-77fa5ecbff87` |
+
+The read still completed the CLI turn and the CLI reported a failed command
+with no exit code. The adapter now returns a failure instead of exposing
+the final diagnostic text as a successful answer. Both runs had untruncated
+output, preserved the source README, and removed the export. The file-read
+acceptance check remains blocked under the original restrictions. Codex
+remains disabled in AURA.

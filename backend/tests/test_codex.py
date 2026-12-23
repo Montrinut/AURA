@@ -187,6 +187,44 @@ async def test_normalizes_failures_without_provider_diagnostics(
 
 
 @pytest.mark.anyio
+async def test_failed_command_with_completed_turn_is_not_a_success(adapter):
+    install, _, entered, workspace = adapter
+    stdout = "\n".join(
+        json.dumps(event)
+        for event in (
+            {"type": "turn.started"},
+            {
+                "type": "item.completed",
+                "item": {
+                    "type": "command_execution",
+                    "status": "failed",
+                    "exit_code": None,
+                    "aggregated_output": "",
+                },
+            },
+            {
+                "type": "item.completed",
+                "item": {"type": "agent_message", "text": "Private diagnostic"},
+            },
+            {"type": "turn.completed"},
+        )
+    ).encode()
+
+    async def runner(*args, **kwargs):
+        return ProcessResult(ProcessStatus.EXITED, 0, stdout, b"", False)
+
+    progress = []
+
+    async def emit(percent):
+        progress.append(percent)
+
+    result = await CodexWorker([install], workspace, runner=runner).run(request(), emit)
+    assert result.status == ResultStatus.FAILED
+    assert result.error_code == "command_unavailable" and result.details is None
+    assert progress == [] and entered == []
+
+
+@pytest.mark.anyio
 async def test_cancel_signals_the_running_task_and_releases_workspace(adapter):
     install, _, entered, workspace = adapter
     running = asyncio.Event()
