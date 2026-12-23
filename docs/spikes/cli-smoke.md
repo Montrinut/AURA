@@ -52,3 +52,31 @@ Expected value: `AURA-SMOKE-7b07543371bc`
 The retry returned the same adapter status and summary as the initial Codex
 run. The 61-character response did not contain the expected value. The cause
 was not established by this smoke test. No live workers were enabled.
+
+## P3-07 Codex follow-up
+
+Run on 2026-12-23 with explicit owner approval, using the same Codex CLI
+0.179.0, read-only CLI arguments, workspace exporter, and bounded runner.
+The file-read prompt asked for the synthetic README value and used
+`READ_FAILED` as a diagnostic response if the read failed.
+
+| Run | README command outcome | Adapter | Fixture check |
+| --- | --- | --- | --- |
+| Baseline 1 | Failed, no exit code, no output | `succeeded` | Returned `READ_FAILED` |
+| Baseline 2 | Failed, no exit code, no output | `succeeded` | Returned `READ_FAILED` |
+| Controlled Windows environment | Failed, no exit code, no output | `succeeded` | Returned `READ_FAILED` |
+| No-tool prompt control | No command events | `succeeded` | Returned the exact prompt value `AURA-DIAG-215834dba712` |
+
+The environment control added only a fixed PATH of existing Windows system
+and PowerShell directories, `windir`, and `SystemDrive` for that invocation.
+It kept the same read-only flags. Every run exited with CLI code `0`, kept the
+source README unchanged, and removed the export. Process output was intact.
+
+The failed read accounts for the missing value. Codex emitted a failed
+`command_execution` item for README with `exit_code: null` and an empty
+`aggregated_output`. The CLI then produced a final assistant response and
+completed the turn. The adapter checks turn completion and exit status and
+does not use command outcomes to determine success. The no-tool control
+confirmed that the adapter can preserve a valid final answer. The events
+did not identify the underlying reason for the command failure. Codex
+remains disabled pending P3-08.

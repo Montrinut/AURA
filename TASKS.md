@@ -379,8 +379,8 @@ their phase with the next free number.
 - notes: Startup and execution share one deadline. Startup cancellation reaps the launcher before returning. An in-progress synchronous Windows call cannot be preempted by asyncio.
 
 ### P3-07 Diagnose Codex read-only smoke mismatch
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P3-05
 - goal: Diagnose the Codex adapter's successful exit without the expected content from the approved synthetic workspace.
 - files: docs/spikes/cli-smoke.md
@@ -388,6 +388,18 @@ their phase with the next free number.
   - Establish the cause with sanitized evidence from an owner-approved synthetic smoke run.
   - Keep Codex disabled unless it returns the expected fixture value under the read-only policy.
 - verify: `-`
+- notes: The CLI reported a failed README command without a command exit code or output, then completed the turn. A no-tool control passed. AURA classified the completed turn as success. Codex remains disabled pending P3-08.
+
+### P3-08 Resolve Codex read-only file-read failure
+- status: todo
+- owner: -
+- depends_on: P3-07
+- goal: Identify why the Codex command fails and make the read-only workspace smoke test pass without weakening isolation.
+- files: docs/spikes/cli-smoke.md, backend/app/workers/codex.py, backend/tests/test_codex.py
+- acceptance:
+  - Capture sanitized evidence for the command failure and verify the expected file value on an explicitly approved read-only smoke run.
+  - Cover the observed completed-turn and failed-read sequence with a regression test if adapter behavior changes.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_codex.py`
 
 ## Phase 4 — Mobile PWA & remote connection
 

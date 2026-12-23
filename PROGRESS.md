@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 3
-Next task: P3-07
+Next task: P3-08
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The owner pushed P3-04 to `Montrinut/AURA` and confirmed that local HEAD and remote `main` matched at `dcdf6c1`.
+- Git repository initialised on `main` (P0-01). P3-05 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `a036376`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -34,6 +34,7 @@ Next task: P3-07
 - The internal Codex adapter runs read-only against a backend-approved workspace context, parses bounded JSONL, and reports normalized failures (P3-03).
 - The internal Claude Code adapter restricts tools to Read, Glob, and Grep and parses bounded stream-json with normalized failures (P3-04).
 - The live read-only smoke test passed for Claude Code. Codex exited successfully on two attempts but did not return the expected synthetic value (P3-05). Tailscale remains untested.
+- Codex's synthetic README read produced a failed command event without output. The provider completed the turn and AURA reported success. The no-tool control returned the expected value. Codex remains disabled (P3-07).
 
 ## Known limitations / open questions
 
@@ -44,6 +45,12 @@ Next task: P3-07
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-23 — codex — P3-07
+- Changed: Added sanitized diagnostic results for the Codex read-only smoke mismatch and tracked remediation in P3-08. The failed read and completed turn explain the mismatch. The underlying command failure did not expose a diagnostic. No runtime code or worker registration changed.
+- Tests: Four live read-only invocations on synthetic repositories. Two adapter baseline runs and a Windows environment control failed the fixture check. A no-tool prompt control passed. All four exports were cleaned up and the source fixture stayed unchanged. From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_codex.py tests/test_resolve.py tests/test_process_runner.py -ra --tb=short -W error` → 46 passed. `.venv\Scripts\ruff.exe check .` and `.venv\Scripts\mypy.exe app` (45 source files) passed.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 30 of 47 tasks done, P3-07 done, and P3-08 next with no warnings.
+- Next: P3-08 (Resolve Codex read-only file-read failure), pending owner approval.
 
 ### 2026-12-23 — codex — P3-05
 - Changed: Recorded owner-approved live read-only adapter runs on synthetic repositories. Claude Code returned the expected fixture value. Codex failed the fixture check twice despite exit code 0 and remains disabled. Both adapters remain unregistered. Added P3-07 to track the Codex mismatch. No runtime code changed.
