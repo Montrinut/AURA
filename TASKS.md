@@ -400,7 +400,7 @@ their phase with the next free number.
   - Capture sanitized evidence for the command failure and verify the expected file value on an explicitly approved read-only smoke run.
   - Cover the observed completed-turn and failed-read sequence with a regression test if adapter behavior changes.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_codex.py`
-- notes: The adapter now reports command_unavailable for a failed command without an exit code. The unchanged read-only invocation still cannot read the synthetic README. The CLI does not expose the rejecting rule or mechanism in its JSONL. Codex stays disabled until the content check passes without weakening isolation.
+- notes: The unchanged read-only invocation still cannot open the synthetic README and reports command_unavailable. Passing the digest-approved copy as stdin context matched the expected value with the same CLI flags and Job Object and zero model commands. This manual comparison does not identify the underlying direct-read failure. Codex stays disabled and the input path is not wired into the adapter.
 
 ## Phase 4 — Mobile PWA & remote connection
 

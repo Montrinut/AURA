@@ -103,3 +103,31 @@ the final diagnostic text as a successful answer. Both runs had untruncated
 output, preserved the source README, and removed the export. The file-read
 acceptance check remains blocked under the original restrictions. Codex
 remains disabled in AURA.
+
+### Approved stdin comparison
+
+Ran both paths with explicit owner approval on 2026-12-23 at revision
+`38caf52` using Codex CLI 0.179.0. Each request received a new export
+containing only the digest-approved synthetic README from a temporary Git
+repository. The instruction argument in both runs omitted the expected value.
+
+| Input | Model commands | CLI exit | Adapter result | Expected value |
+| --- | ---: | ---: | --- | --- |
+| Ask Codex to open README | 1 | 0 | `failed / command_unavailable` | Missing |
+| Supply the approved README as stdin context | 0 | 0 | `succeeded` | Exact match, `AURA-STDIN-6e8f44fe1987` |
+
+For the second run, a temporary trusted Python helper opened the verified copy
+of `README.md` in binary read mode inside the exported directory and passed
+that handle as stdin to the normal Codex argv using `subprocess.run` with
+`shell=False`. The helper ran inside the existing Job Object so its Codex
+child remained covered by the same timeout and tree cleanup. The Codex
+invocation kept `--sandbox read-only`, `--ask-for-approval never`, the same
+ephemeral and config settings, and a separate positional instruction directing
+the model to treat the stdin block as data. Prompt-plus-stdin is a supported
+CLI input mode. [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive#advanced-stdin-piping)
+
+Both exports were cleaned up and both source and exported README contents
+were unchanged. The stdin result establishes that the model can process the
+approved file content with the original restrictions. The direct-read cause
+was still unavailable in JSONL. The helper was used only for this manual
+comparison and was not added to the adapter. Codex remains disabled.
