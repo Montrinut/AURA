@@ -226,7 +226,9 @@ class Worker(Protocol):
 - Health states: `available | auth_required | rate_limited | unavailable |
   disabled | unknown`. Quotas are shown only when the provider reports them.
 - Codex: `codex exec --json --sandbox read-only ...` (verify flags against the
-  installed version's `--help`).
+  installed version's `--help`). The worker can receive up to 64 KiB of JSON
+  context through stdin. It includes only UTF-8 copies on the export's trusted
+  approval list after Windows handle and digest verification (ADR-017).
 - Claude Code: `claude -p --output-format stream-json` with a restricted
   `--allowedTools` list and a supported non-bypass permission mode.
 - **Isolation**: cloud workers always run inside an isolated copy under

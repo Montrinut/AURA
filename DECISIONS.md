@@ -114,3 +114,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Assigning a running worker after launch can leave its earlier descendants outside the job. A best-effort process snapshot cannot guarantee tree termination.
 - Decision: Start a minimal trusted Python launcher blocked on a private pipe. Assign the launcher to a pywin32 Job Object with kill-on-close and no breakaway before sending the worker argv. Fail closed when assignment fails. Use Proactor subprocess pipes for output.
 - Consequences: Worker processes start inside the job and cancellation terminates the full tree. Job Object support and a compatible host job are required. The runner remains internal to trusted adapters and the job is a lifecycle boundary.
+
+## ADR-017: Supply approved Codex text through standard input
+- Status: accepted
+- Date: 2026-12-23
+- Context: Codex did not return content through a direct file read in the Windows read-only smoke test. The official CLI can consume provided text as context alongside the positional prompt.
+- Decision: Build bounded UTF-8 context from the exporter’s in-memory approval list. Recheck every exported file on a validated Windows handle and verify its digest before launching. Send the serialized context via the existing Job Object launcher as worker stdin. Keep the existing read-only sandbox and approval flags.
+- Consequences: File names and contents arrive as task data. An unsafe, altered, non-text, or oversized export fails before launch. Requests without approved files still use closed stdin. Dispatcher registration is separate.

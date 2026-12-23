@@ -22,6 +22,7 @@ _POLL_SECONDS = 0.025
 _CLEANUP_SECONDS = 5.0
 _CHUNK_BYTES = 8192
 _SHELLS = {"cmd.exe", "powershell.exe", "pwsh.exe"}
+MAX_STDIN_BYTES = 64 * 1024
 
 StreamName = Literal["stdout", "stderr"]
 OutputSink = Callable[[StreamName, bytes], None]
@@ -122,6 +123,7 @@ async def run_process(
     max_output_bytes: int = 1024 * 1024,
     cancel: asyncio.Event | None = None,
     on_output: OutputSink | None = None,
+    stdin_text: str | None = None,
 ) -> ProcessResult:
     """Run argv from a trusted adapter. The output sink must be nonblocking."""
     loop = asyncio.get_running_loop()
@@ -147,6 +149,8 @@ async def run_process(
         )
     if not isfinite(timeout) or timeout <= 0 or max_output_bytes < 0:
         raise ValueError("The timeout must be positive and the byte limit nonnegative.")
+    if stdin_text is not None and len(stdin_text.encode("utf-8")) > MAX_STDIN_BYTES:
+        raise ValueError("Worker stdin exceeds the input size limit.")
     capture = _Capture(max_output_bytes, on_output)
     if cancel is not None and cancel.is_set():
         return capture.result(ProcessStatus.CANCELLED, None)
@@ -155,7 +159,9 @@ async def run_process(
     # A Windows venv python.exe is a redirector that starts another process
     # before job assignment. Launch the actual base interpreter directly.
     launcher_python = Path(sys.base_exec_prefix) / "python.exe"
-    payload = json.dumps([str(executable), *argv[1:]]).encode("ascii")
+    payload = json.dumps(
+        {"argv": [str(executable), *argv[1:]], "stdin_text": stdin_text}
+    ).encode("ascii")
     deadline = loop.time() + timeout
     job = win32job.CreateJobObject(None, "")
     process: asyncio.subprocess.Process | None = None

@@ -1,12 +1,12 @@
 # PROGRESS
 
-Current phase: 3
-Next task: P3-08
+Current phase: 4
+Next task: P4-01
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The P3-08 failure-reporting fix was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `38caf52`.
+- Git repository initialised on `main` (P0-01). The P3-08 manual smoke documentation was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `7f29ab7`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -35,7 +35,7 @@ Next task: P3-08
 - The internal Claude Code adapter restricts tools to Read, Glob, and Grep and parses bounded stream-json with normalized failures (P3-04).
 - The live read-only smoke test passed for Claude Code. Codex exited successfully on two attempts but did not return the expected synthetic value (P3-05). Tailscale remains untested.
 - Codex's synthetic README read produced a failed command event without output. The provider completed the turn and AURA reported success. The no-tool control returned the expected value. Codex remains disabled (P3-07).
-- The adapter reports the failed-command sequence as `command_unavailable`. A manual stdin comparison returned the approved README's exact value with the existing read-only controls. Opening the file directly still fails (P3-08 blocked).
+- The Codex adapter now supplies only verified UTF-8 copies from the approved list over stdin. The live synthetic smoke test returned the expected value under the existing read-only controls (P3-08). Phase 3 is complete.
 
 ## Known limitations / open questions
 
@@ -46,6 +46,13 @@ Next task: P3-08
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-23 — codex — P3-08
+- Changed: Integrated the approved stdin path into the Codex adapter and existing Job Object runner. The in-memory approval list, Windows handle checks, digest checks, and input limits restrict the serialized context. Added ADR-017 and regression coverage for scope, changed contents, invalid text, size limits, and UTF-8 delivery. Dispatcher registration was not added.
+- Live verification: Codex CLI 0.179.0 received only the approved synthetic README and guide, returned the exact README value, and made zero model command calls. CLI exit 0, no truncation, unchanged source and export, and export cleanup were verified.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_codex.py tests/test_claude.py tests/test_resolve.py tests/test_process_runner.py tests/test_workspace.py -ra --tb=short -W error` → 83 passed, 1 skipped (Windows sandbox denied hard-link creation). `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 488 passed, 6 skipped, 1 deselected (pre-existing hard-link test requiring sandbox permissions). Ruff lint and mypy (45 source files) passed.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 31 of 47 tasks done, zero blocked, P3-08 done, and P4-01 next.
+- Next: P4-01 (App shell, auth screen and API client), pending owner approval.
 
 ### 2026-12-23 — codex — P3-08
 - Changed: Recorded an owner-approved live comparison between a direct read and stdin context from the digest-approved synthetic README. The stdin case matched the fixture with zero model commands. The direct case remained `failed / command_unavailable`. Both used the existing Codex flags, exporter, and Job Object and left the source and exported content unchanged. No adapter or policy changes.

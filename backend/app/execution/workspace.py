@@ -16,7 +16,11 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.projects import resolve_project_path
-from app.security.paths import validate_project_root
+from app.security.paths import (
+    UnsafePathError,
+    resolve_under_root,
+    validate_project_root,
+)
 
 if sys.platform == "win32":
     import pywintypes  # type: ignore[import-untyped]
@@ -44,9 +48,11 @@ class ApprovedFile:
 class WorkspaceExport:
     directory: Path
     manifest_path: Path
+    approved_files: tuple[ApprovedFile, ...] = ()
 
 
-def _copy_verified(source: Path, destination: Path, expected: str) -> str:
+@contextmanager
+def _open_verified_file(source: Path) -> Iterator[object]:
     try:
         handle = win32file.CreateFile(
             str(source),
@@ -74,33 +80,34 @@ def _copy_verified(source: Path, destination: Path, expected: str) -> str:
                     "An approved file is no longer at its validated path."
                 )
 
-            digest = sha256()
-            for chunk in _read_chunks(handle):
-                digest.update(chunk)
-            actual = digest.hexdigest()
-            if actual != expected:
-                raise WorkspaceExportError(
-                    "An approved file has changed since approval."
-                )
-
-            win32file.SetFilePointer(handle, 0, win32con.FILE_BEGIN)
-            with destination.open("xb") as output:
-                for chunk in _read_chunks(handle):
-                    output.write(chunk)
+            yield handle
         finally:
             handle.Close()
     except (pywintypes.error, OSError):
         raise WorkspaceExportError(
-            "An approved file could not be copied safely."
+            "An approved file could not be accessed safely."
         ) from None
 
+
+def _copy_verified(source: Path, destination: Path, expected: str) -> str:
+    with _open_verified_file(source) as handle:
+        digest = sha256()
+        for chunk in _read_chunks(handle):
+            digest.update(chunk)
+        actual = digest.hexdigest()
+        if actual != expected:
+            raise WorkspaceExportError("An approved file has changed since approval.")
+        win32file.SetFilePointer(handle, 0, win32file.FILE_BEGIN)
+        with destination.open("xb") as output:
+            for chunk in _read_chunks(handle):
+                output.write(chunk)
     return actual
 
 
-def _read_chunks(handle: object) -> Iterator[bytes]:
+def _read_chunks(handle: object, read_size: int = _READ_SIZE) -> Iterator[bytes]:
     while True:
         try:
-            _, contents = win32file.ReadFile(handle, _READ_SIZE)
+            _, contents = win32file.ReadFile(handle, read_size)
         except pywintypes.error as error:
             if error.winerror != winerror.ERROR_HANDLE_EOF:
                 raise
@@ -109,6 +116,50 @@ def _read_chunks(handle: object) -> Iterator[bytes]:
         if not chunk:
             return
         yield chunk
+
+
+def read_approved_text(export: WorkspaceExport, max_bytes: int) -> str:
+    """Serialize the trusted approved list after verifying each copied file."""
+    if sys.platform != "win32" or len(export.approved_files) > 64:
+        raise WorkspaceExportError(
+            "Approved text requires Windows and at most 64 files."
+        )
+    files: list[dict[str, str]] = []
+    remaining = max_bytes
+    for entry in export.approved_files:
+        try:
+            path = resolve_under_root(export.directory, entry.relative_path)
+        except UnsafePathError:
+            raise WorkspaceExportError(
+                "An approved file could not be resolved safely."
+            ) from None
+        remaining -= len(entry.relative_path.encode("utf-8"))
+        if remaining < 0:
+            raise WorkspaceExportError("Approved text exceeds the input size limit.")
+        data = bytearray()
+        with _open_verified_file(path) as handle:
+            for chunk in _read_chunks(handle, min(_READ_SIZE, remaining + 1)):
+                remaining -= len(chunk)
+                if remaining < 0:
+                    raise WorkspaceExportError(
+                        "Approved text exceeds the input size limit."
+                    )
+                data.extend(chunk)
+        if sha256(data).hexdigest() != entry.sha256:
+            raise WorkspaceExportError("An approved file has changed since approval.")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise WorkspaceExportError(
+                "Approved context files must be UTF-8 text."
+            ) from None
+        if "\x00" in text:
+            raise WorkspaceExportError("Approved context files must be UTF-8 text.")
+        files.append({"path": entry.relative_path, "text": text})
+    context = json.dumps({"files": files}, ensure_ascii=False)
+    if len(context.encode("utf-8")) > max_bytes:
+        raise WorkspaceExportError("Approved text exceeds the input size limit.")
+    return context
 
 
 def _verified_sources(
@@ -196,7 +247,11 @@ def isolated_workspace(
             ) from None
 
     try:
-        yield WorkspaceExport(destination / "files", destination / "manifest.json")
+        yield WorkspaceExport(
+            destination / "files",
+            destination / "manifest.json",
+            tuple(entry for entry, _ in sources),
+        )
     finally:
         if not retain:
             checked = validate_project_root(destination)

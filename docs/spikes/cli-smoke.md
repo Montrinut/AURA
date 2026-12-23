@@ -131,3 +131,18 @@ were unchanged. The stdin result establishes that the model can process the
 approved file content with the original restrictions. The direct-read cause
 was still unavailable in JSONL. The helper was used only for this manual
 comparison and was not added to the adapter. Codex remains disabled.
+
+### Integrated adapter stdin smoke
+
+Ran on 2026-12-23 with Codex CLI 0.179.0 using the adapter, exporter, and
+Job Object runner. The temporary Git repository contained `README.md`,
+`guide.txt`, and a third synthetic file outside the approval list. The
+invocation's stdin JSON contained exactly the digest-approved README and
+guide. The instruction argument did not include the marker, and the CLI
+kept the read-only and no-approval settings.
+
+The adapter returned the exact synthetic value `AURA-ADAPTER-7e83eabb13f8`.
+The CLI exited with code 0 and untruncated output. It made zero model
+command calls. The test verified unchanged source and export contents and
+cleanup of the workspace. The standalone filesystem-read limitation
+remains. Dispatcher registration was outside this smoke test.

@@ -51,6 +51,30 @@ async def test_argv_cwd_exit_code_and_minimal_environment(
 
 
 @pytest.mark.anyio
+async def test_delivers_bounded_utf8_stdin_inside_runner(tmp_path: Path) -> None:
+    text = "เนื้อหา\n" * 2400
+    result = await run_process(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())",
+        ],
+        cwd=tmp_path,
+        timeout=10,
+        stdin_text=text,
+    )
+    assert result.status == ProcessStatus.EXITED and result.returncode == 0
+    assert result.stdout == text.encode("utf-8")
+    with pytest.raises(ValueError, match="stdin exceeds"):
+        await run_process(
+            [sys.executable],
+            cwd=tmp_path,
+            timeout=10,
+            stdin_text="x" * (process_runner.MAX_STDIN_BYTES + 1),
+        )
+
+
+@pytest.mark.anyio
 async def test_streams_both_pipes_and_drains_after_combined_limit(
     tmp_path: Path,
 ) -> None:

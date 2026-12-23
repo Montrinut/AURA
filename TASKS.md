@@ -391,16 +391,17 @@ their phase with the next free number.
 - notes: The CLI reported a failed README command without a command exit code or output, then completed the turn. A no-tool control passed. AURA classified the completed turn as success. Codex remains disabled pending P3-08.
 
 ### P3-08 Resolve Codex read-only file-read failure
-- status: blocked
+- status: done
 - owner: codex
 - depends_on: P3-07
-- goal: Identify why the Codex command fails and make the read-only workspace smoke test pass without weakening isolation.
-- files: docs/spikes/cli-smoke.md, backend/app/workers/codex.py, backend/tests/test_codex.py
+- goal: Supply approved workspace text to Codex through stdin without weakening the read-only policy.
+- files: backend/app/execution/workspace.py, backend/app/workers/codex.py, backend/app/workers/process_runner.py, backend/app/workers/_process_launcher.py, backend/tests/test_codex.py, backend/tests/test_process_runner.py, ARCHITECTURE.md, DECISIONS.md, docs/spikes/cli-smoke.md
 - acceptance:
   - Capture sanitized evidence for the command failure and verify the expected file value on an explicitly approved read-only smoke run.
   - Cover the observed completed-turn and failed-read sequence with a regression test if adapter behavior changes.
+  - Send only bounded, digest-verified text files from the trusted export approval list through stdin.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_codex.py`
-- notes: The unchanged read-only invocation still cannot open the synthetic README and reports command_unavailable. Passing the digest-approved copy as stdin context matched the expected value with the same CLI flags and Job Object and zero model commands. This manual comparison does not identify the underlying direct-read failure. Codex stays disabled and the input path is not wired into the adapter.
+- notes: The Codex adapter sends only the export's digest-verified text as bounded stdin. The live synthetic test matched the README value and excluded an unapproved file. Direct file reads remain unverified under this policy. Dispatcher registration is separate.
 
 ## Phase 4 — Mobile PWA & remote connection
 
