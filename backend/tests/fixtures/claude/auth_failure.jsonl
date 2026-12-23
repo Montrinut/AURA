@@ -1,0 +1,2 @@
+{"type":"assistant","error":"authentication_failed","message":{"content":[{"type":"text","text":"Synthetic diagnostic"}]}}
+{"type":"result","subtype":"success","is_error":true,"result":"Synthetic private diagnostic"}

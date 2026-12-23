@@ -345,8 +345,8 @@ their phase with the next free number.
 - notes: Verified flags using local Codex CLI 0.179.0 help. The internal adapter requires a task lease and a backend-supplied approved workspace context. Dispatcher registration and live smoke testing are outside this task.
 
 ### P3-04 Claude Code adapter
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P3-01, P3-02, P3-06
 - goal: `claude -p --output-format stream-json` adapter with restricted allowed tools.
 - files: backend/app/workers/claude.py, backend/tests/fixtures/claude/, backend/tests/test_claude.py
@@ -354,6 +354,7 @@ their phase with the next free number.
   - No bypass permission flags anywhere; read-only tool allowlist.
   - Errors normalised like Codex adapter.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_claude.py`
+- notes: Verified the CLI flags with local Claude Code 2.1.353 help. The internal adapter uses a leased request and a backend-authorized workspace context. Dispatcher registration and live smoke testing are outside this task.
 
 ### P3-05 Manual read-only smoke tests
 - status: todo

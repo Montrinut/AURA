@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 3
-Next task: P3-04
+Next task: P3-05
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). P3-06 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `fbeac8f`.
+- Git repository initialised on `main` (P0-01). The owner pushed P3-03 to `Montrinut/AURA` and confirmed that local HEAD and remote `main` matched at `17a3e2b`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -32,6 +32,7 @@ Next task: P3-04
 - The CLI resolver uses trusted installation directories and reports local version and sign-in health for Codex and Claude Code (P3-02).
 - The Windows process runner applies one deadline to launcher startup and worker execution. Startup cancellation preserves the private stdin gate and reaps the launcher (P3-06).
 - The internal Codex adapter runs read-only against a backend-approved workspace context, parses bounded JSONL, and reports normalized failures (P3-03).
+- The internal Claude Code adapter restricts tools to Read, Glob, and Grep and parses bounded stream-json with normalized failures (P3-04).
 - Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
 
 ## Known limitations / open questions
@@ -43,6 +44,13 @@ Next task: P3-04
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-22 — codex — P3-04
+- Changed: Added the internal Claude Code Worker implementation and synthetic stream-json fixtures. It uses trusted executable resolution, a leased task with a backend-authorized workspace context, and the bounded process runner. It selects restricted mode, the read-only tool set, and permission handling that declines unattended prompts. It disables customizations, slash commands, and MCP tools for runs. It keeps the answer from a successful result and redacts unknown events and raw diagnostics. The adapter remains unregistered in the application dispatcher. No new dependencies.
+- CLI verification: The installed Claude Code binary reported 2.1.353. Verified the selected flags using its local `--help` and checked the documented result and error fields. No model prompt or live cloud test was run. [CLI reference](https://code.claude.com/docs/en/cli-reference) and [programmatic mode](https://code.claude.com/docs/en/headless)
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_claude.py tests/test_codex.py tests/test_resolve.py tests/test_process_runner.py -ra --tb=short -W error` → 60 passed, including 14 Claude adapter tests. `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 480 passed, 6 skipped, 1 deselected. The deselected pre-existing test requires hard-link creation denied by this sandbox. Ruff lint and formatting for touched Python files, mypy (45 source files), and `pip check` passed.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified P3-04 done, P3-05 next, and 28 of 45 tasks done with no warnings.
+- Next: P3-05 (Manual read-only smoke tests), pending explicit owner approval for real CLI runs.
 
 ### 2026-12-22 — codex — P3-03
 - Changed: Added the internal Codex Worker implementation, JSONL fixtures, and tests. It uses trusted executable resolution, a leased request with a backend-authorized workspace context, and the existing bounded process runner. Unknown events retain only a count and redacted marker. Raw diagnostics and tool output are excluded from results. The adapter remains unregistered in the application dispatcher. No new dependencies.

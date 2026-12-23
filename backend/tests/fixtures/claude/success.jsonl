@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","session_id":"synthetic-session","tools":["Read","Glob","Grep"]}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"synthetic private tool output"}]}}
+{"type":"future-private-event","message":"synthetic private event"}
+{"type":"result","subtype":"success","is_error":false,"result":"ตรวจเอกสารตัวอย่างแล้ว","session_id":"synthetic-session"}
+{"type":"system","subtype":"task_notification","message":"synthetic private notification"}
