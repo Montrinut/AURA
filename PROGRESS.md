@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 4
-Next task: P4-01
+Next task: P4-02
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The P3-08 manual smoke documentation was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `7f29ab7`.
+- Git repository initialised on `main` (P0-01). The P3-08 Codex stdin integration was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `11d9627`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -37,6 +37,8 @@ Next task: P4-01
 - Codex's synthetic README read produced a failed command event without output. The provider completed the turn and AURA reported success. The no-tool control returned the expected value. Codex remains disabled (P3-07).
 - The Codex adapter now supplies only verified UTF-8 copies from the approved list over stdin. The live synthetic smoke test returned the expected value under the existing read-only controls (P3-08). Phase 3 is complete.
 
+- The mobile shell provides Thai-first pairing, four navigation destinations, light and dark themes, and a same-origin TypeScript API client (P4-01).
+
 ## Known limitations / open questions
 
 - Project path validation checks filesystem state at lookup time. A returned path carries no open handle across later filesystem changes.
@@ -46,6 +48,12 @@ Next task: P4-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-23 — codex — P4-01
+- Changed: Replaced the placeholder with the responsive app shell, pairing and reconnect states, light and dark themes, and a typed same-origin client. Auth uses the existing session cookie and sends the in-memory CSRF token on protected mutations. Stale unauthorized responses cannot displace a new pairing. The four destinations contain only shell content. No new dependencies.
+- Tests: From `frontend/`, `npm test` → 8 passed across 2 test files, and `npm run build` → TypeScript and Vite build passed. From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_auth.py -q -ra --tb=short -W error` → 14 passed. Frontend checks used React server rendering and mocked fetch; no live browser pairing was run.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 32 of 47 tasks done, P4-01 done, P4-02 next, and no warnings.
+- Next: P4-02 (Chat, tasks, task detail and approvals screens), pending owner approval.
 
 ### 2026-12-23 — codex — P3-08
 - Changed: Integrated the approved stdin path into the Codex adapter and existing Job Object runner. The in-memory approval list, Windows handle checks, digest checks, and input limits restrict the serialized context. Added ADR-017 and regression coverage for scope, changed contents, invalid text, size limits, and UTF-8 delivery. Dispatcher registration was not added.

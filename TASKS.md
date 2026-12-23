@@ -406,14 +406,15 @@ their phase with the next free number.
 ## Phase 4 — Mobile PWA & remote connection
 
 ### P4-01 App shell, auth screen and API client
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P1-11, P0-03
 - goal: Responsive shell with bottom nav (Chat/Tasks/Resources/Settings), pairing screen, typed API client.
-- files: frontend/src/
+- files: frontend/src/, frontend/index.html
 - acceptance:
   - CSRF header on mutations; session expiry handled; dark/light theme.
 - verify: `cd frontend; npm test; npm run build`
+- notes: Pairing and session recovery use the existing cookie API. The CSRF token stays in memory and the theme preference is stored locally. The four destinations provide shell navigation; their content is tracked in subsequent tasks.
 
 ### P4-02 Chat, tasks, task detail and approvals screens
 - status: todo
