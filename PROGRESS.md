@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 4
-Next task: P4-02
+Next task: P4-03
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The P3-08 Codex stdin integration was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `11d9627`.
+- Git repository initialised on `main` (P0-01). P4-01 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `eb3d1d5`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -38,6 +38,7 @@ Next task: P4-02
 - The Codex adapter now supplies only verified UTF-8 copies from the approved list over stdin. The live synthetic smoke test returned the expected value under the existing read-only controls (P3-08). Phase 3 is complete.
 
 - The mobile shell provides Thai-first pairing, four navigation destinations, light and dark themes, and a same-origin TypeScript API client (P4-01).
+- Chat, Tasks, Task Detail, and Approvals use the existing backend APIs. Task Detail resumes the event timeline with a cursor, and approval decisions use the exact displayed scope hash (P4-02).
 
 ## Known limitations / open questions
 
@@ -48,6 +49,12 @@ Next task: P4-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-23 — codex — P4-02
+- Changed: Integrated conversation history and message sending, task listing and cancellation, task details and resumable SSE, and approval cards with the exact server scope and scope hash. Tasks and pending approvals refresh from the REST API. Progress and results come from the server. No new dependencies or backend changes.
+- Tests: From `frontend/`, `npm test` → 13 passed across 4 test files. `npm run build` → TypeScript and Vite production build passed. From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_chat.py tests/test_api_tasks.py tests/test_policy.py tests/test_auth.py -q -ra --tb=short -W error` → 47 passed. The browser UI was not exercised against a live server.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 33 of 47 tasks done, P4-02 done, P4-03 next, and no warnings.
+- Next: P4-03 (Resources and settings screens), pending owner approval.
 
 ### 2026-12-23 — codex — P4-01
 - Changed: Replaced the placeholder with the responsive app shell, pairing and reconnect states, light and dark themes, and a typed same-origin client. Auth uses the existing session cookie and sends the in-memory CSRF token on protected mutations. Stale unauthorized responses cannot displace a new pairing. The four destinations contain only shell content. No new dependencies.

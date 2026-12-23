@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, AuraApi } from './api'
+import { WorkspacePages, type TasksView } from './pages/WorkspacePages'
 
 const sections = [
   { id: 'chat', label: 'แชต', english: 'Chat' },
@@ -69,14 +70,27 @@ export function PairingForm({ error, pending, onPair }: {
   )
 }
 
-export function WorkspaceShell({ section, onSection, onLogout, pending, error }: {
+export function WorkspaceShell({ section, onSection, onLogout, pending, error, api }: {
   section: Section
   onSection: (section: Section) => void
   onLogout: () => Promise<void>
   pending: boolean
   error: string
+  api?: AuraApi
 }) {
   const active = sections.find((item) => item.id === section)!
+  const [tasksView, setTasksView] = useState<TasksView>('list')
+  const [taskId, setTaskId] = useState<string | null>(null)
+
+  function openTasks(view: TasksView) {
+    setTasksView(view)
+    onSection('tasks')
+  }
+
+  function openTask(id: string) {
+    setTaskId(id)
+    openTasks('detail')
+  }
   return (
     <>
       <main className="workspace-layout" id="main-content">
@@ -90,6 +104,9 @@ export function WorkspaceShell({ section, onSection, onLogout, pending, error }:
               {pending ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ'}
             </button>
           </section>
+        ) : api ? (
+          <WorkspacePages section={section} api={api} tasksView={tasksView} taskId={taskId}
+            onOpenTask={openTask} onTasksView={openTasks} />
         ) : (
           <div className="panel workspace-panel">
             <p className="muted">ยังไม่เปิดใช้งานส่วนนี้</p>
@@ -103,7 +120,7 @@ export function WorkspaceShell({ section, onSection, onLogout, pending, error }:
               type="button"
               key={item.id}
               aria-current={section === item.id ? 'page' : undefined}
-              onClick={() => onSection(item.id)}
+              onClick={() => item.id === 'tasks' ? openTasks('list') : onSection(item.id)}
             >
               {item.label}
               <span lang="en">{item.english}</span>
@@ -218,6 +235,7 @@ export default function App() {
           onLogout={logout}
           pending={pending}
           error={error}
+          api={api}
         />
       ) : (
         <main className="auth-layout" id="main-content">

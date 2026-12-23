@@ -27,16 +27,18 @@ export class AuraApi {
     private readonly fetchRequest: typeof fetch = (...args) => fetch(...args),
   ) {}
 
-  private async request<T>(
+  private async fetchResponse(
     path: ApiPath,
     method: 'GET' | Mutation,
-    { body, signal, pairing = false }: {
+    { body, signal, pairing = false, eventCursor }: {
       body?: unknown
       signal?: AbortSignal
       pairing?: boolean
+      eventCursor?: string
     } = {},
-  ): Promise<T> {
-    const headers = new Headers({ Accept: 'application/json' })
+  ): Promise<Response> {
+    const headers = new Headers({ Accept: eventCursor === undefined ? 'application/json' : 'text/event-stream' })
+    if (eventCursor) headers.set('Last-Event-ID', eventCursor)
     const session = this.session
     if (method !== 'GET' && !pairing) {
       if (!session) throw new ApiError(401)
@@ -59,14 +61,14 @@ export class AuraApi {
       }
       throw new ApiError(response.status)
     }
-    return response.status === 204 ? undefined as T : (await response.json()) as T
+    return response
   }
 
   private async recoverSession(path: ApiPath, code?: string, signal?: AbortSignal): Promise<void> {
     const previous = this.session
     const response = code === undefined
       ? await this.get<unknown>(path, signal)
-      : await this.request<unknown>(path, 'POST', { body: { code }, pairing: true })
+      : await (await this.fetchResponse(path, 'POST', { body: { code }, pairing: true })).json() as unknown
     signal?.throwIfAborted()
     if (code === undefined && this.session !== previous) return
     if (
@@ -95,11 +97,19 @@ export class AuraApi {
     if (this.session === session) this.session = null
   }
 
-  get<T>(path: ApiPath, signal?: AbortSignal): Promise<T> {
-    return this.request<T>(path, 'GET', { signal })
+  async get<T>(path: ApiPath, signal?: AbortSignal): Promise<T> {
+    const response = await this.fetchResponse(path, 'GET', { signal })
+    return (await response.json()) as T
   }
 
-  mutate<T>(method: Mutation, path: ApiPath, body?: unknown): Promise<T> {
-    return this.request<T>(path, method, { body })
+  async mutate<T>(method: Mutation, path: ApiPath, body?: unknown): Promise<T> {
+    const response = await this.fetchResponse(path, method, { body })
+    return response.status === 204 ? undefined as T : (await response.json()) as T
+  }
+
+  taskEvents(taskId: string, cursor: string, signal: AbortSignal): Promise<Response> {
+    return this.fetchResponse(`/tasks/${encodeURIComponent(taskId)}/events`, 'GET', {
+      eventCursor: cursor, signal,
+    })
   }
 }

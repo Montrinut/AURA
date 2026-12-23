@@ -417,14 +417,15 @@ their phase with the next free number.
 - notes: Pairing and session recovery use the existing cookie API. The CSRF token stays in memory and the theme preference is stored locally. The four destinations provide shell navigation; their content is tracked in subsequent tasks.
 
 ### P4-02 Chat, tasks, task detail and approvals screens
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P4-01, P2-04
 - goal: Real event-driven screens with SSE reconnect and approval cards showing exact scope.
-- files: frontend/src/pages/, frontend/src/components/
+- files: frontend/src/pages/, frontend/src/components/, frontend/src/App.tsx, frontend/src/api.ts, frontend/src/index.css
 - acceptance:
   - SSE resumes after reconnect without duplicate tasks; no fabricated metrics.
 - verify: `cd frontend; npm test; npm run build`
+- notes: Task detail uses the existing resumable SSE endpoint. The task list and pending approvals refresh through their REST endpoints. The UI shows only information exposed by the backend.
 
 ### P4-03 Resources and settings screens
 - status: todo
