@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 3
-Next task: P3-05
+Next task: P3-07
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). The owner pushed P3-03 to `Montrinut/AURA` and confirmed that local HEAD and remote `main` matched at `17a3e2b`.
+- Git repository initialised on `main` (P0-01). The owner pushed P3-04 to `Montrinut/AURA` and confirmed that local HEAD and remote `main` matched at `dcdf6c1`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -33,7 +33,7 @@ Next task: P3-05
 - The Windows process runner applies one deadline to launcher startup and worker execution. Startup cancellation preserves the private stdin gate and reaps the launcher (P3-06).
 - The internal Codex adapter runs read-only against a backend-approved workspace context, parses bounded JSONL, and reports normalized failures (P3-03).
 - The internal Claude Code adapter restricts tools to Read, Glob, and Grep and parses bounded stream-json with normalized failures (P3-04).
-- Real Codex CLI, Claude Code CLI, and Tailscale integrations are untested on the owner's machine.
+- The live read-only smoke test passed for Claude Code. Codex exited successfully on two attempts but did not return the expected synthetic value (P3-05). Tailscale remains untested.
 
 ## Known limitations / open questions
 
@@ -44,6 +44,12 @@ Next task: P3-05
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-23 — codex — P3-05
+- Changed: Recorded owner-approved live read-only adapter runs on synthetic repositories. Claude Code returned the expected fixture value. Codex failed the fixture check twice despite exit code 0 and remains disabled. Both adapters remain unregistered. Added P3-07 to track the Codex mismatch. No runtime code changed.
+- Tests: Manual smoke run through the existing adapters, runner, and exporter → Claude Code passed one run, Codex failed two content checks. All three exports were removed and the source fixture stayed unchanged. From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_codex.py tests/test_claude.py tests/test_resolve.py tests/test_process_runner.py tests/test_workspace.py -ra --tb=short -W error` → 75 passed, 1 skipped (hard-link creation denied by the Windows sandbox). `.venv\Scripts\ruff.exe check .`, `.venv\Scripts\mypy.exe app` (45 source files), and `.venv\Scripts\python.exe -m pip check` passed.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 29 of 46 tasks done, P3-05 done, and P3-07 next with no warnings.
+- Next: P3-07 (Diagnose Codex read-only smoke mismatch), pending owner approval.
 
 ### 2026-12-22 — codex — P3-04
 - Changed: Added the internal Claude Code Worker implementation and synthetic stream-json fixtures. It uses trusted executable resolution, a leased task with a backend-authorized workspace context, and the bounded process runner. It selects restricted mode, the read-only tool set, and permission handling that declines unattended prompts. It disables customizations, slash commands, and MCP tools for runs. It keeps the answer from a successful result and redacts unknown events and raw diagnostics. The adapter remains unregistered in the application dispatcher. No new dependencies.

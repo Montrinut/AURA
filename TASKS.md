@@ -357,14 +357,15 @@ their phase with the next free number.
 - notes: Verified the CLI flags with local Claude Code 2.1.353 help. The internal adapter uses a leased request and a backend-authorized workspace context. Dispatcher registration and live smoke testing are outside this task.
 
 ### P3-05 Manual read-only smoke tests
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P3-03, P3-04
 - goal: Owner-approved real run of each available CLI on a synthetic repo.
 - files: docs/spikes/cli-smoke.md
 - acceptance:
   - Run only with explicit owner approval; results recorded verbatim; unavailable workers shown disabled.
 - verify: `-`
+- notes: Claude Code matched the synthetic fixture. Codex reported success twice without returning the expected fixture value and remains disabled pending P3-07. Both workers remain unregistered in the dispatcher.
 
 ### P3-06 Bound worker startup deadline
 - status: done
@@ -376,6 +377,17 @@ their phase with the next free number.
   - A delayed subprocess startup obeys the configured deadline and leaves no launcher or worker running.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_process_runner.py`
 - notes: Startup and execution share one deadline. Startup cancellation reaps the launcher before returning. An in-progress synchronous Windows call cannot be preempted by asyncio.
+
+### P3-07 Diagnose Codex read-only smoke mismatch
+- status: todo
+- owner: -
+- depends_on: P3-05
+- goal: Diagnose the Codex adapter's successful exit without the expected content from the approved synthetic workspace.
+- files: docs/spikes/cli-smoke.md
+- acceptance:
+  - Establish the cause with sanitized evidence from an owner-approved synthetic smoke run.
+  - Keep Codex disabled unless it returns the expected fixture value under the read-only policy.
+- verify: `-`
 
 ## Phase 4 — Mobile PWA & remote connection
 
