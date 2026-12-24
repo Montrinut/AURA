@@ -462,7 +462,7 @@ their phase with the next free number.
 - notes: Backup and configurable retention were verified with synthetic storage. The owner accessed authenticated AURA Chat over Tailscale Serve on an iPhone using 4G. With Tailscale disconnected, Safari could not reach `/health`. Fresh pairing was not separately confirmed during this phone check.
 
 ### P4-06 Playwright E2E and MVP acceptance
-- status: blocked
+- status: done
 - owner: codex
 - depends_on: P4-05, P4-08
 - goal: Desktop + iPhone-size E2E of the MVP workflow; run plan §13 acceptance table.
@@ -470,7 +470,7 @@ their phase with the next free number.
 - acceptance:
   - Phone assigns task → approval → worker runs → result; reload keeps state.
 - verify: `cd frontend; npx playwright test`
-- notes: Playwright is a development-only dependency for browser automation. The suite verifies local task assignment through Chat and browser approval, MockWorker results, SSE resume, and reload for a task submitted through the paired session's API. The PWA cannot yet submit an approval-required task from the UI, so the full phone workflow is pending P4-08. See frontend/e2e/README.md for the plan §13 verification matrix.
+- notes: Playwright is a development-only dependency for browser automation. Desktop and iPhone-size Chromium passed the full mock approval flow from PWA submission through persisted result, including SSE resume and reload. See frontend/e2e/README.md for the plan §13 verification matrix and later-phase criteria.
 
 ### P4-07 Bound task request bodies before parsing
 - status: done
@@ -485,15 +485,16 @@ their phase with the next free number.
 - notes: The task creation route enforces 128 KiB on local and remote requests. It rejects an oversized declared length early and enforces the same limit on actual incoming bytes.
 
 ### P4-08 Submit approval-required work from the PWA
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P4-02, P4-07
 - goal: Add a PWA path for a paired user to submit an approval-required MVP task through the existing API.
-- files: frontend/src/pages/, frontend/e2e/
+- files: frontend/src/pages/TasksPage.tsx, frontend/src/api.ts, frontend/e2e/
 - acceptance:
   - A paired user can submit an approval-required task from the mobile PWA, and it remains waiting until the displayed scope is approved.
   - The Playwright scenario starts from the visible submission UI and verifies approval, execution, result, and reload without submitting the task through a test-side API call.
 - verify: `cd frontend; npx playwright test`
+- notes: The Tasks form submits mock work with approval required using the existing API. Retrying the same draft after losing a response reuses the task's idempotency key.
 
 ## Phase 5 — Adaptive scheduling
 

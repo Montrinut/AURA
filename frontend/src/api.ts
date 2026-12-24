@@ -102,8 +102,8 @@ export class AuraApi {
     return (await response.json()) as T
   }
 
-  async mutate<T>(method: Mutation, path: ApiPath, body?: unknown): Promise<T> {
-    const response = await this.fetchResponse(path, method, { body })
+  async mutate<T>(method: Mutation, path: ApiPath, body?: unknown, signal?: AbortSignal): Promise<T> {
+    const response = await this.fetchResponse(path, method, { body, signal })
     return response.status === 204 ? undefined as T : (await response.json()) as T
   }
 

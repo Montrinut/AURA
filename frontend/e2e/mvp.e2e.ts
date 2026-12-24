@@ -33,29 +33,41 @@ test('paired Chat persists bilingual messages and assigns a local task', async (
   await expect(detail.getByText('เสร็จแล้ว', { exact: true })).toBeVisible()
 })
 
-test('paired task API hands off to the browser for approval, events, and reload', async ({ page, aura }) => {
-  // Chat does not create approval-required jobs. Exercise the existing task
-  // API with the browser's session, then complete the workflow in the PWA.
+test('Tasks submits work for approval and preserves the result after reload', async ({ page, aura }) => {
   const api = `${aura.origin}/api/v1`
-  const session = await page.request.get(`${api}/auth/session`)
-  expect(session.ok()).toBe(true)
-  const { csrf_token: csrfToken } = await session.json()
   const goal = 'E2E approval fixture'
-  const submit = () => page.request.post(`${api}/tasks`, {
-    headers: { 'X-CSRF-Token': csrfToken },
-    data: { message: goal, worker: 'mock', idempotency_key: 'playwright-approval', require_approval: true },
-  })
-  const submitted = await submit()
+  const tasks = page.getByRole('button', { name: 'งาน Tasks', exact: true })
+  await tasks.click()
+
+  const submit = page.getByRole('button', { name: 'ส่งงานเพื่อขออนุมัติ' })
+  await expect(submit).toBeDisabled()
+  await page.getByRole('textbox', { name: 'เป้าหมายงาน' }).fill(goal)
+  const created = page.waitForResponse(response =>
+    response.url() === `${api}/tasks` && response.request().method() === 'POST')
+  await submit.click()
+  const submitted = await created
   expect(submitted.status()).toBe(202)
   const { task_id: taskId } = await submitted.json()
 
-  const tasks = page.getByRole('button', { name: 'งาน Tasks', exact: true })
-  await tasks.click()
-  await expect(page.getByRole('button', { name: new RegExp(`${goal}.*รออนุมัติ`) })).toBeVisible()
+  const detail = page.getByRole('region', { name: 'รายละเอียดงาน' })
+  await expect(detail.getByRole('heading', { name: goal })).toBeVisible()
+  await expect(detail.getByText('รออนุมัติ', { exact: true })).toBeVisible()
+  const waiting = await (await page.request.get(`${api}/tasks/${taskId}`)).json()
+  expect(waiting).toMatchObject({ state: 'WAITING_APPROVAL', result: null })
+  await expect(page.getByRole('listitem').filter({ hasText: 'กำลังทำงาน' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'กลับไปรายการงาน' }).click()
   await page.getByRole('button', { name: 'ดูคำขออนุมัติ' }).click()
   const approval = page.getByRole('article').filter({ hasText: taskId })
   await expect(approval.getByText('ขอบเขตที่ขออนุมัติ')).toBeVisible()
+  const scopeHash = await approval.locator('code').textContent()
+  expect(scopeHash).toMatch(/^[0-9a-f]{64}$/)
+  const decision = page.waitForResponse(response =>
+    response.url().endsWith('/decision') && response.request().method() === 'POST')
   await approval.getByRole('button', { name: 'อนุมัติขอบเขตนี้' }).click()
+  const decided = await decision
+  expect(decided.ok()).toBe(true)
+  expect(decided.request().postDataJSON()).toEqual({ decision: 'approve', scope_hash: scopeHash })
   await expect(approval).toHaveCount(0)
 
   await expect.poll(async () => {
@@ -91,5 +103,34 @@ test('paired task API hands off to the browser for approval, events, and reload'
   await expect(taskRow).toHaveCount(1)
   await taskRow.click()
   await expect(result).toBeVisible()
-  expect((await (await submit()).json()).task_id).toBe(taskId)
+})
+
+test('retrying after a lost submission response opens the existing task', async ({ page, aura }) => {
+  const endpoint = `${aura.origin}/api/v1/tasks`
+  let firstTaskId: string | undefined
+  await page.route(endpoint, async route => {
+    const response = await route.fetch()
+    expect(response.status()).toBe(202)
+    firstTaskId = (await response.json()).task_id
+    await route.abort('connectionreset')
+  }, { times: 1 })
+
+  const tasks = page.getByRole('button', { name: 'งาน Tasks', exact: true })
+  await tasks.click()
+  const goal = 'Retry approval fixture'
+  const input = page.getByRole('textbox', { name: 'เป้าหมายงาน' })
+  const submit = page.getByRole('button', { name: 'ส่งงานเพื่อขออนุมัติ' })
+  await input.fill(goal)
+  await submit.click()
+  await expect(page.getByRole('alert')).toHaveText('ส่งงานไม่สำเร็จ กรุณาลองอีกครั้ง')
+  await expect(input).toHaveValue(goal)
+  expect(firstTaskId).toBeDefined()
+
+  const retried = page.waitForResponse(response =>
+    response.url() === endpoint && response.request().method() === 'POST' && response.status() === 202)
+  await submit.click()
+  expect(await (await retried).json()).toEqual({ task_id: firstTaskId })
+  await expect(page.getByRole('heading', { name: goal })).toBeVisible()
+  await page.getByRole('button', { name: 'กลับไปรายการงาน' }).click()
+  await expect(page.getByRole('button', { name: new RegExp(goal) })).toHaveCount(1)
 })

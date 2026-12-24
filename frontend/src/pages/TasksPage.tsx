@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type AuraApi } from '../api'
 import { formatTime, stateLabels, terminalStates, uniqueTasks, workerName, type TaskDetail, type TaskSummary } from '../components/task-data'
 import { followTaskEvents, type Connection, type TaskEvent } from '../components/task-stream'
@@ -7,6 +7,64 @@ const streamLabels: Record<Connection, string> = {
   connecting: 'กำลังเชื่อมต่อเหตุการณ์', live: 'กำลังรับเหตุการณ์',
   reconnecting: 'กำลังเชื่อมต่อใหม่', closed: 'ได้รับเหตุการณ์ครบแล้ว',
   failed: 'รับเหตุการณ์ไม่ได้',
+}
+
+function TaskSubmissionForm({ api, onOpen }: { api: AuraApi; onOpen: (id: string) => void }) {
+  const [draft, setDraft] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const request = useRef<AbortController | null>(null)
+  const submission = useRef<{ message: string; key: string } | null>(null)
+
+  useEffect(() => () => request.current?.abort(), [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const message = draft.trim()
+    if (!message || request.current) return
+
+    const controller = new AbortController()
+    request.current = controller
+    if (submission.current?.message !== message) {
+      submission.current = { message, key: crypto.randomUUID() }
+    }
+    setPending(true)
+    setError('')
+    try {
+      const task = await api.mutate<{ task_id: string }>('POST', '/tasks', {
+        message,
+        worker: 'mock',
+        require_approval: true,
+        idempotency_key: submission.current.key,
+      }, controller.signal)
+      if (!controller.signal.aborted) {
+        submission.current = null
+        setDraft('')
+        onOpen(task.task_id)
+      }
+    } catch {
+      if (!controller.signal.aborted) setError('ส่งงานไม่สำเร็จ กรุณาลองอีกครั้ง')
+    } finally {
+      request.current = null
+      if (!controller.signal.aborted) setPending(false)
+    }
+  }
+
+  return <form className="panel workspace-panel composer" aria-labelledby="task-submission-title"
+    onSubmit={event => void submit(event)}>
+    <h2 id="task-submission-title">สร้างงานจำลอง</h2>
+    <p className="muted" id="task-submission-help">งานจำลองจะเริ่มเมื่อคุณอนุมัติขอบเขตงาน</p>
+    <label className="field-label">เป้าหมายงาน
+      <textarea rows={2} value={draft} maxLength={8000} disabled={pending}
+        aria-describedby="task-submission-help" onChange={event => setDraft(event.target.value)} />
+    </label>
+    {error && <p className="feedback" role="alert">{error}</p>}
+    <div className="screen-toolbar">
+      <button className="primary-button" type="submit" disabled={pending || !draft.trim()}>
+        {pending ? 'กำลังส่งงาน…' : 'ส่งงานเพื่อขออนุมัติ'}
+      </button>
+    </div>
+  </form>
 }
 
 export function TasksPage({ api, onOpen }: { api: AuraApi; onOpen: (id: string) => void }) {
@@ -38,6 +96,7 @@ export function TasksPage({ api, onOpen }: { api: AuraApi; onOpen: (id: string) 
   }, [api, attempt])
 
   return <section className="screen-stack" aria-label="รายการงาน">
+    <TaskSubmissionForm api={api} onOpen={onOpen} />
     {loading && <p className="muted" role="status">กำลังโหลดงาน…</p>}
     {error && <div role="alert" className="feedback">โหลดรายการงานไม่สำเร็จ <button className="secondary-button"
       onClick={() => setAttempt(n => n + 1)}>ลองใหม่</button></div>}

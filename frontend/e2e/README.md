@@ -15,9 +15,10 @@ Chromium. The phone project emulates iPhone 13 dimensions and touch input.
 Model replies are fixtures. The approval scenario uses the built-in MockWorker.
 
 The browser assigns a local read-only task through Chat. A separate scenario
-submits an approval-required mock task through the existing API using the
-paired browser session, then uses the approval and task views. The current PWA
-lacks a user-facing path for submitting approval-required work (P4-08).
+starts in the Tasks form, verifies an approval-required mock task waits for
+the displayed scope to be approved, and observes the result in the PWA.
+Another scenario drops the first submission response after the server accepts
+it, then verifies that retrying from the form opens the original task.
 
 ## Project plan §13 acceptance
 
@@ -32,6 +33,6 @@ lacks a user-facing path for submitting approval-required work (P4-08).
 | CLI failure | Codex and Claude Code adapter suites replay auth failures and rate limits. The process runner suite covers timeouts. |
 | Task cancel | `test_dispatcher.py` checks persisted cancellation and `test_process_runner.py` checks process-tree shutdown on Windows. |
 | Restart | `test_queue.py` and the Phase 1 demo check interrupted state and no rerun after restart. |
-| Mobile reconnect | Playwright truncates the first SSE response, then checks the browser resumes against the backend with the last event ID. It also checks result recovery after reload and an idempotent repeat submission. |
+| Mobile reconnect | Playwright truncates the first SSE response, then checks the browser resumes against the backend with the last event ID. It also checks result recovery after reload and an idempotent retry through the Tasks form. |
 | Hardware pressure | GPU slot and queue tests cover serialization. Scheduling by configured resource thresholds is pending P5-01 and P5-02. |
 | Rollback (V1) | Deferred to P6-02. |

@@ -1,7 +1,7 @@
 # PROGRESS
 
-Current phase: 4
-Next task: P4-08
+Current phase: 5
+Next task: P5-01
 
 ## Status summary
 
@@ -43,7 +43,7 @@ Next task: P4-08
 - FastAPI serves the compiled PWA and the generated service worker caches only exact public shell URLs (P4-04).
 - The task creation route enforces a 128 KiB request-body cap before JSON parsing (P4-07).
 - The maintenance command creates verified online snapshots and prunes expired managed files. The owner verified authenticated Chat access through Tailscale Serve on an iPhone over 4G and confirmed `/health` was unreachable with Tailscale disconnected (P4-05).
-- Desktop and iPhone-size Playwright scenarios cover pairing, local task submission, approval, durable SSE, and results after reload. The approval scenario submits the mock task through the paired session's API because the PWA has no approval-required submission UI (P4-06, P4-08).
+- Phase 4 is complete. Desktop and iPhone-size Playwright scenarios cover pairing, PWA submission of an approval-required mock task, approval of its scope, SSE resume, and results after reload (P4-06, P4-08).
 
 ## Known limitations / open questions
 
@@ -54,6 +54,13 @@ Next task: P4-08
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-24 — codex — P4-08
+- Changed: Pushed the initial P4-06 coverage to `Montrinut/AURA` and verified local HEAD and remote `main` at `a7daeae`. Added the approval-required task form on Tasks and moved the MVP Playwright workflow to that visible entry point. Retrying a draft after a lost response reuses its idempotency key.
+- Tests: From `frontend/`, `npm.cmd run build` passed with TypeScript checking, `npm.cmd test` passed 20 tests, and `npx.cmd playwright test` passed 6 tests across desktop and iPhone-size Chromium. The browser verified waiting for approval before execution, the displayed scope hash, SSE resume, result persistence after reload, and duplicate prevention when the submission response was lost.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_api_tasks.py tests/test_policy.py tests/test_phase1_demo.py -q -ra --tb=short -W error` passed 33 tests.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 39 of 48 tasks done, no blocked tasks, and no warnings.
+- Next: P5-01 (Monitor and worker signals), pending owner approval.
 
 ### 2026-12-24 — codex — P4-06
 - Changed: Pushed P4-05 to `Montrinut/AURA` and verified local HEAD and remote `main` at `408d2f2`. Added Playwright browser scenarios with a temporary SQLite database, loopback FastAPI, fake model replies, and MockWorker. Recorded the plan §13 verification matrix in `frontend/e2e/README.md`.
