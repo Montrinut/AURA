@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 4
-Next task: P4-06
+Next task: P4-08
 
 ## Status summary
 
@@ -43,6 +43,7 @@ Next task: P4-06
 - FastAPI serves the compiled PWA and the generated service worker caches only exact public shell URLs (P4-04).
 - The task creation route enforces a 128 KiB request-body cap before JSON parsing (P4-07).
 - The maintenance command creates verified online snapshots and prunes expired managed files. The owner verified authenticated Chat access through Tailscale Serve on an iPhone over 4G and confirmed `/health` was unreachable with Tailscale disconnected (P4-05).
+- Desktop and iPhone-size Playwright scenarios cover pairing, local task submission, approval, durable SSE, and results after reload. The approval scenario submits the mock task through the paired session's API because the PWA has no approval-required submission UI (P4-06, P4-08).
 
 ## Known limitations / open questions
 
@@ -53,6 +54,13 @@ Next task: P4-06
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-24 — codex — P4-06
+- Changed: Pushed P4-05 to `Montrinut/AURA` and verified local HEAD and remote `main` at `408d2f2`. Added Playwright browser scenarios with a temporary SQLite database, loopback FastAPI, fake model replies, and MockWorker. Recorded the plan §13 verification matrix in `frontend/e2e/README.md`.
+- Tests: From `frontend/`, `npm.cmd run build` passed and `npm.cmd test` passed 20 tests. From `backend/`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 510 tests and skipped 2 outside the workspace sandbox (Windows symlink privilege and opt-in live Ollama). The sandbox run had a hard-link permission failure and the unrestricted rerun passed that check. `.venv\Scripts\ruff.exe check .` and `.venv\Scripts\mypy.exe app` passed (48 source files).
+- Browser tests: From `frontend/`, `npx.cmd playwright test` → 4 passed across desktop Chromium and iPhone-size Chromium. The tests confirmed resume with Last-Event-ID against the backend after truncating an SSE response. From the repo root, Ruff check and format check passed for `frontend/e2e/serve_fixture.py`.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 37 of 48 tasks done, P4-06 blocked, P4-08 next, and no warnings.
+- Next: P4-06 is blocked on P4-08 for the end-to-end mobile submission and approval workflow. P4-08 is pending owner approval.
 
 ### 2026-12-24 — codex — P4-05
 - Changed: Added the private Tailscale Serve guide and the local maintenance command. It snapshots committed SQLite data via the backup API, checks the standalone copy before publication, and applies independent retention settings to managed backups and rotated logs. No production storage, Tailscale configuration, or scheduler was changed (ADR-020).

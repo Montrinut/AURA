@@ -1,0 +1,37 @@
+# Playwright MVP checks
+
+From `frontend/` on Windows, with the backend virtual environment installed:
+
+```powershell
+npm ci
+npx playwright install chromium --only-shell
+npm run build
+npx playwright test
+```
+
+Each scenario opens the compiled app through FastAPI on an ephemeral loopback
+port with a freshly migrated temporary SQLite database. Both projects use
+Chromium. The phone project emulates iPhone 13 dimensions and touch input.
+Model replies are fixtures. The approval scenario uses the built-in MockWorker.
+
+The browser assigns a local read-only task through Chat. A separate scenario
+submits an approval-required mock task through the existing API using the
+paired browser session, then uses the approval and task views. The current PWA
+lacks a user-facing path for submitting approval-required work (P4-08).
+
+## Project plan §13 acceptance
+
+| Criterion | Verification |
+| --- | --- |
+| Basic chat | Playwright verifies Thai and English exchanges and persistence using local model fixtures. Live reply quality is outside this run. |
+| Routing | Playwright covers manual local selection. `test_routing_fixtures.py` replays auto and manual cases. Adaptive eligibility and scoring rationale remain under P5-02. |
+| Output validation | `test_planner.py` covers malformed JSON, invalid worker hints, and unknown tools. |
+| Privacy | `test_chat.py` and `test_routing_fixtures.py` check that denied proposals and unavailable cloud selections do not enqueue work. |
+| Approval | Playwright covers approval of the displayed scope. `test_policy.py` and `test_phase1_demo.py` cover scope mismatches, denial, and expiry. |
+| File boundary | `test_paths.py`, `test_tools.py`, and `test_workspace.py` cover traversal, junctions, excluded files, and out-of-root targets. |
+| CLI failure | Codex and Claude Code adapter suites replay auth failures and rate limits. The process runner suite covers timeouts. |
+| Task cancel | `test_dispatcher.py` checks persisted cancellation and `test_process_runner.py` checks process-tree shutdown on Windows. |
+| Restart | `test_queue.py` and the Phase 1 demo check interrupted state and no rerun after restart. |
+| Mobile reconnect | Playwright truncates the first SSE response, then checks the browser resumes against the backend with the last event ID. It also checks result recovery after reload and an idempotent repeat submission. |
+| Hardware pressure | GPU slot and queue tests cover serialization. Scheduling by configured resource thresholds is pending P5-01 and P5-02. |
+| Rollback (V1) | Deferred to P6-02. |
