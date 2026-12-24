@@ -91,6 +91,7 @@ def test_authorized_system_status_reads_psutil_and_fixed_nvidia_query(
         )
 
     monkeypatch.setattr(system_status, "_nvidia_smi", lambda: executable)
+    monkeypatch.setattr(system_status, "_read_battery", lambda: None)
     monkeypatch.setenv("SystemRoot", r"C:\Windows")
     monkeypatch.setenv("ProgramFiles", r"C:\Program Files")
     monkeypatch.setattr(system_status.subprocess, "run", query)

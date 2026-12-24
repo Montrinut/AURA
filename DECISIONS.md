@@ -142,3 +142,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The Windows host needs online SQLite backups and retention without an HTTP maintenance endpoint or a second resident service.
 - Decision: Provide a one-shot operator command for nightly scheduling. Open the source database read-only, use SQLite's backup API, verify the standalone snapshot, and publish it in the runtime backup directory before pruning. Apply configurable age limits to managed backups and rotated AURA logs only.
 - Consequences: The owner can schedule the command under the Windows account that runs AURA. The application does not create a schedule, apply network settings, or expose backup and retention operations remotely.
+
+## ADR-021: Sample host and worker signals in the backend lifespan
+- Status: accepted
+- Date: 2026-12-24
+- Context: The dashboard previously sampled hardware and Ollama separately on each request. The router will need the same observations even when the dashboard is closed.
+- Decision: Run one configurable sampler inside the backend lifespan. Keep the latest timestamped observation in memory and let the existing authenticated dashboard endpoints read it. Reuse the fixed local Ollama model-list probe and hardware collector. Keep unregistered adapters disabled and quota unknown.
+- Consequences: Multiple dashboard clients share one bounded sample per interval, and the monitor leaves no telemetry history on disk. Missing readings remain unknown. The sampler stops before the shared Ollama client closes.

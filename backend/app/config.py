@@ -47,6 +47,12 @@ class MaintenanceSettings(BaseModel):
     log_retention_days: StrictInt = Field(default=30, ge=1, le=3650)
 
 
+class MonitoringSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    interval_seconds: StrictInt = Field(default=15, ge=5, le=3600)
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -55,6 +61,7 @@ class Settings(BaseModel):
     port: StrictInt = Field(default=DEFAULT_PORT, ge=1, le=65535)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     maintenance: MaintenanceSettings = Field(default_factory=MaintenanceSettings)
+    monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
 
     @field_validator("data_dir")
     @classmethod

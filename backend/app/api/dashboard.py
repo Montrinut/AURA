@@ -1,7 +1,6 @@
 """Read-only dashboard projections for paired AURA sessions."""
 
-import asyncio
-from typing import Literal, cast
+from typing import cast
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
@@ -13,18 +12,11 @@ from sqlalchemy.orm import Session
 from app.api.auth import API_PREFIX
 from app.config import Settings
 from app.db.models import Project
-from app.tools.system_status import SystemStatus, get_system_status
+from app.monitoring.monitor import Monitor, WorkerSignal
+from app.tools.system_status import SystemStatus
 from app.workers.base import WorkerHealth
-from app.workers.ollama import OllamaClient
 
 router = APIRouter(prefix=API_PREFIX)
-
-
-class WorkerSnapshot(BaseModel):
-    id: str
-    availability: WorkerHealth
-    mock: bool = False
-    quota: Literal["unknown"] = "unknown"
 
 
 class WorkspaceSnapshot(BaseModel):
@@ -39,31 +31,17 @@ class SettingsSnapshot(BaseModel):
 
 
 @router.get("/system/metrics")
-def metrics(response: Response) -> SystemStatus | None:
+async def metrics(request: Request, response: Response) -> SystemStatus | None:
     response.headers["Cache-Control"] = "no-store"
-    try:
-        return get_system_status()
-    except OSError:
-        return None
+    monitor = cast(Monitor, request.app.state.monitor)
+    return (await monitor.read()).system
 
 
 @router.get("/workers")
-async def workers(request: Request, response: Response) -> list[WorkerSnapshot]:
+async def workers(request: Request, response: Response) -> tuple[WorkerSignal, ...]:
     response.headers["Cache-Control"] = "no-store"
-    ollama = cast(OllamaClient, request.app.state.ollama)
-    dispatch = cast(asyncio.Task[None] | None, request.app.state.dispatch_task)
-    registered = (
-        WorkerHealth.AVAILABLE
-        if dispatch is not None and not dispatch.done()
-        else WorkerHealth.UNAVAILABLE
-    )
-    return [
-        WorkerSnapshot(id="ollama", availability=await ollama.model_health()),
-        WorkerSnapshot(id="local_tools", availability=registered),
-        WorkerSnapshot(id="mock", availability=registered, mock=True),
-        WorkerSnapshot(id="codex", availability=WorkerHealth.DISABLED),
-        WorkerSnapshot(id="claude", availability=WorkerHealth.DISABLED),
-    ]
+    monitor = cast(Monitor, request.app.state.monitor)
+    return (await monitor.read()).workers
 
 
 @router.get("/settings")

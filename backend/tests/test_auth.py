@@ -20,7 +20,7 @@ from app.config import Settings
 from app.db.models import Project, SessionRecord
 from app.main import create_app, main
 from app.security.auth import PAIRING_SECONDS
-from app.tools.system_status import SystemStatus
+from app.tools.system_status import BatteryStatus, SystemStatus
 from app.workers.base import WorkerHealth
 
 
@@ -43,8 +43,17 @@ def migrated_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settin
 
 @pytest.fixture
 async def application(
-    migrated_settings: Settings, anyio_backend: str
+    migrated_settings: Settings, anyio_backend: str, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[FastAPI]:
+    monkeypatch.setattr(
+        "app.monitoring.monitor.get_system_status",
+        lambda: SystemStatus(0, 4096, 2048, None, BatteryStatus(87, True)),
+    )
+
+    async def unknown_health(_client: object) -> WorkerHealth:
+        return WorkerHealth.UNKNOWN
+
+    monkeypatch.setattr("app.workers.ollama.OllamaClient.model_health", unknown_health)
     app = create_app(migrated_settings)
 
     @app.api_route("/api/v1/fixture", methods=["GET", "POST"])
@@ -84,17 +93,7 @@ async def test_dashboard_is_authenticated_and_does_not_expose_roots(
                 Project(name="Inactive workspace", allowed_root=root, active=False),
             ]
         )
-    with (
-        patch(
-            "app.api.dashboard.get_system_status",
-            return_value=SystemStatus(0, 4096, 2048, None),
-        ),
-        patch(
-            "app.workers.ollama.OllamaClient.model_health",
-            return_value=WorkerHealth.UNKNOWN,
-        ),
-    ):
-        metrics, settings, workers = [await client.get(path) for path in paths]
+    metrics, settings, workers = [await client.get(path) for path in paths]
     assert all(
         item.status_code == 200 and item.headers["Cache-Control"] == "no-store"
         for item in (metrics, settings, workers)
@@ -104,6 +103,7 @@ async def test_dashboard_is_authenticated_and_does_not_expose_roots(
         "ram_total_bytes": 4096,
         "ram_available_bytes": 2048,
         "nvidia_gpus": None,
+        "battery": {"percent": 87, "power_plugged": True},
     }
     assert root not in settings.text
     assert [item["name"] for item in settings.json()["workspaces"]] == [

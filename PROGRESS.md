@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 5
-Next task: P5-01
+Next task: P5-02
 
 ## Status summary
 
@@ -44,6 +44,7 @@ Next task: P5-01
 - The task creation route enforces a 128 KiB request-body cap before JSON parsing (P4-07).
 - The maintenance command creates verified online snapshots and prunes expired managed files. The owner verified authenticated Chat access through Tailscale Serve on an iPhone over 4G and confirmed `/health` was unreachable with Tailscale disconnected (P4-05).
 - Phase 4 is complete. Desktop and iPhone-size Playwright scenarios cover pairing, PWA submission of an approval-required mock task, approval of its scope, SSE resume, and results after reload (P4-06, P4-08).
+- Phase 5 has started. The backend periodically samples hardware and battery status and shares the latest worker observations with paired dashboard clients (P5-01).
 
 ## Known limitations / open questions
 
@@ -54,6 +55,13 @@ Next task: P5-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-24 — codex — P5-01
+- Changed: Pushed P4-08 to `Montrinut/AURA` and verified local HEAD and remote `main` at `356cbd8`. Added a lifespan monitor with a configurable 15-second default interval, battery readings, cached dashboard snapshots, and worker availability/rate-limit signals (ADR-021).
+- Benchmark: From `backend/`, `.venv\Scripts\python.exe -m app.monitoring.benchmark --samples 30 --spacing 0.5` on Windows after one warm-up sample. Wall time was 278.268 ms median and 797.722 ms p95. Python process CPU averaged 8.333 ms per sample, 250.0 ms total. All 30 samples reported host, NVIDIA, and battery data, and the local model-list probe reported available throughout. Wall time includes the child process and local HTTP request. Python CPU time excludes child CPU and the run did not measure battery drain.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 523 tests and skipped 2 (Windows symlink privilege and opt-in live Ollama evaluation). `.venv\Scripts\ruff.exe check .` and `.venv\Scripts\mypy.exe app` passed (50 source files). From `frontend/`, `npm.cmd test` passed 20 tests.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 40 of 48 tasks done, P5-02 next, and no warnings.
+- Next: P5-02 (Router: hard constraints then scoring), pending owner approval.
 
 ### 2026-12-24 — codex — P4-08
 - Changed: Pushed the initial P4-06 coverage to `Montrinut/AURA` and verified local HEAD and remote `main` at `a7daeae`. Added the approval-required task form on Tasks and moved the MVP Playwright workflow to that visible entry point. Retrying a draft after a lost response reuses its idempotency key.

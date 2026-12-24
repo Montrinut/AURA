@@ -1,4 +1,4 @@
-"""Collect a snapshot of CPU, physical memory and available NVIDIA metrics."""
+"""Collect CPU, physical memory, NVIDIA GPU and battery readings."""
 
 import csv
 import os
@@ -19,11 +19,18 @@ class NvidiaGpuStatus:
 
 
 @dataclass(frozen=True)
+class BatteryStatus:
+    percent: float | None
+    power_plugged: bool | None
+
+
+@dataclass(frozen=True)
 class SystemStatus:
     cpu_percent: float
     ram_total_bytes: int
     ram_available_bytes: int
     nvidia_gpus: tuple[NvidiaGpuStatus, ...] | None
+    battery: BatteryStatus | None = None
 
 
 def _nvidia_smi() -> Path | None:
@@ -89,6 +96,24 @@ def _read_nvidia_gpus() -> tuple[NvidiaGpuStatus, ...] | None:
     return tuple(readings) or None
 
 
+def _read_battery() -> BatteryStatus | None:
+    # psutil omits the sensor on unsupported platforms.
+    read = getattr(psutil, "sensors_battery", None)
+    if read is None:
+        return None
+    try:
+        battery = read()
+    except (OSError, psutil.Error):
+        return None
+    if battery is None:
+        return None
+    percent = float(battery.percent)
+    return BatteryStatus(
+        percent=percent if 0 <= percent <= 100 else None,
+        power_plugged=battery.power_plugged,
+    )
+
+
 def get_system_status() -> SystemStatus:
     memory = psutil.virtual_memory()
     return SystemStatus(
@@ -96,4 +121,5 @@ def get_system_status() -> SystemStatus:
         ram_total_bytes=memory.total,
         ram_available_bytes=memory.available,
         nvidia_gpus=_read_nvidia_gpus(),
+        battery=_read_battery(),
     )

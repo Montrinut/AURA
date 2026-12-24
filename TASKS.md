@@ -499,14 +499,15 @@ their phase with the next free number.
 ## Phase 5 — Adaptive scheduling
 
 ### P5-01 Monitor and worker signals
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P4-06
 - goal: Periodic telemetry (psutil, nvidia-smi, battery) and rate-limit/availability signals.
-- files: backend/app/monitoring/
+- files: backend/app/monitoring/, backend/app/config.py, backend/app/main.py, backend/app/api/dashboard.py, backend/app/tools/system_status.py, backend/tests/
 - acceptance:
   - Sampling interval configurable; overhead measured and logged.
 - verify: `cd backend; .venv\Scripts\python -m pytest`
+- notes: The interval defaults to 15 seconds and can be set in config.toml. The Windows benchmark recorded 30 samples with a median wall time of 278.268 ms, p95 of 797.722 ms, and mean Python process CPU time of 8.333 ms. The dashboard reads the cached observation and unregistered cloud workers stay disabled.
 
 ### P5-02 Router: hard constraints then scoring
 - status: todo

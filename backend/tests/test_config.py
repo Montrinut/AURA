@@ -32,6 +32,7 @@ def test_defaults_and_directory_creation_at_startup(default_data_dir: Path) -> N
     assert settings.data_dir == default_data_dir.resolve()
     assert settings.host == "127.0.0.1"
     assert settings.port == 8000
+    assert settings.monitoring.interval_seconds == 15
     assert not default_data_dir.exists()
 
     async def start_application() -> None:
@@ -40,6 +41,20 @@ def test_defaults_and_directory_creation_at_startup(default_data_dir: Path) -> N
             assert default_data_dir.is_dir()
 
     asyncio.run(start_application())
+
+
+def test_monitoring_interval_is_configurable(default_data_dir: Path) -> None:
+    write_config(default_data_dir, "[monitoring]\ninterval_seconds = 45\n")
+    assert load_settings().monitoring.interval_seconds == 45
+
+
+@pytest.mark.parametrize("value", ["0", "3601", "true", "10.5", '"20"'])
+def test_rejects_invalid_monitoring_interval(
+    default_data_dir: Path, value: str
+) -> None:
+    write_config(default_data_dir, f"[monitoring]\ninterval_seconds = {value}\n")
+    with pytest.raises(ConfigurationError, match="Invalid AURA settings"):
+        load_settings()
 
 
 def test_environment_overrides_toml_and_toml_provides_defaults(
@@ -173,6 +188,7 @@ def test_allowlists_process_settings_and_rejects_repo_data_dir(
         "port",
         "ollama",
         "maintenance",
+        "monitoring",
     }
 
     repo = Path(__file__).resolve().parents[2]

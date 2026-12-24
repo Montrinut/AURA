@@ -146,7 +146,7 @@ Per plan §7 (`/api/v1/...`), plus:
 | GET | `/api/v1/tasks/{id}/events` | SSE, resumable with `Last-Event-ID` |
 | GET | `/api/v1/approvals` | List current pending approvals with their scope, hash, and expiry. |
 | POST | `/api/v1/approvals/{id}/decision` | Submit `decision` (`approve` or `deny`) and the displayed `scope_hash`. |
-| GET | `/api/v1/system/metrics` | Read CPU, RAM, and available NVIDIA telemetry. |
+| GET | `/api/v1/system/metrics` | Read the latest CPU, RAM, NVIDIA GPU, and battery telemetry. |
 | GET | `/api/v1/workers` | Read worker availability and quota state. |
 | GET | `/api/v1/settings` | Read configured model, registered workspace names, and CLI health state. |
 | GET | `/health` | Liveness only, no sensitive data, no auth |
@@ -283,6 +283,34 @@ class Worker(Protocol):
 - **Sleep**: call `SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED)`
   only while a task is RUNNING; clear it afterwards.
 - **Battery**: monitor reports AC/battery; router may defer local LLM jobs.
+
+### Host and worker monitoring
+
+The backend takes one sample at startup and refreshes it every 15 seconds by
+default. Paired dashboard clients share the most recent completed sample.
+Set the interval in `%LOCALAPPDATA%\AURA\config.toml` and restart the backend.
+The accepted range is 5 to 3600 whole seconds.
+
+```toml
+[monitoring]
+interval_seconds = 15
+```
+
+Unavailable GPU and battery readings are returned as null. The local Ollama
+check reads its model list and reports an observed HTTP 429 as rate-limited.
+Codex and Claude Code remain disabled while unregistered. Reported quota
+remains unknown. Per-sample wall and process CPU times are available at debug
+log level. See ADR-021 for the sampling lifecycle.
+
+Run the standalone overhead benchmark from `backend/`:
+
+```powershell
+.venv\Scripts\python.exe -m app.monitoring.benchmark --samples 30 --spacing 0.5
+```
+
+It includes one discarded warm-up sample. Wall time includes the optional
+NVIDIA subprocess and local Ollama request. The reported CPU time covers the
+Python process and its threads.
 
 ## 10. Security architecture
 

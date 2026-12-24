@@ -28,6 +28,7 @@ from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
 from app.execution.dispatcher import Dispatcher
 from app.execution.queue import TaskQueue
 from app.monitoring.gpu_slot import GpuSlot
+from app.monitoring.monitor import Monitor
 from app.security.approvals import ApprovalService
 from app.security.auth import PAIRING_SECONDS, AuthService
 from app.tools.registry import ToolRegistry
@@ -57,8 +58,9 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
         database_path = startup_settings.data_dir / DATABASE_FILENAME
         engine = create_sqlite_engine(database_path)
         application.state.engine = engine
-        dispatch_stop = asyncio.Event()
+        stop = asyncio.Event()
         dispatch_task: asyncio.Task[None] | None = None
+        monitor_task: asyncio.Task[None] | None = None
         ollama: OllamaClient | None = None
         try:
             queue = TaskQueue(engine)
@@ -88,22 +90,38 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                 code = application.state.auth.start_pairing()
                 print(f"AURA pairing code (expires in {PAIRING_SECONDS // 60} minutes): {code}", flush=True)
             if database_exists:
-                dispatcher = Dispatcher(queue, MockWorker(), local_tools=LocalToolWorker(engine, tools))
+                dispatcher = Dispatcher(
+                    queue, MockWorker(), local_tools=LocalToolWorker(engine, tools)
+                )
                 application.state.dispatcher = dispatcher
-                dispatch_task = asyncio.create_task(dispatcher.run(dispatch_stop), name="aura-dispatcher")
+                dispatch_task = asyncio.create_task(
+                    dispatcher.run(stop), name="aura-dispatcher"
+                )
             application.state.dispatch_task = dispatch_task
+            monitor = Monitor(
+                startup_settings.monitoring.interval_seconds,
+                ollama_health=ollama.model_health,
+                dispatcher_running=lambda: dispatch_task is not None
+                and not dispatch_task.done(),
+            )
+            application.state.monitor = monitor
+            monitor_task = asyncio.create_task(monitor.run(stop), name="aura-monitor")
             yield
         finally:
+            stop.set()
             try:
                 if dispatch_task is not None:
-                    dispatch_stop.set()
                     await dispatch_task
             finally:
                 try:
-                    if ollama is not None:
-                        await ollama.aclose()
+                    if monitor_task is not None:
+                        await monitor_task
                 finally:
-                    engine.dispose()
+                    try:
+                        if ollama is not None:
+                            await ollama.aclose()
+                    finally:
+                        engine.dispose()
 
     application = FastAPI(openapi_url=None, lifespan=lifespan)
     application.middleware("http")(enforce_api_auth)
