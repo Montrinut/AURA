@@ -17,9 +17,11 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.api.auth import COOKIE_NAME, CSRF_HEADER
 from app.config import Settings
-from app.db.models import SessionRecord
+from app.db.models import Project, SessionRecord
 from app.main import create_app, main
 from app.security.auth import PAIRING_SECONDS
+from app.tools.system_status import SystemStatus
+from app.workers.base import WorkerHealth
 
 
 @pytest.fixture
@@ -64,6 +66,59 @@ async def client(application: FastAPI) -> AsyncIterator[AsyncClient]:
 async def pair(client: AsyncClient, application: FastAPI) -> Response:
     code = application.state.auth.start_pairing()
     return await client.post("/api/v1/auth/pair", json={"code": code})
+
+
+@pytest.mark.anyio
+async def test_dashboard_is_authenticated_and_does_not_expose_roots(
+    client: AsyncClient, application: FastAPI, tmp_path: Path
+) -> None:
+    paths = ("/api/v1/system/metrics", "/api/v1/settings", "/api/v1/workers")
+    for path in paths:
+        assert (await client.get(path)).status_code == 401
+    assert (await pair(client, application)).status_code == 200
+    root = str(tmp_path / "synthetic-host-path")
+    with Session(application.state.engine) as session, session.begin():
+        session.add_all(
+            [
+                Project(name="Example workspace", allowed_root=root, active=True),
+                Project(name="Inactive workspace", allowed_root=root, active=False),
+            ]
+        )
+    with (
+        patch(
+            "app.api.dashboard.get_system_status",
+            return_value=SystemStatus(0, 4096, 2048, None),
+        ),
+        patch(
+            "app.workers.ollama.OllamaClient.model_health",
+            return_value=WorkerHealth.UNKNOWN,
+        ),
+    ):
+        metrics, settings, workers = [await client.get(path) for path in paths]
+    assert all(
+        item.status_code == 200 and item.headers["Cache-Control"] == "no-store"
+        for item in (metrics, settings, workers)
+    )
+    assert metrics.json() == {
+        "cpu_percent": 0,
+        "ram_total_bytes": 4096,
+        "ram_available_bytes": 2048,
+        "nvidia_gpus": None,
+    }
+    assert root not in settings.text
+    assert [item["name"] for item in settings.json()["workspaces"]] == [
+        "Example workspace"
+    ]
+    assert settings.json()["cli_health"] == {"codex": "unknown", "claude": "unknown"}
+    statuses = {worker["id"]: worker for worker in workers.json()}
+    assert statuses["mock"]["mock"] is True
+    assert statuses["ollama"]["availability"] == "unknown"
+    assert (
+        statuses["codex"]["availability"]
+        == statuses["claude"]["availability"]
+        == "disabled"
+    )
+    assert {worker["quota"] for worker in statuses.values()} == {"unknown"}
 
 
 @pytest.mark.anyio

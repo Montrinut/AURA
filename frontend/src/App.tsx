@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, AuraApi } from './api'
 import { WorkspacePages, type TasksView } from './pages/WorkspacePages'
+import { SettingsPage } from './pages/SettingsPage'
 
 const sections = [
   { id: 'chat', label: 'แชต', english: 'Chat' },
@@ -96,14 +97,17 @@ export function WorkspaceShell({ section, onSection, onLogout, pending, error, a
       <main className="workspace-layout" id="main-content">
         <h1>{active.label}</h1>
         {section === 'settings' ? (
-          <section className="panel workspace-panel" aria-labelledby="session-title">
-            <h2 id="session-title">เซสชันอุปกรณ์</h2>
-            <p className="muted">อุปกรณ์นี้จับคู่กับเครื่องโฮสต์แล้ว</p>
-            {error && <p role="alert" className="feedback">{error}</p>}
-            <button className="secondary-button" disabled={pending} onClick={() => void onLogout()}>
-              {pending ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ'}
-            </button>
-          </section>
+          <>
+            {api && <SettingsPage api={api} />}
+            <section className="panel workspace-panel" aria-labelledby="session-title">
+              <h2 id="session-title">เซสชันอุปกรณ์</h2>
+              <p className="muted">อุปกรณ์นี้จับคู่กับเครื่องโฮสต์แล้ว</p>
+              {error && <p role="alert" className="feedback">{error}</p>}
+              <button className="secondary-button" disabled={pending} onClick={() => void onLogout()}>
+                {pending ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ'}
+              </button>
+            </section>
+          </>
         ) : api ? (
           <WorkspacePages section={section} api={api} tasksView={tasksView} taskId={taskId}
             onOpenTask={openTask} onTasksView={openTasks} />

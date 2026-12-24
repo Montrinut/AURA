@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from app.config import ConfigurationError, OllamaSettings, load_settings
 from app.monitoring.gpu_slot import GpuSlot
+from app.workers.base import WorkerHealth
 from app.workers.ollama import (
     ChatMessage,
     OllamaClient,
@@ -18,6 +19,35 @@ from app.workers.ollama import (
 )
 
 MESSAGES: list[ChatMessage] = [{"role": "user", "content": "สวัสดี"}]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("status", "payload", "expected"),
+    [
+        (200, {"models": [{"name": "fixture:latest"}]}, WorkerHealth.AVAILABLE),
+        (200, {"models": [{"name": "other:latest"}]}, WorkerHealth.UNAVAILABLE),
+        (200, {"models": [{"invalid": True}]}, WorkerHealth.UNKNOWN),
+        (429, {}, WorkerHealth.RATE_LIMITED),
+        (503, {}, WorkerHealth.UNAVAILABLE),
+    ],
+)
+async def test_model_health_reads_only_local_model_list(status, payload, expected):
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert str(request.url) == "http://127.0.0.1:11434/api/tags"
+        assert not request.content
+        return httpx.Response(status, json=payload)
+
+    client = OllamaClient(
+        OllamaSettings(model="fixture"),
+        GpuSlot(),
+        transport=httpx.MockTransport(respond),
+    )
+    try:
+        assert await client.model_health() == expected
+    finally:
+        await client.aclose()
 
 
 @pytest.fixture

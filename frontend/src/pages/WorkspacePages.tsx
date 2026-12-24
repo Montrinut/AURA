@@ -3,6 +3,7 @@ import { ApiError, type AuraApi } from '../api'
 import type { Approval } from '../components/task-data'
 import { ApprovalCard, decisionBody, type Decision } from './ApprovalsPage'
 import { ChatPage } from './ChatPage'
+import { ResourcesPage } from './ResourcesPage'
 import { DetailPage, TasksPage } from './TasksPage'
 
 export type TasksView = 'list' | 'detail' | 'approvals'
@@ -73,7 +74,7 @@ export function WorkspacePages({ api, section, tasksView, taskId, onOpenTask, on
       <button className="secondary-button" onClick={() => onTasksView('approvals')}>ตรวจคำขอ</button>
     </div>}
     {section === 'chat' && <ChatPage api={api} onOpenTask={onOpenTask} />}
-    {section === 'resources' && <div className="panel workspace-panel"><p className="muted">ยังไม่เปิดใช้งานส่วนนี้</p></div>}
+    {section === 'resources' && <ResourcesPage api={api} />}
     {section === 'tasks' && tasksView === 'list' && <>
       <div className="screen-toolbar"><button className="secondary-button" onClick={() => onTasksView('approvals')}>ดูคำขออนุมัติ</button></div>
       <TasksPage api={api} onOpen={onOpenTask} />

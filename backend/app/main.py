@@ -19,6 +19,7 @@ from app.api.approvals import router as approvals_router
 from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
+from app.api.dashboard import router as dashboard_router
 from app.api.events import router as events_router
 from app.api.tasks import router as tasks_router
 from app.config import ConfigurationError, Settings, load_settings
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
         application.state.settings = startup_settings
         database_path = startup_settings.data_dir / DATABASE_FILENAME
         engine = create_sqlite_engine(database_path)
+        application.state.engine = engine
         dispatch_stop = asyncio.Event()
         dispatch_task: asyncio.Task[None] | None = None
         ollama: OllamaClient | None = None
@@ -88,6 +90,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                 dispatcher = Dispatcher(queue, MockWorker(), local_tools=LocalToolWorker(engine, tools))
                 application.state.dispatcher = dispatcher
                 dispatch_task = asyncio.create_task(dispatcher.run(dispatch_stop), name="aura-dispatcher")
+            application.state.dispatch_task = dispatch_task
             yield
         finally:
             try:
@@ -108,6 +111,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
     application.include_router(tasks_router)
     application.include_router(events_router)
     application.include_router(chat_router)
+    application.include_router(dashboard_router)
 
     @application.get("/health")
     async def health() -> dict[str, str]:

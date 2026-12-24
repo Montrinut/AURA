@@ -142,6 +142,9 @@ Per plan §7 (`/api/v1/...`), plus:
 | GET | `/api/v1/tasks/{id}/events` | SSE, resumable with `Last-Event-ID` |
 | GET | `/api/v1/approvals` | List current pending approvals with their scope, hash, and expiry. |
 | POST | `/api/v1/approvals/{id}/decision` | Submit `decision` (`approve` or `deny`) and the displayed `scope_hash`. |
+| GET | `/api/v1/system/metrics` | Read CPU, RAM, and available NVIDIA telemetry. |
+| GET | `/api/v1/workers` | Read worker availability and quota state. |
+| GET | `/api/v1/settings` | Read configured model, registered workspace names, and CLI health state. |
 | GET | `/health` | Liveness only, no sensitive data, no auth |
 
 The pairing endpoint accepts the console code in a JSON body. The interactive

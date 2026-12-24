@@ -121,3 +121,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Codex did not return content through a direct file read in the Windows read-only smoke test. The official CLI can consume provided text as context alongside the positional prompt.
 - Decision: Build bounded UTF-8 context from the exporter’s in-memory approval list. Recheck every exported file on a validated Windows handle and verify its digest before launching. Send the serialized context via the existing Job Object launcher as worker stdin. Keep the existing read-only sandbox and approval flags.
 - Consequences: File names and contents arrive as task data. An unsafe, altered, non-text, or oversized export fails before launch. Requests without approved files still use closed stdin. Dispatcher registration is separate.
+
+## ADR-018: Expose authenticated read-only dashboard snapshots
+- Status: accepted
+- Date: 2026-12-23
+- Context: Resources and Settings need host telemetry, configured model, and workspace names. The task tool registry serves leased jobs and is not a general UI API.
+- Decision: Use dedicated authenticated GET endpoints for a fixed metrics snapshot, worker availability, and a narrow settings projection. Reuse existing collectors and limit the Ollama availability probe to a bounded model-list request. Show unknown quota and CLI health when no observation exists. Keep unregistered cloud workers disabled.
+- Consequences: Paired sessions can inspect these snapshots. The API does not expose absolute workspace paths, secret configuration, changes to settings, or arbitrary tool execution.

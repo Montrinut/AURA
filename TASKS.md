@@ -428,14 +428,15 @@ their phase with the next free number.
 - notes: Task detail uses the existing resumable SSE endpoint. The task list and pending approvals refresh through their REST endpoints. The UI shows only information exposed by the backend.
 
 ### P4-03 Resources and settings screens
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P4-01, P2-03
 - goal: CPU/RAM/GPU/VRAM, worker availability (known/estimated/unknown), workspaces, CLI health.
-- files: frontend/src/pages/
+- files: frontend/src/pages/, frontend/src/App.tsx, frontend/src/index.css, backend/app/api/dashboard.py, backend/app/main.py, backend/app/workers/ollama.py, backend/tests/test_auth.py, backend/tests/test_ollama.py, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Unknown values shown as unknown; mock data visibly labelled.
 - verify: `cd frontend; npm test; npm run build`
+- notes: Authenticated read-only snapshots expose available telemetry, the configured model, registered workspace names, and worker status. Missing quota and unprobed CLI health display as unknown. Mock Worker is labelled and unregistered cloud workers remain disabled.
 
 ### P4-04 Serve PWA from backend; service worker
 - status: todo

@@ -1,5 +1,6 @@
 """Async chat transport for the local Ollama service."""
 
+import asyncio
 import json
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import aclosing, asynccontextmanager
@@ -9,6 +10,7 @@ import httpx
 
 from app.config import OllamaSettings
 from app.monitoring.gpu_slot import GpuSlot
+from app.workers.base import WorkerHealth
 
 
 class ChatMessage(TypedDict):
@@ -78,6 +80,40 @@ class OllamaClient:
 
     async def aclose(self) -> None:
         await self._http.aclose()
+
+    async def model_health(self) -> WorkerHealth:
+        """Check whether the configured model is listed without generating or loading it."""
+        try:
+            async with asyncio.timeout(2):
+                async with self._http.stream("GET", "/api/tags") as response:
+                    if response.status_code == 429:
+                        return WorkerHealth.RATE_LIMITED
+                    if response.status_code in {502, 503, 504}:
+                        return WorkerHealth.UNAVAILABLE
+                    if not response.is_success:
+                        return WorkerHealth.UNKNOWN
+                    data = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=8192):
+                        if len(data) + len(chunk) > 256 * 1024:
+                            return WorkerHealth.UNKNOWN
+                        data.extend(chunk)
+                payload = json.loads(data)
+        except (TimeoutError, httpx.TransportError):
+            return WorkerHealth.UNAVAILABLE
+        except (ValueError, RecursionError, httpx.RequestError):
+            return WorkerHealth.UNKNOWN
+        models = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(models, list):
+            return WorkerHealth.UNKNOWN
+        configured = self._settings.model
+        if ":" not in configured.rsplit("/", 1)[-1]:
+            configured += ":latest"
+        for model in models:
+            if not isinstance(model, dict) or not isinstance(model.get("name"), str):
+                return WorkerHealth.UNKNOWN
+            if model["name"] == configured:
+                return WorkerHealth.AVAILABLE
+        return WorkerHealth.UNAVAILABLE
 
     def _payload(
         self,
