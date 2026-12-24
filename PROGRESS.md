@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 4
-Next task: P4-05
+Next task: P4-06
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). P4-04 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `bd9dafa`.
+- Git repository initialised on `main` (P0-01). P4-07 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `8853604`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -42,6 +42,7 @@ Next task: P4-05
 - Resources and Settings show authenticated telemetry, worker status, model configuration, and registered workspace names. Unknown values and the mock worker are labelled explicitly (P4-03).
 - FastAPI serves the compiled PWA and the generated service worker caches only exact public shell URLs (P4-04).
 - The task creation route enforces a 128 KiB request-body cap before JSON parsing (P4-07).
+- The maintenance command creates verified online snapshots and prunes expired managed files. The owner verified authenticated Chat access through Tailscale Serve on an iPhone over 4G and confirmed `/health` was unreachable with Tailscale disconnected (P4-05).
 
 ## Known limitations / open questions
 
@@ -52,6 +53,13 @@ Next task: P4-05
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-24 — codex — P4-05
+- Changed: Added the private Tailscale Serve guide and the local maintenance command. It snapshots committed SQLite data via the backup API, checks the standalone copy before publication, and applies independent retention settings to managed backups and rotated logs. No production storage, Tailscale configuration, or scheduler was changed (ADR-020).
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_maintenance.py tests/test_config.py -ra --tb=short -W error` → 16 passed. `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 505 passed, 6 skipped, 1 deselected (existing Windows hard-link sandbox limitation). Ruff and mypy (48 source files) passed. The CLI was also invoked against a temporary synthetic database and the snapshot was read back.
+- Owner phone check: The owner confirmed access to authenticated AURA Chat over Tailscale Serve on an iPhone using 4G. After disconnecting Tailscale, AURA showed its host-unreachable message and Safari reported that the server could not be found when opening `/health`. Fresh pairing was not separately confirmed during this phone check.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 37 of 47 tasks done and no warnings.
+- Next: P4-06 (Playwright E2E and MVP acceptance), pending owner approval.
 
 ### 2026-12-24 — codex — P4-07
 - Changed: Applied a route-level 128 KiB request-body limit to task creation. Oversized declared lengths are rejected before reading the body. The ASGI receive guard checks actual bytes and stops on the first oversized chunk. The cap applies locally and remotely. Normal requests still follow FastAPI validation.

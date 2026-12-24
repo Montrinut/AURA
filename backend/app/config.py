@@ -40,6 +40,13 @@ class OllamaSettings(BaseModel):
     think: bool = False
 
 
+class MaintenanceSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    backup_retention_days: StrictInt = Field(default=30, ge=1, le=3650)
+    log_retention_days: StrictInt = Field(default=30, ge=1, le=3650)
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -47,6 +54,7 @@ class Settings(BaseModel):
     host: str = DEFAULT_HOST
     port: StrictInt = Field(default=DEFAULT_PORT, ge=1, le=65535)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    maintenance: MaintenanceSettings = Field(default_factory=MaintenanceSettings)
 
     @field_validator("data_dir")
     @classmethod

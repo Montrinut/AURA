@@ -135,3 +135,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: FastAPI serves the production web client at the same origin as the authenticated API. The client needs an offline shell without persisting session or task data.
 - Decision: Serve explicit public shell routes from the frontend build. Generate a versioned, exact precache list from built HTML, scripts, styles, and install metadata. The service worker fetches those files without credentials and only intercepts same-origin GET requests for exact allowlisted URLs.
 - Consequences: API and SSE requests always use their normal network path. Offline navigation can open the shell while authenticated views still require the host. The frontend build is required to serve the PWA.
+
+## ADR-020: Run backup and retention as local maintenance
+- Status: accepted
+- Date: 2026-12-24
+- Context: The Windows host needs online SQLite backups and retention without an HTTP maintenance endpoint or a second resident service.
+- Decision: Provide a one-shot operator command for nightly scheduling. Open the source database read-only, use SQLite's backup API, verify the standalone snapshot, and publish it in the runtime backup directory before pruning. Apply configurable age limits to managed backups and rotated AURA logs only.
+- Consequences: The owner can schedule the command under the Windows account that runs AURA. The application does not create a schedule, apply network settings, or expose backup and retention operations remotely.

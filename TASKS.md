@@ -450,15 +450,16 @@ their phase with the next free number.
 - notes: The build generates an exact, versioned shell cache list. FastAPI serves only explicit public shell routes. Worker installation uses credential-free requests, and only listed GET URLs use the cache.
 
 ### P4-05 Tailscale serve guide and backup/retention
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P4-04, P4-07
 - goal: Document `tailscale serve` setup; implement SQLite backup and log retention.
-- files: docs/security.md, backend/app/maintenance.py
+- files: docs/security.md, backend/app/maintenance.py, backend/app/config.py, backend/tests/test_maintenance.py, backend/tests/test_config.py, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - No public exposure; guide tested by owner on their phone off-LAN.
   - Backup uses SQLite backup API; retention configurable.
 - verify: `cd backend; .venv\Scripts\python -m pytest`
+- notes: Backup and configurable retention were verified with synthetic storage. The owner accessed authenticated AURA Chat over Tailscale Serve on an iPhone using 4G. With Tailscale disconnected, Safari could not reach `/health`. Fresh pairing was not separately confirmed during this phone check.
 
 ### P4-06 Playwright E2E and MVP acceptance
 - status: todo

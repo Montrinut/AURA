@@ -12,7 +12,12 @@ from app.main import app, create_app, main
 @pytest.fixture
 def default_data_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    for variable in ("AURA_DATA_DIR", "AURA_HOST", "AURA_PORT", "AURA_ALLOW_NON_LOOPBACK"):
+    for variable in (
+        "AURA_DATA_DIR",
+        "AURA_HOST",
+        "AURA_PORT",
+        "AURA_ALLOW_NON_LOOPBACK",
+    ):
         monkeypatch.delenv(variable, raising=False)
     return tmp_path / "AURA"
 
@@ -142,7 +147,7 @@ def test_startup_reports_directory_creation_failure(
     [
         ("unknown TOML field", 'api_key = "sentinel-secret"'),
         ("malformed TOML", 'host = "sentinel-secret'),
-        ("TOML opt-in", 'allow_non_loopback = true'),
+        ("TOML opt-in", "allow_non_loopback = true"),
         ("invalid port", "port = true"),
     ],
 )
@@ -162,7 +167,13 @@ def test_allowlists_process_settings_and_rejects_repo_data_dir(
     default_data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("AURA_API_KEY", "sentinel-secret")
-    assert set(load_settings().model_dump()) == {"data_dir", "host", "port", "ollama"}
+    assert set(load_settings().model_dump()) == {
+        "data_dir",
+        "host",
+        "port",
+        "ollama",
+        "maintenance",
+    }
 
     repo = Path(__file__).resolve().parents[2]
     monkeypatch.setenv("AURA_DATA_DIR", str(repo / "runtime"))

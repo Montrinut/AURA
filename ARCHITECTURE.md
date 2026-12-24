@@ -120,8 +120,11 @@ task_events, approvals, artifacts, worker_status, telemetry, audit_logs`, plus
 - No secrets, provider tokens, or full environment dumps stored anywhere.
 - SQLite in WAL mode, SQLAlchemy 2.x, and Alembic. Schema changes use new
   revisions after the published baseline (ADR-015).
-- Retention: verbose logs 30 days (configurable); nightly online backup of
-  `aura.db` via SQLite backup API (Phase 4 task).
+- Run `python -m app.maintenance` from `backend/` for a verified online
+  backup of `aura.db` and retention of managed backups and rotated logs.
+  Each retention period defaults to 30 days and can be configured
+  separately. Nightly scheduling is operator-managed (ADR-020).
+  [Private access and storage maintenance](docs/security.md)
 
 ## 6. API (v1)
 
