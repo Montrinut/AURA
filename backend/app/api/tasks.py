@@ -1,11 +1,14 @@
 """Authenticated REST endpoints for the mock task lifecycle."""
 
+from collections.abc import Callable, Coroutine
 from datetime import datetime
-from typing import Annotated, Literal, cast
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi.routing import APIRoute
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, StringConstraints
+from starlette.types import Message
 
 from app.api.auth import API_PREFIX
 from app.execution.queue import (
@@ -16,6 +19,44 @@ from app.execution.queue import (
 from app.execution.state_machine import InvalidTransitionError, TaskState
 
 router = APIRouter(prefix=f"{API_PREFIX}/tasks")
+TASK_BODY_LIMIT = 128 * 1024
+
+
+class _TaskCreationRoute(APIRoute):
+    """Enforce the byte limit before FastAPI buffers and parses the body."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handle = super().get_route_handler()
+
+        async def bounded(request: Request) -> Response:
+            def too_large() -> HTTPException:
+                return HTTPException(
+                    status_code=413, detail="Task request body exceeds 128 KiB."
+                )
+
+            declared = request.headers.get("content-length", "").strip()
+            if declared.isascii() and declared.isdecimal():
+                digits = declared.lstrip("0")
+                limit = str(TASK_BODY_LIMIT)
+                if len(digits) > len(limit) or (
+                    len(digits) == len(limit) and digits > limit
+                ):
+                    raise too_large()
+
+            remaining = TASK_BODY_LIMIT
+
+            async def receive() -> Message:
+                nonlocal remaining
+                message = await request.receive()
+                if message["type"] == "http.request":
+                    remaining -= len(message.get("body", b""))
+                    if remaining < 0:
+                        raise too_large()
+                return message
+
+            return await handle(Request(request.scope, receive))
+
+        return bounded
 
 
 class CreateTask(BaseModel):
@@ -62,7 +103,6 @@ def _queue(request: Request) -> TaskQueue:
     return cast(TaskQueue, request.app.state.queue)
 
 
-@router.post("", status_code=202)
 def create_task(body: CreateTask, request: Request, response: Response) -> TaskAccepted:
     try:
         task = _queue(request).enqueue(
@@ -82,6 +122,15 @@ def create_task(body: CreateTask, request: Request, response: Response) -> TaskA
         ) from None
     response.headers["Cache-Control"] = "no-store"
     return TaskAccepted(task_id=task.id)
+
+
+router.add_api_route(
+    "",
+    create_task,
+    methods=["POST"],
+    status_code=202,
+    route_class_override=_TaskCreationRoute,
+)
 
 
 @router.get("")

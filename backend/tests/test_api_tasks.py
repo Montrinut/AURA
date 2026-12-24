@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from starlette.types import Message, Scope
 
 from app.api.auth import COOKIE_NAME, CSRF_HEADER
+from app.api.tasks import TASK_BODY_LIMIT
 from app.config import Settings
 from app.execution.queue import TaskQueue, WorkerPool
 from app.execution.state_machine import TransitionEvent
@@ -63,6 +64,70 @@ def parse_events(body: str) -> list[tuple[int, str, dict[str, object]]]:
         event_id, event_type, data = frame.split("\n")
         events.append((int(event_id[4:]), event_type[7:], json.loads(data[6:])))
     return events
+
+
+@pytest.mark.anyio
+async def test_task_creation_accepts_exact_limit_and_escaped_unicode(
+    client: AsyncClient, application: FastAPI
+) -> None:
+    csrf = await pair(client, application)
+    message = "🙂" * 8000
+    body = json.dumps(
+        {"message": message, "idempotency_key": "byte-limit-boundary"},
+        ensure_ascii=True,
+    ).encode("ascii")
+    body = body.ljust(TASK_BODY_LIMIT, b" ")
+    assert len(body) == TASK_BODY_LIMIT
+    response = await client.post(
+        TASKS, content=body, headers={**csrf, "Content-Type": "application/json"}
+    )
+    assert response.status_code == 202
+    task = await client.get(f"{TASKS}/{response.json()['task_id']}")
+    assert task.json()["goal"] == message
+
+
+@pytest.mark.anyio
+async def test_oversized_content_length_is_rejected_without_reading_body(
+    client: AsyncClient, application: FastAPI
+) -> None:
+    csrf = await pair(client, application)
+    reads = 0
+
+    async def chunks() -> AsyncIterator[bytes]:
+        nonlocal reads
+        reads += 1
+        yield b"not valid JSON"
+
+    response = await client.post(
+        TASKS,
+        content=chunks(),
+        headers={
+            **csrf,
+            "Content-Type": "application/json",
+            "Content-Length": str(TASK_BODY_LIMIT + 1),
+        },
+    )
+    assert response.status_code == 413 and reads == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("declared_length", [None, "1"])
+async def test_oversized_stream_is_stopped_before_json_decoding(
+    client: AsyncClient, application: FastAPI, declared_length: str | None
+) -> None:
+    headers = {**await pair(client, application), "Content-Type": "application/json"}
+    if declared_length is not None:
+        headers["Content-Length"] = declared_length
+
+    # ASGITransport lets us exercise receive events even with an inaccurate header.
+    async def chunks() -> AsyncIterator[bytes]:
+        yield b"!" * (TASK_BODY_LIMIT // 2)
+        yield b"!" * (TASK_BODY_LIMIT // 2 + 1)
+        pytest.fail("The route requested another chunk after crossing the byte limit.")
+
+    response = await client.post(TASKS, content=chunks(), headers=headers)
+    assert response.status_code == 413
+    assert (await client.get(TASKS)).json() == []
 
 
 @pytest.mark.anyio

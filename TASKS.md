@@ -471,15 +471,16 @@ their phase with the next free number.
 - verify: `cd frontend; npx playwright test`
 
 ### P4-07 Bound task request bodies before parsing
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P4-04
 - goal: Limit task creation request bytes before JSON parsing in remote mode.
-- files: backend/app/api/tasks.py, backend/tests/test_api_tasks.py
+- files: backend/app/api/tasks.py, backend/tests/test_api_tasks.py, ARCHITECTURE.md
 - acceptance:
   - Normal task requests still work and requests over the cap return 413 before validation.
   - The cap applies both with and without Content-Length.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_api_tasks.py`
+- notes: The task creation route enforces 128 KiB on local and remote requests. It rejects an oversized declared length early and enforces the same limit on actual incoming bytes.
 
 ## Phase 5 — Adaptive scheduling
 

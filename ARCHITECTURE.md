@@ -162,6 +162,9 @@ to revoke active sessions in the configured database.
 
 The direct task creation endpoint accepts `auto` and `mock` and pins both to
 the mock worker. Reusing an idempotency key returns the existing task ID.
+Its request body is capped at 128 KiB before JSON parsing on both local and
+remote connections. The route checks both the declared length and the bytes
+delivered by the HTTP server.
 With `require_approval: true`, the Phase 1 demo creates a mock task and its
 pending approval in one transaction. The task stays in `WAITING_APPROVAL`
 until an owner decision. The SQLite queue consumes a matching approval when

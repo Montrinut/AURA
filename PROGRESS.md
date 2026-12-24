@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 4
-Next task: P4-07
+Next task: P4-05
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). P4-03 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `d841111`.
+- Git repository initialised on `main` (P0-01). P4-04 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `bd9dafa`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -41,6 +41,7 @@ Next task: P4-07
 - Chat, Tasks, Task Detail, and Approvals use the existing backend APIs. Task Detail resumes the event timeline with a cursor, and approval decisions use the exact displayed scope hash (P4-02).
 - Resources and Settings show authenticated telemetry, worker status, model configuration, and registered workspace names. Unknown values and the mock worker are labelled explicitly (P4-03).
 - FastAPI serves the compiled PWA and the generated service worker caches only exact public shell URLs (P4-04).
+- The task creation route enforces a 128 KiB request-body cap before JSON parsing (P4-07).
 
 ## Known limitations / open questions
 
@@ -51,6 +52,12 @@ Next task: P4-07
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-24 — codex — P4-07
+- Changed: Applied a route-level 128 KiB request-body limit to task creation. Oversized declared lengths are rejected before reading the body. The ASGI receive guard checks actual bytes and stops on the first oversized chunk. The cap applies locally and remotely. Normal requests still follow FastAPI validation.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_api_tasks.py tests/test_auth.py -ra --tb=short -W error` → 30 passed. Exact-limit acceptance, early declared-length rejection, and streamed rejection with missing or inaccurate headers passed. `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 500 passed, 6 skipped, 1 deselected (pre-existing Windows hard-link fixture blocked by the sandbox). Ruff and mypy (47 files) passed.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 36 of 47 tasks done, P4-07 done, P4-05 next, and no warnings.
+- Next: P4-05 (Tailscale serve guide and backup/retention), pending owner approval.
 
 ### 2026-12-24 — codex — P4-04
 - Changed: Added explicit FastAPI routes for the production app shell, manifest and icons, build-generated shell precache, and production-only service worker registration. Precache omits credentials, rejects private or no-store responses, and leaves API, SSE, health, and mutation requests to the network. No new dependencies (ADR-019).
