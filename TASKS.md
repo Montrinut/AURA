@@ -510,14 +510,15 @@ their phase with the next free number.
 - notes: The interval defaults to 15 seconds and can be set in config.toml. The Windows benchmark recorded 30 samples with a median wall time of 278.268 ms, p95 of 797.722 ms, and mean Python process CPU time of 8.333 ms. The dashboard reads the cached observation and unregistered cloud workers stay disabled.
 
 ### P5-02 Router: hard constraints then scoring
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P5-01
 - goal: Pure router per plan §10 with explainable reason strings.
-- files: backend/app/routing/
+- files: backend/app/routing/, backend/tests/test_router.py, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Unit test per hard constraint; unknown quota stays unknown (neutral + flag).
 - verify: `cd backend; .venv\Scripts\python -m pytest`
+- notes: The pure selector filters hard constraints, blocks rate-limited account aliases, and ranks eligible candidates with the §10 weights. Unknown quota stays absent with an explicit flag and a neutral contribution. Existing Chat and dispatcher callers do not use the selector yet.
 
 ### P5-03 Evaluation harness
 - status: todo

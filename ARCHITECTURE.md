@@ -251,6 +251,27 @@ class Worker(Protocol):
   workspace on exit unless retention was requested. Worker integration is separate.
 - No automatic fallback to paid APIs. No credential reuse outside official CLIs.
 
+### Adaptive routing
+
+`app/routing/router.py` is a pure selector governed by ADR-022. Callers supply
+the task capability and privacy requirement, observed host headroom, and
+trusted candidate eligibility, demand, and ranking inputs. CPU is expressed
+as a fraction of capacity, RAM and VRAM in MiB, and concurrency as free
+slots. Unknown headroom blocks candidates that need that resource.
+
+Only eligible candidates receive the §10 weighted score. Capability, speed,
+and reliability arrive as normalized scores for the task category. Hardware
+uses the smallest fraction of measured headroom left after the candidate's
+demand.
+The weights sum to 0.95 as written in the plan. Unknown quota stays absent
+from the observations, carries a flag, and contributes at the neutral value
+of 0.5 during ranking. An explicit worker request restricts the candidate set.
+
+Each decision includes a reason and candidate assessments. Policy decisions
+and scoped approval evidence come from trusted callers. The selector has no
+runtime side effects. The existing Chat and dispatcher entry points remain
+separate from this module.
+
 ## 9. Windows-specific design
 
 - **Event loop**: asyncio subprocesses require the Proactor event loop (default

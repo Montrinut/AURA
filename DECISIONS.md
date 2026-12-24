@@ -149,3 +149,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The dashboard previously sampled hardware and Ollama separately on each request. The router will need the same observations even when the dashboard is closed.
 - Decision: Run one configurable sampler inside the backend lifespan. Keep the latest timestamped observation in memory and let the existing authenticated dashboard endpoints read it. Reuse the fixed local Ollama model-list probe and hardware collector. Keep unregistered adapters disabled and quota unknown.
 - Consequences: Multiple dashboard clients share one bounded sample per interval, and the monitor leaves no telemetry history on disk. Missing readings remain unknown. The sampler stops before the shared Ollama client closes.
+
+## ADR-022: Rank only candidates with verified routing inputs
+- Status: accepted
+- Date: 2026-12-24
+- Context: The Phase 5 router needs deterministic decisions with explainable exclusions. Worker readiness, policy, and quota observations have different sources and confidence.
+- Decision: Pass task requirements, host headroom, and trusted candidate observations into a pure function. Check policy, provider eligibility, connectivity, privacy, capabilities, resources, and slots before ranking. Use plan §10 weights, a neutral 0.5 for unknown quota, and worker ID for exact ties. Block aliases sharing a rate-limited provider account. A requested worker constrains the candidate set.
+- Consequences: Callers must supply scoped approval evidence and canonical non-secret account groups for cloud candidates. The router reports eligibility and ranking. Dispatch still owns queueing, reservation, approval verification and consumption, and execution.
