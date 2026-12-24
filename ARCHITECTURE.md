@@ -74,8 +74,9 @@ flowchart TD
   - One asyncio **dispatcher loop** that leases tasks from SQLite and runs at
     most `1` cloud worker job and `1` local LLM job concurrently (MVP).
 - Ollama runs as its own service (installed by the owner).
-- The built PWA (`frontend/dist`) is served by FastAPI; Node is only needed in
-  development.
+- Run `npm run build` from `frontend/` to produce the PWA in `frontend/dist`.
+  FastAPI serves the build at `/` along with its static assets, manifest, and
+  service worker. Node is needed for the build and development.
 - Runtime data (`aura.db`, `logs/`, `workspaces/`) defaults to
   `%LOCALAPPDATA%\AURA\`. Startup creates the configured data directory
   outside the repository.
@@ -346,7 +347,11 @@ secret). The backend never touches the desktop directly.
 React + TypeScript + Vite + Tailwind, built to static files. Screens: Chat,
 Tasks, Task detail, Approvals, Resources, Settings (plan §4). SSE with
 `Last-Event-ID` reconnect. The service worker caches only the app shell, never
-authenticated API responses. Mock data must be visibly labelled.
+authenticated API responses (ADR-019). The production build generates a
+versioned list of exact public shell URLs. Precache fetches omit credentials.
+The worker does not handle API, SSE, health, or mutation requests. Offline use
+can load the shell and requires the host for authenticated data. Mock data
+must be visibly labelled.
 
 ## 13. Testing strategy
 

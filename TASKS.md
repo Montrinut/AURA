@@ -439,14 +439,15 @@ their phase with the next free number.
 - notes: Authenticated read-only snapshots expose available telemetry, the configured model, registered workspace names, and worker status. Missing quota and unprobed CLI health display as unknown. Mock Worker is labelled and unregistered cloud workers remain disabled.
 
 ### P4-04 Serve PWA from backend; service worker
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P4-02, P4-03
 - goal: FastAPI serves `frontend/dist`; manifest + service worker caching app shell only.
-- files: backend/app/main.py, frontend/public/manifest.webmanifest
+- files: backend/app/api/pwa.py, backend/app/main.py, backend/tests/test_pwa.py, frontend/index.html, frontend/package.json, frontend/public/, frontend/scripts/, frontend/src/main.tsx, frontend/src/service-worker.test.js, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Authenticated API responses never cached by the service worker.
 - verify: `cd backend; .venv\Scripts\python -m pytest`
+- notes: The build generates an exact, versioned shell cache list. FastAPI serves only explicit public shell routes. Worker installation uses credential-free requests, and only listed GET URLs use the cache.
 
 ### P4-05 Tailscale serve guide and backup/retention
 - status: todo

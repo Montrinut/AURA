@@ -128,3 +128,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Resources and Settings need host telemetry, configured model, and workspace names. The task tool registry serves leased jobs and is not a general UI API.
 - Decision: Use dedicated authenticated GET endpoints for a fixed metrics snapshot, worker availability, and a narrow settings projection. Reuse existing collectors and limit the Ollama availability probe to a bounded model-list request. Show unknown quota and CLI health when no observation exists. Keep unregistered cloud workers disabled.
 - Consequences: Paired sessions can inspect these snapshots. The API does not expose absolute workspace paths, secret configuration, changes to settings, or arbitrary tool execution.
+
+## ADR-019: Precache only the built public app shell
+- Status: accepted
+- Date: 2026-12-24
+- Context: FastAPI serves the production web client at the same origin as the authenticated API. The client needs an offline shell without persisting session or task data.
+- Decision: Serve explicit public shell routes from the frontend build. Generate a versioned, exact precache list from built HTML, scripts, styles, and install metadata. The service worker fetches those files without credentials and only intercepts same-origin GET requests for exact allowlisted URLs.
+- Consequences: API and SSE requests always use their normal network path. Offline navigation can open the shell while authenticated views still require the host. The frontend build is required to serve the PWA.

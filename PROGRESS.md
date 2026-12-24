@@ -1,12 +1,12 @@
 # PROGRESS
 
 Current phase: 4
-Next task: P4-04
+Next task: P4-07
 
 ## Status summary
 
 - Planning and shared documentation are in place (P0-00).
-- Git repository initialised on `main` (P0-01). P4-02 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `fd68295`.
+- Git repository initialised on `main` (P0-01). P4-03 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `d841111`.
 - The backend skeleton serves a liveness endpoint with a loopback-only startup command (P0-02).
 - The frontend skeleton builds a single placeholder page and configures the local development proxy (P0-03).
 - The read-only Windows doctor reports availability and local version information for eight tools (P0-04).
@@ -40,6 +40,7 @@ Next task: P4-04
 - The mobile shell provides Thai-first pairing, four navigation destinations, light and dark themes, and a same-origin TypeScript API client (P4-01).
 - Chat, Tasks, Task Detail, and Approvals use the existing backend APIs. Task Detail resumes the event timeline with a cursor, and approval decisions use the exact displayed scope hash (P4-02).
 - Resources and Settings show authenticated telemetry, worker status, model configuration, and registered workspace names. Unknown values and the mock worker are labelled explicitly (P4-03).
+- FastAPI serves the compiled PWA and the generated service worker caches only exact public shell URLs (P4-04).
 
 ## Known limitations / open questions
 
@@ -50,6 +51,12 @@ Next task: P4-04
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-24 — codex — P4-04
+- Changed: Added explicit FastAPI routes for the production app shell, manifest and icons, build-generated shell precache, and production-only service worker registration. Precache omits credentials, rejects private or no-store responses, and leaves API, SSE, health, and mutation requests to the network. No new dependencies (ADR-019).
+- Tests: From `frontend/`, `npm test` → 20 passed in 6 files and `npm run build` → TypeScript, Vite, and service worker generation passed. From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_pwa.py tests/test_auth.py -q -ra --tb=short -W error` → 17 passed. `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error -k 'not test_listing_omits_secret_and_hardlink_entries_and_does_not_recurse'` → 496 passed, 6 skipped, 1 deselected (pre-existing Windows hard-link fixture). Ruff and mypy (47 files) passed. An in-process FastAPI check served all six generated shell entries with matching content types. Browser installation was not exercised.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 35 of 47 tasks done, P4-04 done, P4-07 next, and no warnings.
+- Next: P4-07 (Bound task request bodies before parsing), pending owner approval. P4-05 depends on P4-07.
 
 ### 2026-12-23 — codex — P4-03
 - Changed: Added Resources and Settings screens and authenticated read-only metrics, worker, and settings snapshots (ADR-018). CPU, RAM, and NVIDIA telemetry reuse the existing collector. Ollama availability checks the configured model through a bounded loopback model-list request. CLI probes are unconfigured and their health remains unknown. The inactive cloud workers stay disabled. Absolute workspace paths are omitted. No new dependencies.
