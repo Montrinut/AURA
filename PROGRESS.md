@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: P7-01
+Next task: P7-02
 
 ## Status summary
 
@@ -49,6 +49,7 @@ Next task: P7-01
 - Phase 5 is complete. The evaluation harness compares four strategies on the same bilingual fixtures and records routing, verification, coverage, and harness latency (P5-03).
 - Phase 6 has started. A leased review DAG passes bounded SQLite summaries and selected project facts through the Claude and Codex fixtures (P6-01).
 - Phase 6 is complete. The internal checkpoint service previews isolated edits and supports separately approved conflict-checked apply and rollback (P6-02).
+- Phase 7a has started. The owner can launch the desktop helper in a foreground console and query it over authenticated local status IPC (P7-01).
 
 ## Known limitations / open questions
 
@@ -59,6 +60,13 @@ Next task: P7-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-25 — codex — P7-01
+- Changed: Pushed P6-02 to `Montrinut/AURA` and verified local HEAD and remote `main` at `5860fb0`. Added the foreground Windows desktop helper, a logon-scoped named pipe, and a read-only status client (ADR-025).
+- Review: Claude Code reviewed two scoped source files with tools disabled. Tightened the access mask, added client logon and pipe owner verification, and bounded handling of connected-client errors. A sandbox-token run was denied by the logon DACL, and the regular-token run verified the pipe without widening it.
+- Tests: From the root, `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error` passed 10 tests with the regular Windows token. The tests covered an actual cross-process pipe, mismatched peer identity, idle and invalid clients, one listener, and the manual-start/indicator behavior. `backend\.venv\Scripts\python.exe -m desktop_helper --help`, Ruff lint and format, and mypy for the helper sources passed. From `backend/`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 579 tests and skipped 2 (Windows symlink privilege and opt-in live Ollama evaluation).
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 45 of 48 tasks done, P7-02 next, and no warnings.
+- Next: P7-02 (UI Automation reader), pending owner approval.
 
 ### 2026-12-25 — codex — P6-02
 - Changed: Pushed P6-01 to `Montrinut/AURA` and verified local HEAD and remote `main` at `f8c9f40`. Added SQLite checkpoints (migration `0005`), isolated edit scopes, unified previews, and separately approved apply and rollback. Windows handles protect the changed set while byte comparisons and writes run (ADR-024).

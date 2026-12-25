@@ -170,3 +170,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Applying a generated diff to a live checkout must preserve changes made by the owner and keep the rollback scope exact.
 - Decision: Reuse digest-bound workspace exports as the isolated editing tree. Persist exact UTF-8 snapshots and proposals in SQLite. Use separate single-use approvals for edit, apply, and rollback. Apply and rollback compare the expected bytes for every changed file before writing through Windows handles that deny concurrent writes and deletion.
 - Consequences: The internal workflow supports existing regular text files and leaves Git metadata outside the workspace. It preserves a durable operation intent before filesystem mutation. If restoration cannot be verified after interruption, the checkpoint remains available for recovery.
+
+## ADR-025: Use a logon-scoped named pipe for desktop helper status
+- Status: accepted
+- Date: 2026-12-25
+- Context: The manually launched Windows desktop helper needs authenticated local IPC and a visible host indicator.
+- Decision: Use one named pipe with a minimal-access DACL for the current Windows logon SID and reject remote pipe clients. Both sides verify the peer process's logon SID, and the client also verifies the pipe object's owner. The owner launches the helper in a foreground interactive console. P7-01 accepts one bounded status message per connection.
+- Consequences: There is no TCP listener or stored application credential. Programs sharing the owner's Windows logon share this status trust boundary. The backend does not launch the helper or expose the pipe remotely.

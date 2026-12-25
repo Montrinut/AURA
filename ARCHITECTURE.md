@@ -423,8 +423,11 @@ results are available in task detail and the final SSE event.
 ## 11. Desktop control (Phase 7)
 
 Separate `desktop_helper` process running in the owner's interactive session,
-talking to the backend over local IPC (named pipe or localhost with a shared
-secret). The backend never touches the desktop directly.
+with a local named pipe scoped to the Windows logon SID (ADR-025). The owner
+starts it manually in a foreground console, which displays its active status.
+The importable IPC client queries the existing helper. The P7-01 protocol
+only reports status, and the backend has no HTTP route for it.
+[Windows named pipe access control](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)
 
 - **7a — read-only**
   - Windows UI Automation (`uiautomation`/`comtypes`): window list, focused

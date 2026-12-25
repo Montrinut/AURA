@@ -558,14 +558,15 @@ their phase with the next free number.
 ## Phase 7 — Desktop understanding & shared control
 
 ### P7-01 7a: desktop_helper process and IPC
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P4-06
 - goal: Separate helper in the interactive session with authenticated local IPC.
 - files: desktop_helper/
 - acceptance:
   - Helper starts only by owner action; host shows an active indicator.
-- verify: `-`
+- verify: `python -m pytest desktop_helper/tests -q`
+- notes: The owner starts the helper in a foreground Windows console with an active indicator. Local status requests use a logon-scoped named pipe, a restricted DACL, and reciprocal same-logon process checks. Integration tests used the regular Windows logon token and separate test pipe names.
 
 ### P7-02 7a: UI Automation reader
 - status: todo
