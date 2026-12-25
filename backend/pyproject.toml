@@ -8,6 +8,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.16,<2",
+    "comtypes>=1.4,<2; sys_platform == 'win32'",
     "fastapi>=0.115.12,<1",
     "httpx>=0.28.1,<1",
     "psutil>=7,<8",

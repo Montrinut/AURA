@@ -425,13 +425,16 @@ results are available in task detail and the final SSE event.
 Separate `desktop_helper` process running in the owner's interactive session,
 with a local named pipe scoped to the Windows logon SID (ADR-025). The owner
 starts it manually in a foreground console, which displays its active status.
-The importable IPC client queries the existing helper. The P7-01 protocol
-only reports status, and the backend has no HTTP route for it.
+The importable IPC client queries the existing helper. Status is enabled by
+default. UIA reads require a separate foreground opt-in and the backend has
+no HTTP route for the helper.
 [Windows named pipe access control](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)
 
 - **7a — read-only**
-  - Windows UI Automation (`uiautomation`/`comtypes`): window list, focused
-    element, element tree summaries (names, roles, bounding boxes).
+  - Windows UI Automation via `comtypes`: window list, focused element, and
+    a bounded foreground-window tree. A short-lived client checks elements
+    and raw ancestors for password protection before fetching structural
+    names or traversing a branch (ADR-026).
   - OCR: Windows built-in `Windows.Media.Ocr` via `winrt` (no GPU, no extra
     model). Thai support must be verified; fallback is Tesseract (opt-in).
   - Optional local vision model (e.g. a small VL model in Ollama), **disabled

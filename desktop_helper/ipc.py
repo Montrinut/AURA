@@ -1,10 +1,14 @@
 """Authenticated local status transport for the Windows desktop helper."""
 
+import json
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from math import isfinite
 from time import monotonic, sleep
+from typing import cast
+
+from desktop_helper import uia
 
 if sys.platform == "win32":
     import ntsecuritycon  # type: ignore[import-untyped]
@@ -19,9 +23,15 @@ if sys.platform == "win32":
 
 _REQUEST = b'{"version":1,"op":"status"}'
 _RESPONSE = b'{"version":1,"status":"active"}'
+_UIA_REQUESTS = {
+    view: f'{{"version":1,"op":"uia_{view}"}}'.encode("ascii") for view in uia.VIEWS
+}
+_REQUEST_VIEWS = {frame: view for view, frame in _UIA_REQUESTS.items()}
 _FIRST_PIPE_INSTANCE = 0x00080000
 _MAX_FRAME = 256
 _CLIENT_SECONDS = 0.75
+_UIA_QUERY_SECONDS = uia.CHILD_TIMEOUT + 2 * _CLIENT_SECONDS + 1
+_UIA_PAUSE = 0.25
 _IDLE_POLL = 0.05
 _CONNECTED_POLL = 0.01
 
@@ -124,7 +134,7 @@ def _listener(name: str, sid: str) -> Iterator[object]:
         | win32pipe.PIPE_NOWAIT
         | win32pipe.PIPE_REJECT_REMOTE_CLIENTS,
         1,
-        _MAX_FRAME,
+        uia.MAX_REPLY_BYTES,
         _MAX_FRAME,
         100,
         _security(sid),
@@ -158,10 +168,10 @@ def _disconnect(handle: object) -> None:
             raise
 
 
-def _read(handle: object, deadline: float) -> bytes | None:
+def _read(handle: object, deadline: float, *, limit: int = _MAX_FRAME) -> bytes | None:
     while monotonic() < deadline:
         try:
-            status, data = win32file.ReadFile(handle, _MAX_FRAME)
+            status, data = win32file.ReadFile(handle, limit)
         except pywintypes.error as error:
             if error.winerror == winerror.ERROR_NO_DATA:
                 sleep(_CONNECTED_POLL)
@@ -193,14 +203,28 @@ def _client_matches_logon(handle: object, sid: str) -> bool:
         return False
 
 
-def _serve_client(handle: object, sid: str) -> None:
+def _serve_client(
+    handle: object,
+    sid: str,
+    inspect: Callable[[uia.View], bytes] | None,
+) -> None:
     deadline = monotonic() + _CLIENT_SECONDS
     try:
-        if _client_matches_logon(handle, sid) and _read(handle, deadline) == _REQUEST:
-            _write(handle, _RESPONSE)
+        if not _client_matches_logon(handle, sid):
+            return
+        request = _read(handle, deadline)
+        response = None
+        if request == _REQUEST:
+            response = _RESPONSE
+        elif request is not None and (view := _REQUEST_VIEWS.get(request)) is not None:
+            response = (
+                uia.error_reply("uia_disabled") if inspect is None else inspect(view)
+            )
+        if response is not None and len(response) <= uia.MAX_REPLY_BYTES:
+            _write(handle, response)
             # A disconnect can discard unread output. Give the caller time
             # to read its response and close, without blocking indefinitely.
-            _read(handle, deadline)
+            _read(handle, monotonic() + _CLIENT_SECONDS)
     except (_PeerClosed, _InvalidFrame):
         pass
     except pywintypes.error as error:
@@ -215,7 +239,11 @@ def _serve_client(handle: object, sid: str) -> None:
 
 
 def _serve(
-    name: str, sid: str, on_active: Callable[[], None], stop: Callable[[], bool]
+    name: str,
+    sid: str,
+    on_active: Callable[[], None],
+    stop: Callable[[], bool],
+    inspect: Callable[[uia.View], bytes] | None = None,
 ) -> None:
     try:
         with _listener(name, sid) as handle:
@@ -224,7 +252,7 @@ def _serve(
             while not stop():
                 if _connect(handle):
                     try:
-                        _serve_client(handle, sid)
+                        _serve_client(handle, sid, inspect)
                     except pywintypes.error:
                         failures += 1
                         if failures >= 3:
@@ -239,10 +267,22 @@ def _serve(
         ) from None
 
 
-def serve_status(on_active: Callable[[], None]) -> None:
-    """Serve status until the foreground controller is interrupted."""
+def serve_status(on_active: Callable[[], None], *, enable_uia: bool = False) -> None:
+    """Serve status and explicitly enabled reads until interrupted."""
     name, sid = _endpoint()
-    _serve(name, sid, on_active, lambda: False)
+    next_read = 0.0
+
+    def inspect(view: uia.View) -> bytes:
+        nonlocal next_read
+        if monotonic() < next_read:
+            return uia.error_reply("uia_busy")
+        print(f"AURA UI Automation read ({view}).", flush=True)
+        try:
+            return uia.capture_in_child(view)
+        finally:
+            next_read = monotonic() + _UIA_PAUSE
+
+    _serve(name, sid, on_active, lambda: False, inspect if enable_uia else None)
 
 
 def _process_sid(pid: int) -> str:
@@ -265,7 +305,9 @@ def _server_matches_logon(handle: object, sid: str) -> bool:
     )
 
 
-def _query(name: str, sid: str, timeout: float) -> bool:
+def _exchange(
+    name: str, sid: str, timeout: float, request: bytes, limit: int
+) -> bytes | None:
     deadline = monotonic() + timeout
     while monotonic() < deadline:
         try:
@@ -280,7 +322,7 @@ def _query(name: str, sid: str, timeout: float) -> bool:
             )
         except pywintypes.error as error:
             if error.winerror == winerror.ERROR_FILE_NOT_FOUND:
-                return False
+                return None
             if error.winerror == winerror.ERROR_PIPE_BUSY:
                 sleep(_CONNECTED_POLL)
                 continue
@@ -296,20 +338,25 @@ def _query(name: str, sid: str, timeout: float) -> bool:
                 None,
                 None,
             )
-            _write(handle, _REQUEST)
-            response = _read(handle, deadline)
+            _write(handle, request)
+            response = _read(handle, deadline, limit=limit)
             if response is None:
-                raise DesktopIpcError("The helper status response timed out.")
-            if response != _RESPONSE:
-                raise DesktopIpcError(
-                    "The helper did not return a valid status response."
-                )
-            return True
+                raise DesktopIpcError("The desktop helper response timed out.")
+            return response
         except pywintypes.error:
             raise DesktopIpcError("The helper status request failed.") from None
         finally:
             handle.Close()
     raise DesktopIpcError("The helper did not become available in time.")
+
+
+def _query(name: str, sid: str, timeout: float) -> bool:
+    response = _exchange(name, sid, timeout, _REQUEST, _MAX_FRAME)
+    if response is None:
+        return False
+    if response != _RESPONSE:
+        raise DesktopIpcError("The helper did not return a valid status response.")
+    return True
 
 
 def query_status(*, timeout: float = 2.0) -> bool:
@@ -318,3 +365,26 @@ def query_status(*, timeout: float = 2.0) -> bool:
         raise ValueError("Status timeout must be in (0, 10] seconds.")
     name, sid = _endpoint()
     return _query(name, sid, timeout)
+
+
+def query_uia(view: uia.View) -> dict[str, object]:
+    """Request one opt-in read through the existing helper connection."""
+    name, sid = _endpoint()
+    response = _exchange(
+        name, sid, _UIA_QUERY_SECONDS, _UIA_REQUESTS[view], uia.MAX_REPLY_BYTES
+    )
+    if response is None:
+        raise DesktopIpcError("The desktop helper is inactive.")
+    try:
+        decoded = json.loads(response)
+    except (ValueError, RecursionError):
+        raise DesktopIpcError("The helper returned an invalid UIA response.") from None
+    if (
+        not isinstance(decoded, dict)
+        or type(decoded.get("version")) is not int
+        or decoded["version"] != 1
+    ):
+        raise DesktopIpcError("The helper returned an invalid UIA response.")
+    if "error" not in decoded and decoded.get("view") != view:
+        raise DesktopIpcError("The helper returned the wrong UIA view.")
+    return cast(dict[str, object], decoded)

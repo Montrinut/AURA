@@ -569,14 +569,15 @@ their phase with the next free number.
 - notes: The owner starts the helper in a foreground Windows console with an active indicator. Local status requests use a logon-scoped named pipe, a restricted DACL, and reciprocal same-logon process checks. Integration tests used the regular Windows logon token and separate test pipe names.
 
 ### P7-02 7a: UI Automation reader
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P7-01
 - goal: Read window list, focused element and bounded element tree via UIA.
-- files: desktop_helper/uia.py
+- files: desktop_helper/uia.py, desktop_helper/ipc.py, desktop_helper/__main__.py, desktop_helper/tests/, desktop_helper/README.md, backend/pyproject.toml
 - acceptance:
   - Output size bounded; password fields never read.
-- verify: `-`
+- verify: `python -m pytest desktop_helper/tests -q`
+- notes: Windows-only comtypes supplies the native COM bindings. UIA is enabled explicitly per foreground run. Responses are bounded by node, call, depth, byte, and time limits. The reader omits password subtrees and elements with unknown protection and never queries values. Native tests used a hidden synthetic Win32 window.
 
 ### P7-03 7a: Windows OCR and optional vision
 - status: todo

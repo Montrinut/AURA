@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: P7-02
+Next task: P7-03
 
 ## Status summary
 
@@ -50,6 +50,7 @@ Next task: P7-02
 - Phase 6 has started. A leased review DAG passes bounded SQLite summaries and selected project facts through the Claude and Codex fixtures (P6-01).
 - Phase 6 is complete. The internal checkpoint service previews isolated edits and supports separately approved conflict-checked apply and rollback (P6-02).
 - Phase 7a has started. The owner can launch the desktop helper in a foreground console and query it over authenticated local status IPC (P7-01).
+- The helper can opt in to on-demand Windows UIA window, focus, and foreground-tree reads with bounded replies and fail-closed password filtering (P7-02).
 
 ## Known limitations / open questions
 
@@ -60,6 +61,13 @@ Next task: P7-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-25 — codex — P7-02
+- Changed: Pushed P7-01 to `Montrinut/AURA` and verified local HEAD and remote `main` at `56b56da`. Added an opt-in UIA reader, three fixed named-pipe requests, a bounded COM child process, and a Windows-only comtypes requirement (ADR-026). Installed comtypes 1.5.1 in the backend virtual environment with owner approval.
+- Review: Claude Code reviewed UIA, IPC, and the CLI with tools disabled. Added native provider deadlines where UIA2 is available, a shared IPC deadline calculation, short read pacing, and a host console indicator for each read. Password filtering retains fail-closed behavior for unavailable ancestry or protection state.
+- Tests: From the root, `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error` passed 21 tests. Native Windows UIA verified a hidden synthetic password control was excluded and a regular button was read. Tests also verified bounded traversal and opt-in IPC. Ruff lint and format checks, mypy for the three helper modules, and `python -m desktop_helper --help` passed with the backend environment. From `backend/`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 579 tests and skipped 2 (Windows symlink privilege and opt-in live Ollama evaluation).
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 46 of 48 tasks done, P7-03 next, and no warnings.
+- Next: P7-03 (Windows OCR and optional vision), pending owner approval.
 
 ### 2026-12-25 — codex — P7-01
 - Changed: Pushed P6-02 to `Montrinut/AURA` and verified local HEAD and remote `main` at `5860fb0`. Added the foreground Windows desktop helper, a logon-scoped named pipe, and a read-only status client (ADR-025).

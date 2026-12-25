@@ -177,3 +177,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The manually launched Windows desktop helper needs authenticated local IPC and a visible host indicator.
 - Decision: Use one named pipe with a minimal-access DACL for the current Windows logon SID and reject remote pipe clients. Both sides verify the peer process's logon SID, and the client also verifies the pipe object's owner. The owner launches the helper in a foreground interactive console. P7-01 accepts one bounded status message per connection.
 - Consequences: There is no TCP listener or stored application credential. Programs sharing the owner's Windows logon share this status trust boundary. The backend does not launch the helper or expose the pipe remotely.
+
+## ADR-026: Serve bounded UI Automation reads behind an owner opt-in
+- Status: accepted
+- Date: 2026-12-25
+- Context: A desktop provider can return sensitive labels, deeply nested trees, and slow or unavailable COM responses.
+- Decision: The foreground helper accepts three fixed UIA requests only when explicitly started with UIA enabled. A short-lived COM client checks the element and its raw ancestors for password state before fetching labels or traversing a branch. Only confirmed safe roles expose labels, and the reader never queries values or text patterns. Limit depth, visits, calls, reply bytes, and child process lifetime.
+- Consequences: Unknown password state and inaccessible ancestry hide elements. The status-only default is retained. The Windows-only comtypes dependency provides typed native UIA COM bindings.
