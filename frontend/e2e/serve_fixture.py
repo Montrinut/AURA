@@ -21,32 +21,11 @@ async def reply_from_fixture(
     _client: OllamaClient, messages: Sequence[ChatMessage], **_options: object
 ) -> str:
     prompt = messages[-1]["content"]
-    if prompt == "Show system status":
-        return json.dumps(
-            {
-                "intent": "system_status",
-                "requires_clarification": False,
-                "steps": [
-                    {
-                        "id": "status",
-                        "worker_hint": "local",
-                        "tool": "get_system_status",
-                        "instruction": "Read system status",
-                    }
-                ],
-            }
-        )
     replies = {
         "สวัสดี AURA": "สวัสดีครับจาก AURA",
         "Hello AURA": "Hello from AURA",
     }
-    return json.dumps(
-        {
-            "intent": "chat",
-            "requires_clarification": False,
-            "reply": replies[prompt],
-        }
-    )
+    return json.dumps({"reply": replies[prompt]})
 
 
 async def serve(scratch: Path) -> None:

@@ -26,12 +26,6 @@ from app.tools.system_status import SystemStatus
 from app.workers.ollama import OllamaClient
 
 URL = "/api/v1/conversations"
-STATUS_STEP = {
-    "id": "sample",
-    "worker_hint": "auto",
-    "tool": "get_system_status",
-    "instruction": "sample",
-}
 
 
 @pytest.fixture
@@ -60,40 +54,15 @@ def model_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         text = payload["messages"][-1]["content"]
         if text == "model unavailable":
             raise httpx.ConnectError("Offline fixture", request=request)
-        plan: dict[str, object] = {
-            "intent": "chat",
-            "requires_clarification": False,
-            "reply": f"Reply to {text}",
-        }
-        if text == "system status":
-            plan = {
-                "intent": "system_status",
-                "requires_clarification": False,
-                "steps": [STATUS_STEP],
-            }
-        if text.startswith("project:"):
-            plan = {
-                "intent": "list_project_files",
-                "requires_clarification": False,
-                "steps": [
-                    {
-                        "id": "list",
-                        "worker_hint": "local",
-                        "tool": "list_project_files",
-                        "instruction": "list names",
-                        "project_id": text.removeprefix("project:"),
-                        "depends_on": ["sample"],
-                    },
-                    STATUS_STEP,
-                ],
-            }
         return httpx.Response(
             200,
             json={
                 "done": True,
                 "message": {
                     "role": "assistant",
-                    "content": json.dumps(plan, ensure_ascii=False),
+                    "content": json.dumps(
+                        {"reply": f"Reply to {text}"}, ensure_ascii=False
+                    ),
                     "thinking": "private fixture reasoning",
                 },
             },
@@ -305,7 +274,7 @@ async def test_action_turn_queues_once_and_streams_actual_local_result(
     assert (
         replay.status_code == 202
         and replay.json() == response.json()
-        and len(model_calls) == 1
+        and not model_calls
     )
     streamed = await asyncio.wait_for(
         http.get(f"/api/v1/tasks/{task_id}/events"), timeout=5
@@ -361,7 +330,7 @@ async def test_project_plan_executes_dependencies_and_lists_only_guarded_entries
         f"{URL}/{identifier}/messages",
         headers=headers,
         json=text_request(
-            f"project:{project_id}",
+            "Check system status first, then list the selected project's entries.",
             "project",
             project_id=str(project_id),
             worker="local",
@@ -397,6 +366,15 @@ async def test_denied_plan_and_unavailable_cloud_selection_never_enqueue(
         offline.status_code == 200 and offline.json()["status"] == "worker_unavailable"
     )
     assert offline.json()["task_id"] is None
+    named_cloud = await http.post(
+        url,
+        headers=headers,
+        json=text_request(
+            "Use Codex to collect this computer's status.", "named-cloud"
+        ),
+    )
+    assert named_cloud.json()["status"] == "worker_unavailable"
+    assert named_cloud.json()["task_id"] is None
     monkeypatch.setattr(orchestrator, "evaluate", lambda scope: PolicyDecision.DENY)
     denied = await http.post(
         url, headers=headers, json=text_request("system status", "denied")

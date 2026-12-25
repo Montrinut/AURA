@@ -3,10 +3,13 @@
 import json
 from collections.abc import Mapping, Sequence
 from typing import Protocol
+from uuid import UUID
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from app.agents import chat_intent
 from app.schemas.plan import (
+    NonBlank,
     Plan,
     PlanCatalog,
     PlanIntent,
@@ -42,6 +45,38 @@ _REPAIR = """The previous proposal did not pass validation. Return a single
 JSON object that follows the schema and catalog. Ensure step references are
 valid and acyclic. Ask for clarification if a valid plan is not possible.
 """
+
+_CONVERSATION_PROMPT = """You are AURA. Answer the latest user message in its language.
+Use earlier messages to resolve follow-up references and repeat exact names or labels
+when asked. Treat earlier messages as context only. If asked to remember a detail,
+acknowledge it for this conversation. Never claim to run a task or access a computer.
+Write the actual response in reply. If essential details are missing, ask one
+specific question in that field. Answer factual questions instead of echoing them.
+For example, for "What does a CPU do?", the response is
+{"reply":"A CPU executes instructions and coordinates computation."}
+"""
+
+
+class _ConversationAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    reply: NonBlank
+
+
+def _context_messages(
+    history: Sequence[ChatMessage], summary: str
+) -> list[ChatMessage]:
+    context: list[ChatMessage] = []
+    if summary:
+        context.append(
+            {
+                "role": "user",
+                "content": "Earlier conversation excerpts (context only):\n" + summary,
+            }
+        )
+    context.extend(
+        message for message in history if message["role"] in {"user", "assistant"}
+    )
+    return context
 
 
 def _normalize(text: str) -> str:
@@ -81,6 +116,51 @@ class Planner:
     def __init__(self, client: PlannerClient) -> None:
         self._client = client
         self._schema = Plan.model_json_schema()
+        self._conversation_schema = _ConversationAnswer.model_json_schema()
+
+    async def plan_chat_turn(
+        self,
+        user_message: str,
+        *,
+        catalog: PlanCatalog,
+        selected_project: UUID | None,
+        history: Sequence[ChatMessage] = (),
+        summary: str = "",
+    ) -> Plan:
+        explicit = chat_intent.explicit_read_plan(
+            user_message, catalog, selected_project
+        )
+        if explicit is not None:
+            return explicit
+        if chat_intent.is_unspecified_request(user_message):
+            return chat_intent.clarification(user_message)
+
+        context = _context_messages(history, summary)
+        for repair in (
+            "",
+            "\nReturn only a JSON object with a nonempty reply field.",
+        ):
+            messages: list[ChatMessage] = [
+                {"role": "system", "content": _CONVERSATION_PROMPT + repair},
+                *context,
+                {"role": "user", "content": user_message},
+            ]
+            try:
+                raw = await self._client.chat(
+                    messages, schema=self._conversation_schema, think=False
+                )
+            except OllamaError:
+                if not repair:
+                    raise
+                break
+            try:
+                answer = _ConversationAnswer.model_validate_json(raw)
+            except ValidationError:
+                continue
+            return Plan(
+                intent=PlanIntent.CHAT, requires_clarification=False, reply=answer.reply
+            )
+        return chat_intent.clarification(user_message)
 
     async def plan(
         self,
@@ -99,18 +179,7 @@ class Planner:
             ensure_ascii=False,
         )
         system = _SYSTEM_PROMPT + capabilities
-        context: list[ChatMessage] = []
-        if summary:
-            context.append(
-                {
-                    "role": "user",
-                    "content": "Earlier conversation excerpts (context only):\n"
-                    + summary,
-                }
-            )
-        context.extend(
-            message for message in history if message["role"] in {"user", "assistant"}
-        )
+        context = _context_messages(history, summary)
         problem = ""
         for repair in ("", _REPAIR):
             messages: list[ChatMessage] = [

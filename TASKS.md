@@ -320,6 +320,19 @@ their phase with the next free number.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_planner.py tests/test_routing_fixtures.py tests/test_chat.py`
 - notes: Found when the owner's chat answered "สวัสดี" and "สถานะระบบ" with the clarification question. The live probe showed correct intents with the wrong flag. The normalisation does not touch the catalog, tool, or policy checks. Live probe on qwen3:1.7b over 10 Thai and English messages, 3 runs per prompt: the original prompt chose the right intent 19/30 times and passed validation first time 26/30; the shipped prompt (rule plus three JSON-shape examples) chose 30/30 and passed first time 30/30. Alternatives that added a language rule or removed the chat example scored worse (21/30 and 15/30). Replies matched the user's language 14/18 times, so Thai/English language drift on this small model remains; that was not fixed. The probe scripts were scratch files and are not in the repo.
 
+### P2-07 Separate local chat replies from read-only action routing
+- status: done
+- owner: codex
+- depends_on: P2-05, P2-06, P4-10
+- goal: Improve live routing accuracy and contextual follow-ups on Qwen3 1.7B.
+- files: backend/app/agents/, backend/tests/, frontend/e2e/serve_fixture.py
+- acceptance:
+  - Compare exact routing on the same 24 cases and model before and after.
+  - Verify Thai and English chat, conversation recall, and system-status results through the real browser.
+  - Generated conversation replies cannot queue an action. Recognized actions still require a valid catalog and policy decision.
+- verify: `cd backend; .venv\Scripts\python -m pytest` plus live routing evaluation and Playwright.
+- notes: Qwen3 1.7B with Ollama 0.40.25 matched 9/24 exact routing cases before and 24/24 after. Supported read actions are recognized by deterministic rules. Live browser checks confirmed label recall and Thai questions within one conversation. The model's VRAM explanation remained imprecise.
+
 ## Phase 3 — Official CLI workers
 
 ### P3-01 Isolated workspace export

@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.agents.chat_intent import explicitly_requests_cloud
 from app.agents.planner import Planner
 from app.db.engine import sqlite_write_session
 from app.db.models import (
@@ -197,11 +198,12 @@ class ChatOrchestrator:
             context = await asyncio.to_thread(self._context, conversation_id, request)
             if isinstance(context, TurnResult):
                 return context
-            plan = await self._planner.plan(
+            plan = await self._planner.plan_chat_turn(
                 request.message,
                 catalog=PlanCatalog(
                     tools=self._tools.tools, project_ids=context.projects
                 ),
+                selected_project=request.project_id,
                 history=context.recent,
                 summary=context.summary,
             )
@@ -245,7 +247,9 @@ class ChatOrchestrator:
         if plan.intent == PlanIntent.CHAT and not plan.requires_clarification:
             assert plan.reply is not None
             return _Outcome("reply", plan.reply)
-        if request.worker in {"codex", "claude"}:
+        if request.worker in {"codex", "claude"} or (
+            plan.steps and explicitly_requests_cloud(request.message)
+        ):
             return _Outcome(
                 "worker_unavailable",
                 _localized(

@@ -59,12 +59,20 @@ Next task: - (all tasks done; owner acceptance review pending)
 
 - Project path validation checks filesystem state at lookup time. A returned path carries no open handle across later filesystem changes.
 
-- A fresh Qwen3 1.7B run on `redesign` matched 9 of 24 exact routing fixtures. Isolated Thai and English browser prompts worked, while a multi-turn recall request queued an unintended task and then asked the caller for the supplied label. The following Thai RAM question was echoed as clarification. Battery performance remains untested.
+- Qwen3 1.7B matched all 24 established routing cases after P2-07. Accuracy outside that corpus and general answer quality remain open. The Thai VRAM explanation in the live browser was imprecise. Battery performance remains untested.
 - The Windows test host reported only `en-US` OCR support. Thai recognition on this host uses the explicitly enabled Tesseract fallback.
 - Live vision inference and GPU residency were not measured. The loopback Ollama service was unavailable during verification and vision requests were tested with a mock transport.
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-25 — codex — P2-07
+- Changed: Added deterministic routing for explicit status and project-list reads, with catalog validation and the existing policy gate. General conversation uses a text-only schema and the existing bounded context. Added regression tests for context, injected model action fields, ambiguous scope, and unavailable named workers (ADR-030).
+- Live routing: `AURA_TEST_LIVE_ROUTING=1 python -m pytest tests/test_routing_fixtures.py -k live_ollama_routing -q -s -W error` on Qwen3 1.7B and Ollama 0.40.25 reported 9/24 exact matches before and 24/24 after. Thai improved from 4/12 to 12/12 and English from 5/12 to 12/12. The dataset and exact-match criteria were kept.
+- Browser: Four independent live cases matched the expected behavior and history survived reload. In the iPhone-size browser the model acknowledged and recalled `BLUE MANGO`, expanded RAM correctly in Thai, and attempted a VRAM follow-up. None of the conversational turns queued a task. The VRAM explanation was imprecise.
+- Tests: The full backend suite (`python -m pytest -q -ra --tb=short -W error`) passed 614 tests and skipped 2 (Windows symlink privilege and opt-in live evaluation). Ruff and mypy passed. Frontend Vitest passed 28 tests, the production build passed, and Playwright passed 10 tests on desktop and iPhone-size.
+- Devboard: `python tools/devboard/devboard.py --check` reported 52 of 52 tasks done with no warnings.
+- Next: Owner review of the routing and conversation changes.
 
 ### 2026-12-25 — codex — P7-04
 - Scope: Runtime verification on `redesign` with a temporary loopback AURA server, isolated database, installed Chromium, and local Ollama 0.40.25 running `qwen3:1.7b`.

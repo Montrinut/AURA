@@ -213,6 +213,10 @@ worker without queueing or rerouting the action in Phase 2.
 - The chat orchestrator passes up to six recent user-visible excerpts and a
   bounded rolling summary of earlier turns as conversation context. The
   worker's reasoning fields and raw planner responses are not stored.
+- Chat actions are confined to explicit current-turn status or project-list
+  reads. A project list needs a trusted selected project or a registered ID.
+  Other turns use an Ollama text-only schema with no action fields
+  (ADR-030).
 - A backend `GpuSlot` asyncio lock serialises every GPU consumer (chat LLM,
   planner, optional vision model). Requests wait or are deferred; they never
   load a second model concurrently.

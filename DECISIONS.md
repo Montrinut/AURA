@@ -205,3 +205,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Global keyboard injection can race a foreground change. Revoking a lease cannot recall a native action that has already crossed the dispatch guard.
 - Decision: Keep UIA Toggle first and replace the opt-in Space fallback with a bounded `BM_CLICK` addressed to the approved HWND. Check the native checkbox state before and after dispatch. Revoke ownership immediately on stop and report separately when the dispatched action is still running or its outcome could not be confirmed.
 - Consequences: Input is scoped to the approved native checkbox. Stop prevents future dispatch, and the host and phone can distinguish revocation from a known action outcome.
+
+## ADR-030: Separate local conversation replies from read-only action routing
+- Status: accepted
+- Date: 2026-12-25
+- Context: The small local model confuses tool proposals with ordinary follow-ups and sometimes copies an earlier turn's intent. The chat API exposes only a small read-only tool catalog.
+- Decision: Route explicit status and project-list requests from the current turn using trusted project selection and the existing catalog. Continue to send every action through the existing policy gate. All other conversation turns use a text-only reply schema and bounded history without tool definitions.
+- Consequences: Conversational model output cannot enqueue work. Unclear or unsupported action requests require clarification. The general structured planner and its replay tests remain available independently.

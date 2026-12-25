@@ -1,0 +1,172 @@
+"""Recognize explicit local read requests without using conversation history."""
+
+import re
+from uuid import UUID
+
+from app.schemas.plan import (
+    Plan,
+    PlanCatalog,
+    PlanIntent,
+    PlanStep,
+    PlanTool,
+    WorkerHint,
+    parse_plan,
+)
+
+_THAI = re.compile(r"[\u0e00-\u0e7f]")
+_ACTION = re.compile(
+    r"^(?:(?:please|could you|can you)\s+)?(?:show|check|collect|read|display|list)\b"
+    r"|^(?:ช่วย\s*|ขอ\s*|ให้\s*)?(?:ดู|ตรวจ|แสดง|อ่าน|ลิสต์|รายชื่อ|รายการไฟล์)"
+)
+_PREFIX = re.compile(
+    r"^use\s+(?:a local tool|codex|claude)\s+to\s+"
+    r"|^(?:ใช้|ให้)\s*(?:codex|claude)\s*(?:ช่วย\s*)?"
+)
+_CLOUD_PREFIX = re.compile(
+    r"^use\s+(?:codex|claude)\s+to\b|^(?:ใช้|ให้)\s*(?:codex|claude)\b"
+)
+_METRICS = re.compile(
+    r"\b(?:system status|(?:this |my )?(?:computer|machine)(?:'s)? status|"
+    r"(?:computer|machine)'s resources|cpu|ram|gpu|vram|system memory)\b"
+    r"|สถานะ(?:ระบบ|เครื่อง)|ทรัพยากร|ซีพียู|แรม|หน่วยความจำ"
+)
+_LIVE_QUESTION = re.compile(
+    r"^how much\b.*\b(?:using|in use|available|right now)\b"
+    r"|^(?:ตอนนี้)?(?:เครื่อง|ระบบ|หน่วยความจำ|แรม|ซีพียู).*?(?:เท่าไร|เท่าไหร่)"
+)
+_FILES = re.compile(r"\b(?:files|project.*entries)\b|ไฟล์|รายการในโปรเจกต์")
+_SEQUENCE = re.compile(r"\s*(?:[,]?\s+then\s+|แล้ว(?:ค่อย|จึง))\s*")
+_NEGATION = re.compile(r"\b(?:don't|do not|never)\b|ห้าม|ไม่ต้อง")
+_UNSUPPORTED = re.compile(
+    r"\b(?:close|kill|delete|install|restart|shutdown|reboot|upload|execute)\b"
+    r"|ปิดโปรแกรม|ลบไฟล์|ติดตั้ง|รีสตาร์ต|อัปโหลด"
+)
+_LOCAL = re.compile(r"\blocal tool\b|เครื่องมือ[^\s]*ในเครื่อง")
+_UNSELECTED = re.compile(
+    r"\bunregistered\b|haven't decided|not sure which|ไม่ได้ลงทะเบียน|ไม่แน่ใจ"
+)
+_UUID = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b")
+_VAGUE = re.compile(
+    r"(?:please )?(?:do (?:it|that) for me|help me(?: with (?:it|this))?)"
+    r"|(?:ช่วย)?(?:ทำให้หน่อย|จัดการให้หน่อย|ช่วยหน่อย)(?:ครับ|ค่ะ)?"
+)
+
+
+def is_unspecified_request(message: str) -> bool:
+    text = " ".join(message.casefold().split()).rstrip(".?!")
+    return bool(_VAGUE.fullmatch(text))
+
+
+def clarification(text: str, *, project: bool = False) -> Plan:
+    if project:
+        question = (
+            "ต้องการดูรายการไฟล์ของโครงการที่ลงทะเบียนไว้โครงการไหนครับ?"
+            if _THAI.search(text)
+            else "Which registered project should I list files for?"
+        )
+    else:
+        question = (
+            "ต้องการให้ดูสถานะเครื่อง ดูรายการไฟล์ของโครงการ หรือช่วยตอบคำถามอะไรครับ?"
+            if _THAI.search(text)
+            else "Would you like system status, a project file list, or help with a question?"
+        )
+    return Plan(
+        intent=PlanIntent.CLARIFICATION, requires_clarification=True, question=question
+    )
+
+
+def explicitly_requests_cloud(message: str) -> bool:
+    return bool(_CLOUD_PREFIX.match(message.strip().casefold()))
+
+
+def _read_tool(clause: str) -> PlanTool | None:
+    # The request may start by naming a worker, but that does not authorize it.
+    body = _PREFIX.sub("", clause)
+    if re.search(
+        r"\b(?:difference between|definition of|how to)\b|ความต่าง|ความแตกต่าง|วิธี", body
+    ):
+        return None
+    if _ACTION.search(body):
+        files = _FILES.search(body)
+        metrics = _METRICS.search(body)
+        if files and metrics:
+            return None
+        if files:
+            return PlanTool.LIST_PROJECT_FILES
+        if metrics:
+            return PlanTool.SYSTEM_STATUS
+    if _METRICS.search(body) and _LIVE_QUESTION.search(body):
+        return PlanTool.SYSTEM_STATUS
+    if body in {"system status", "gpu status", "สถานะเครื่อง", "สถานะระบบ"}:
+        return PlanTool.SYSTEM_STATUS
+    return None
+
+
+def explicit_read_plan(
+    message: str, catalog: PlanCatalog, selected_project: UUID | None
+) -> Plan | None:
+    text = " ".join(message.casefold().split())
+    clauses = _SEQUENCE.split(text, maxsplit=1)
+    tools = [
+        _read_tool(clause.removesuffix(" first").removesuffix("ก่อน").strip())
+        for clause in clauses
+    ]
+    if _UNSUPPORTED.search(text) and (
+        any(tools)
+        or _ACTION.search(text)
+        or _UNSUPPORTED.match(re.sub(r"^(?:please |ช่วย\s*)", "", text))
+    ):
+        return clarification(message)
+    if all(tool is None for tool in tools):
+        return None
+    if _NEGATION.search(text):
+        return None
+    if any(tool not in catalog.tools for tool in tools) or len(set(tools)) != len(
+        tools
+    ):
+        return clarification(message)
+
+    mentions = set(_UUID.findall(text))
+    if selected_project is not None:
+        mentions.add(str(selected_project))
+    project = next(iter(mentions)) if len(mentions) == 1 else None
+    if PlanTool.LIST_PROJECT_FILES in tools and (
+        _UNSELECTED.search(text)
+        or project is None
+        or project not in catalog.project_ids
+    ):
+        return clarification(message, project=True)
+
+    steps: list[PlanStep] = []
+    for clause, tool in zip(clauses, tools, strict=True):
+        if tool == PlanTool.SYSTEM_STATUS:
+            step = PlanStep(
+                id="status",
+                tool=tool,
+                instruction="Read current computer metrics.",
+                worker_hint=WorkerHint.LOCAL
+                if _LOCAL.search(clause)
+                else WorkerHint.AUTO,
+                depends_on=(steps[-1].id,) if steps else (),
+            )
+        else:
+            step = PlanStep(
+                id="files",
+                tool=PlanTool.LIST_PROJECT_FILES,
+                project_id=project,
+                instruction="List the top-level entries of the approved project.",
+                worker_hint=WorkerHint.LOCAL,
+                depends_on=(steps[-1].id,) if steps else (),
+            )
+        steps.append(step)
+    if any(step.worker_hint not in catalog.workers for step in steps):
+        return clarification(message)
+    plan = Plan(
+        intent=PlanIntent.LIST_PROJECT_FILES
+        if PlanTool.LIST_PROJECT_FILES in tools
+        else PlanIntent.SYSTEM_STATUS,
+        requires_clarification=False,
+        # The planner presents the primary task first; dispatch honors the dependencies.
+        steps=tuple(reversed(steps)),
+    )
+    return parse_plan(plan.model_dump_json(), catalog)

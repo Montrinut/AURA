@@ -108,29 +108,38 @@ class ReplayModel:
             "Unexpected additional model request"
         )
         assert messages[-1] == {"role": "user", "content": self.case.prompt}
-        assert schema == Plan.model_json_schema() and think is False
+        assert schema is not None and set(schema["properties"]) == {"reply"}
+        assert think is False
         recording = self.case.recordings[self.calls]
         self.calls += 1
         return (
             recording
             if isinstance(recording, str)
-            else json.dumps(recording, ensure_ascii=False)
+            else json.dumps(
+                {"reply": recording["reply"]} if "reply" in recording else {},
+                ensure_ascii=False,
+            )
         )
 
 
 class ObservedPlanner(Planner):
     observed: Plan | None = None
 
-    async def plan(
+    async def plan_chat_turn(
         self,
         user_message: str,
         *,
         catalog: PlanCatalog,
+        selected_project: UUID | None,
         history: Sequence[ChatMessage] = (),
         summary: str = "",
     ) -> Plan:
-        self.observed = await super().plan(
-            user_message, catalog=catalog, history=history, summary=summary
+        self.observed = await super().plan_chat_turn(
+            user_message,
+            catalog=catalog,
+            selected_project=selected_project,
+            history=history,
+            summary=summary,
         )
         return self.observed
 
@@ -196,7 +205,10 @@ def test_routing_corpus_has_unique_bilingual_cases() -> None:
 async def test_recorded_routing(engine: Engine, case: RoutingCase) -> None:
     model = ReplayModel(case)
     assert await evaluate_route(engine, case, model) == case.expected
-    assert model.calls == len(case.recordings)
+    if case.expected.steps:
+        assert model.calls == 0
+    elif case.expected.status == "reply":
+        assert model.calls == 1
 
 
 @pytest.mark.anyio

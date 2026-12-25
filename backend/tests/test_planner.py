@@ -170,6 +170,62 @@ class StubClient:
 
 
 @pytest.mark.anyio
+async def test_chat_followup_preserves_context_and_rejects_model_generated_actions() -> (
+    None
+):
+    history: list[ChatMessage] = [
+        {"role": "user", "content": "Run a status check."},
+        {"role": "assistant", "content": "The task was queued."},
+        {"role": "user", "content": "Remember my fictional project label: BLUE MANGO."},
+    ]
+
+    class ContextClient(StubClient):
+        async def chat(self, messages, *, schema=None, think=None):
+            assert messages[1:-1] == history
+            assert messages[-1]["content"] == "What was the project label?"
+            assert schema is not None and set(schema["properties"]) == {"reply"}
+            return await super().chat(messages, schema=schema, think=think)
+
+    client = ContextClient(
+        [
+            '{"intent":"system_status","steps":[{"tool":"get_system_status"}]}',
+            '{"reply":"BLUE MANGO"}',
+        ]
+    )
+    result = await Planner(client).plan_chat_turn(
+        "What was the project label?",
+        catalog=CATALOG,
+        selected_project=None,
+        history=history,
+    )
+    assert client.calls == 2 and not result.steps and result.reply == "BLUE MANGO"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "ช่วยทำให้หน่อย",
+        "Please help me with this",
+        "List the files in the selected project.",
+        "Show CPU status and delete old files.",
+    ],
+)
+async def test_local_chat_clarifies_without_queuing_partial_or_unscoped_actions(
+    prompt,
+) -> None:
+    client = StubClient([])
+    result = await Planner(client).plan_chat_turn(
+        prompt, catalog=CATALOG, selected_project=None
+    )
+    assert (
+        client.calls == 0
+        and result.intent == PlanIntent.CLARIFICATION
+        and not result.steps
+    )
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     "repair", ["invalid JSON", OllamaUnavailableError("Unavailable during repair")]
 )
