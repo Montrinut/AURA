@@ -8,7 +8,7 @@ from math import isfinite
 from time import monotonic, sleep
 from typing import cast
 
-from desktop_helper import uia
+from desktop_helper import control, uia
 
 if sys.platform == "win32":
     import ntsecuritycon  # type: ignore[import-untyped]
@@ -27,6 +27,11 @@ _UIA_REQUESTS = {
     view: f'{{"version":1,"op":"uia_{view}"}}'.encode("ascii") for view in uia.VIEWS
 }
 _REQUEST_VIEWS = {frame: view for view, frame in _UIA_REQUESTS.items()}
+_CONTROL_REQUESTS: dict[control.Command, bytes] = {
+    op: f'{{"version":1,"op":"control_{op}"}}'.encode("ascii")
+    for op in control.COMMANDS
+}
+_REQUEST_CONTROLS = {frame: command for command, frame in _CONTROL_REQUESTS.items()}
 _FIRST_PIPE_INSTANCE = 0x00080000
 _MAX_FRAME = 256
 _CLIENT_SECONDS = 0.75
@@ -207,6 +212,7 @@ def _serve_client(
     handle: object,
     sid: str,
     inspect: Callable[[uia.View], bytes] | None,
+    operate: Callable[[control.Command], dict[str, str | bool]] | None = None,
 ) -> None:
     deadline = monotonic() + _CLIENT_SECONDS
     try:
@@ -220,6 +226,18 @@ def _serve_client(
             response = (
                 uia.error_reply("uia_disabled") if inspect is None else inspect(view)
             )
+        elif (
+            request is not None
+            and (command := _REQUEST_CONTROLS.get(request)) is not None
+        ):
+            result = (
+                {"owner": "NONE", "stopped": False, "accepted": False}
+                if operate is None
+                else operate(command)
+            )
+            response = json.dumps(
+                {"version": 1, "enabled": operate is not None, **result}
+            ).encode("ascii")
         if response is not None and len(response) <= uia.MAX_REPLY_BYTES:
             _write(handle, response)
             # A disconnect can discard unread output. Give the caller time
@@ -244,15 +262,19 @@ def _serve(
     on_active: Callable[[], None],
     stop: Callable[[], bool],
     inspect: Callable[[uia.View], bytes] | None = None,
+    operate: Callable[[control.Command], dict[str, str | bool]] | None = None,
+    tick: Callable[[], None] | None = None,
 ) -> None:
     try:
         with _listener(name, sid) as handle:
             on_active()
             failures = 0
             while not stop():
+                if tick is not None:
+                    tick()
                 if _connect(handle):
                     try:
-                        _serve_client(handle, sid, inspect)
+                        _serve_client(handle, sid, inspect, operate)
                     except pywintypes.error:
                         failures += 1
                         if failures >= 3:
@@ -267,7 +289,13 @@ def _serve(
         ) from None
 
 
-def serve_status(on_active: Callable[[], None], *, enable_uia: bool = False) -> None:
+def serve_status(
+    on_active: Callable[[], None],
+    *,
+    enable_uia: bool = False,
+    operate: Callable[[control.Command], dict[str, str | bool]] | None = None,
+    tick: Callable[[], None] | None = None,
+) -> None:
     """Serve status and explicitly enabled reads until interrupted."""
     name, sid = _endpoint()
     next_read = 0.0
@@ -282,7 +310,15 @@ def serve_status(on_active: Callable[[], None], *, enable_uia: bool = False) -> 
         finally:
             next_read = monotonic() + _UIA_PAUSE
 
-    _serve(name, sid, on_active, lambda: False, inspect if enable_uia else None)
+    _serve(
+        name,
+        sid,
+        on_active,
+        lambda: False,
+        inspect if enable_uia else None,
+        operate,
+        tick,
+    )
 
 
 def _process_sid(pid: int) -> str:
@@ -365,6 +401,32 @@ def query_status(*, timeout: float = 2.0) -> bool:
         raise ValueError("Status timeout must be in (0, 10] seconds.")
     name, sid = _endpoint()
     return _query(name, sid, timeout)
+
+
+def query_control(command: control.Command) -> dict[str, object] | None:
+    """Send a fixed request to the authenticated same-logon endpoint."""
+    name, sid = _endpoint()
+    response = _exchange(name, sid, 2.0, _CONTROL_REQUESTS[command], _MAX_FRAME)
+    if response is None:
+        return None
+    try:
+        decoded = json.loads(response)
+    except (ValueError, RecursionError):
+        raise DesktopIpcError(
+            "The helper returned an invalid control response."
+        ) from None
+    if (
+        not isinstance(decoded, dict)
+        or type(decoded.get("version")) is not int
+        or decoded["version"] != 1
+        or decoded.get("owner") not in ("NONE", "HUMAN", "AI")
+        or any(
+            type(decoded.get(key)) is not bool
+            for key in ("enabled", "stopped", "accepted")
+        )
+    ):
+        raise DesktopIpcError("The helper returned an invalid control response.")
+    return cast(dict[str, object], decoded)
 
 
 def query_uia(view: uia.View) -> dict[str, object]:

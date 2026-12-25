@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { MetricsPanel, WorkersPanel } from './ResourcesPage'
-import { SettingsOverview } from './SettingsPage'
+import { SettingsOverview, SettingsPage } from './SettingsPage'
+import type { AuraApi } from '../api'
 
 test('renders a real zero and keeps absent GPU and VRAM unknown', () => {
   const markup = renderToStaticMarkup(<MetricsPanel data={{
@@ -44,4 +45,9 @@ test('renders registered workspace names and leaves unobserved CLI health unknow
   expect(markup).toContain('Example workspace')
   expect(markup).toContain('example:tag')
   expect(markup.match(/ไม่ทราบ/g)).toHaveLength(2)
+})
+
+test('settings always offers the emergency stop before any desktop state is known', () => {
+  const markup = renderToStaticMarkup(<SettingsPage api={{} as AuraApi} />)
+  expect(markup).toContain('หยุดการควบคุมฉุกเฉิน')
 })

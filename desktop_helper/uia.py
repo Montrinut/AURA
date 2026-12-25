@@ -84,6 +84,38 @@ def error_reply(reason: str) -> bytes:
     return _encode({"version": 1, "error": reason})
 
 
+def confirm_unprotected(
+    provider: Provider,
+    node: object,
+    desktop: object,
+    call: Callable[..., Any] | None = None,
+) -> bool:
+    same = (
+        provider.same
+        if call is None
+        else lambda first, second: call(provider.same, first, second)
+    )
+    password = (
+        provider.password
+        if call is None
+        else lambda item: call(provider.password, item)
+    )
+    parent = (
+        provider.parent if call is None else lambda item: call(provider.parent, item)
+    )
+    current = node
+    for depth in range(MAX_ANCESTORS):
+        if same(current, desktop):
+            return depth > 0
+        if password(current) is not False:
+            return False
+        ancestor = parent(current)
+        if ancestor is None:
+            return False
+        current = ancestor
+    return False
+
+
 class _Reader:
     def __init__(self, provider: Provider, view: View) -> None:
         self.provider = provider
@@ -107,17 +139,7 @@ class _Reader:
         return call(*args, **kwargs)
 
     def _safe(self, node: object, desktop: object) -> bool:
-        current = node
-        for depth in range(MAX_ANCESTORS):
-            if self._call(self.provider.same, current, desktop):
-                return depth > 0
-            if self._call(self.provider.password, current) is not False:
-                return False
-            parent = self._call(self.provider.parent, current)
-            if parent is None:
-                return False
-            current = parent
-        return False
+        return confirm_unprotected(self.provider, node, desktop, self._call)
 
     def _visit(
         self, node: object, desktop: object, depth: int, *, windows: bool = False
@@ -216,6 +238,7 @@ class WindowsProvider:
                     Path(os.environ["SystemRoot"]) / "System32" / "UIAutomationCore.dll"
                 )
             )
+            self.library = library
             self._uia: Any = CreateObject(
                 library.CUIAutomation, interface=library.IUIAutomation
             )

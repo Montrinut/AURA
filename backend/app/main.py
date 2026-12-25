@@ -20,6 +20,7 @@ from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.dashboard import router as dashboard_router
+from app.api.desktop import router as desktop_router
 from app.api.events import router as events_router
 from app.api.pwa import router as pwa_router
 from app.api.tasks import router as tasks_router
@@ -131,6 +132,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
     application.include_router(events_router)
     application.include_router(chat_router)
     application.include_router(dashboard_router)
+    application.include_router(desktop_router)
     application.include_router(pwa_router)
 
     @application.get("/health")

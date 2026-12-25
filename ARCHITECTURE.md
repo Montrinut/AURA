@@ -450,6 +450,10 @@ no HTTP route for the helper.
   - Input ownership `NONE | HUMAN | AI` with lease + heartbeat; human input
     always wins; AI never takes control back automatically.
   - Every action passes policy + approval and is audit-logged.
+  - Scope (ADR-027): one owner-approved toggle of one named native checkbox
+    per helper run. Approval is the host console launch; the phone can only
+    call the CSRF-protected `POST /api/v1/desktop/stop`, which latches until a
+    new helper starts. See the [desktop helper guide](desktop_helper/README.md).
 
 ## 12. Frontend
 

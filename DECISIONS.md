@@ -184,3 +184,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: A desktop provider can return sensitive labels, deeply nested trees, and slow or unavailable COM responses.
 - Decision: The foreground helper accepts three fixed UIA requests only when explicitly started with UIA enabled. A short-lived COM client checks the element and its raw ancestors for password state before fetching labels or traversing a branch. Only confirmed safe roles expose labels, and the reader never queries values or text patterns. Limit depth, visits, calls, reply bytes, and child process lifetime.
 - Consequences: Unknown password state and inaccessible ancestry hide elements. The status-only default is retained. The Windows-only comtypes dependency provides typed native UIA COM bindings.
+
+## ADR-027: Bound desktop input to a foreground, owner-approved action
+- Status: accepted
+- Date: 2026-12-25
+- Context: A helper running in the owner's session can affect the live desktop. The phone must be able to revoke control independently of a native automation call.
+- Decision: Authorize one toggle of an explicitly named native checkbox and its exact top-level window from the foreground host console. Reuse the logon-scoped pipe for fixed lease, action, takeover, and stop messages. Check focus, window identity, geometry, and session input before dispatch. Prefer UIA Toggle; an independent host opt-in allows a single Space key pair on the approved focused checkbox when Toggle is absent. Require a flushed audit record before dispatch. The paired API exposes a CSRF-protected stop operation only. Emergency stop latches until the host starts a new helper.
+- Consequences: The first control surface supports one bounded action per approval. Windows input remains available and revokes the lease; an operating-system call already committed to a provider cannot be recalled. No remote action or approval endpoint is introduced.

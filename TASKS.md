@@ -591,11 +591,12 @@ their phase with the next free number.
 - notes: Optional PyWinRT bindings provide Windows.Media.Ocr. Optional tesserocr provides Thai local recognition when Windows lacks a Thai recognizer. Windows en-US and the explicit Thai fallback were verified with synthetic PNGs. Vision is disabled by default; its local-only requests and shared GPU slot were verified with a mock transport. Live vision inference was not run.
 
 ### P7-04 7b: Input control with ownership and emergency stop
-- status: todo
-- owner: -
+- status: done
+- owner: claude
 - depends_on: P7-02, P7-03
 - goal: UIA-pattern actions first, SendInput fallback; NONE/HUMAN/AI lease; emergency stop on host and phone.
-- files: desktop_helper/control.py
+- files: desktop_helper/control.py, desktop_helper/windows_control.py, desktop_helper/ipc.py, desktop_helper/__main__.py, desktop_helper/uia.py, desktop_helper/README.md, desktop_helper/tests/, backend/app/api/desktop.py, backend/app/main.py, backend/tests/test_desktop_api.py, frontend/src/pages/SettingsPage.tsx, frontend/src/pages/Dashboard.test.tsx, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Human input always wins; every action approved and audit-logged; stale lease releases control.
-- verify: `-`
+- verify: `python -m pytest desktop_helper/tests -q`, then `cd backend; .venv\Scripts\python -m pytest`, then `cd frontend; npm test; npm run build`
+- notes: ADR-027 scopes control to one approved native checkbox toggle per helper run. Pure Controller tests cover lease expiry, human takeover, latched stop, audit-before-dispatch, and revocation during the audit flush. A hidden synthetic Win32 checkbox verified the UIA Toggle path. The SendInput Space fallback and the owner-run host and phone stop procedure were not exercised against a live foreground window. No new dependencies.

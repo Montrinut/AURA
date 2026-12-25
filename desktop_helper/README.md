@@ -106,3 +106,39 @@ the model after the response. Vision is disabled when `vision_model` is absent.
 There is no vision HTTP endpoint or automatic OCR-to-vision fallback.
 [Ollama local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features),
 [Ollama vision API](https://docs.ollama.com/capabilities/vision).
+
+## Input control (7b)
+
+Control is limited to one toggle of one named native Win32 checkbox per helper
+run (ADR-027). It is never combined with `--enable-uia`, and the helper still
+starts only from the owner's foreground console.
+
+```powershell
+# 1. Focus a synthetic or intended checkbox within five seconds; print its handles.
+.\backend\.venv\Scripts\python.exe -m desktop_helper --identify-checkbox
+# 2. Approve exactly that window and checkbox. Add --allow-space-fallback only if
+#    the control lacks UIA Toggle and one Space key press is acceptable.
+.\backend\.venv\Scripts\python.exe -m desktop_helper --start --approve-toggle <WINDOW> <CHECKBOX>
+```
+
+After approval, focus the checkbox within five seconds. The helper then grants a
+single `AI` lease (5 s, renewed by `heartbeat`, never beyond 30 s). Ownership
+rules:
+
+- `NONE` is the default and the state after a finished or expired lease.
+- Any change in focus, window geometry, or the system's last-input time moves
+  ownership to `HUMAN`. The helper never takes control back.
+- `takeover` and `stop` also set `HUMAN`; `stop` latches until a new helper run.
+- UIA Toggle is tried first. A Space key pair through `SendInput` is used only
+  with `--allow-space-fallback`, and never while a modifier or Space is held.
+- An audit line is flushed to disk before dispatch and again at completion
+  (`%LOCALAPPDATA%\AURA\desktop-control.jsonl`). If the write fails, nothing is
+  sent.
+
+The host or a script can use `python -m desktop_helper --control state|stop`.
+A paired phone can call `POST /api/v1/desktop/stop` (Settings, "หยุดการควบคุมฉุกเฉิน");
+this exposes stop only, with no action or approval endpoint.
+
+Known limit: an operating-system call already committed to the provider cannot
+be recalled. The Space fallback was not exercised against a live foreground
+window in automated tests.

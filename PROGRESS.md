@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: P7-04
+Next task: - (all tasks done; owner acceptance review pending)
 
 ## Status summary
 
@@ -52,6 +52,7 @@ Next task: P7-04
 - Phase 7a has started. The owner can launch the desktop helper in a foreground console and query it over authenticated local status IPC (P7-01).
 - The helper can opt in to on-demand Windows UIA window, focus, and foreground-tree reads with bounded replies and fail-closed password filtering (P7-02).
 - The owner can run bounded OCR on a selected PNG. Windows OCR read the English fixture and the opt-in Tesseract fallback read the Thai fixture. Internal Ollama vision is disabled by default and shares the GPU slot when enabled (P7-03).
+- Phase 7 is complete. The owner can approve one toggle of a named native checkbox with a NONE/HUMAN/AI lease. Human input always takes control, every dispatch is audited first, and a paired phone can latch an emergency stop (P7-04).
 
 ## Known limitations / open questions
 
@@ -63,6 +64,12 @@ Next task: P7-04
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-25 — claude — P7-04
+- Changed: Finished the uncommitted P7-04 implementation (ADR-027): `desktop_helper/control.py`, `windows_control.py`, control IPC frames, `--approve-toggle`/`--identify-checkbox`/`--control`, `POST /api/v1/desktop/stop`, and the Settings stop button. Reviewed the ownership logic (arm cannot be retried, stop and takeover are final, audit failure blocks dispatch). Added tests for the controller, IPC, native synthetic checkbox, and stop API plus a frontend stop-button test. Fixed mypy typing in the helper modules. Documented the workflow in the helper README and ARCHITECTURE.md. No new dependencies.
+- Tests: `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -W error` → 52 passed, 1 skipped (opt-in Thai OCR data not set). `cd backend; .venv\Scripts\python.exe -m pytest -q -W error` → 599 passed, 2 skipped. `cd frontend; npm test` → 21 passed; `npm run build` passed. Ruff check passed in `backend/`; mypy passed on `app` and the five helper modules. `ruff format --check` still lists four files from earlier work (`app/main.py`, `app/security/paths.py`, `tests/test_health.py`, `tests/test_paths.py`), left unchanged. Devboard `--check` → OK (48 of 48 done).
+- Not run: the SendInput Space fallback against a live foreground window, and the owner-run host and phone stop procedure with a real helper. Automated tests use a hidden synthetic checkbox only.
+- Next: owner review and commit approval. Nothing is committed.
 
 ### 2026-12-25 — codex — P7-03
 - Changed: Pushed P7-02 to `Montrinut/AURA` and verified local HEAD and remote `main` at `b47d630`. Added owner-invoked OCR for bounded PNGs, optional Thai fallback, and opt-in internal Ollama vision through the shared GPU slot. Installed PyWinRT 3.2.1, tesserocr 2.13.0, and official `tha.traineddata` in the backend virtual environment for testing with owner approval. ADR-005 and ADR-010 cover the existing design.
