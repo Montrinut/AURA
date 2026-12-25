@@ -19,6 +19,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+desktop-ocr = [
+    "winrt-Windows.Foundation==3.2.1; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections==3.2.1; sys_platform == 'win32'",
+    "winrt-Windows.Globalization==3.2.1; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging==3.2.1; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr==3.2.1; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams==3.2.1; sys_platform == 'win32'",
+]
+desktop-ocr-thai = [
+    "tesserocr>=2.9,<3; sys_platform == 'win32'",
+]
 dev = [
     "mypy>=1.15,<2",
     "pytest>=8.3,<10",

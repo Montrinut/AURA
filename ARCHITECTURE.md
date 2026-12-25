@@ -435,10 +435,13 @@ no HTTP route for the helper.
     a bounded foreground-window tree. A short-lived client checks elements
     and raw ancestors for password protection before fetching structural
     names or traversing a branch (ADR-026).
-  - OCR: Windows built-in `Windows.Media.Ocr` via `winrt` (no GPU, no extra
-    model). Thai support must be verified; fallback is Tesseract (opt-in).
-  - Optional local vision model (e.g. a small VL model in Ollama), **disabled
-    by default**, must acquire the GPU slot.
+  - OCR: The owner-facing console command processes one bounded PNG via
+    `Windows.Media.Ocr`. The test host supports `en-US`; explicit Tesseract
+    fallback handles Thai when Windows OCR lacks a Thai recognizer.
+  - Optional Ollama vision is **disabled by default**. The internal client
+    accepts an approved bounded PNG, requires a local vision model, and
+    shares the chat and planner GPU slot. See the
+    [desktop helper guide](desktop_helper/README.md) for host settings.
   - Screenshots only on explicit request, never continuous; host shows an
     indicator while capturing.
 - **7b — control (after 7a is accepted)**

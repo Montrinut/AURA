@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: P7-03
+Next task: P7-04
 
 ## Status summary
 
@@ -51,16 +51,25 @@ Next task: P7-03
 - Phase 6 is complete. The internal checkpoint service previews isolated edits and supports separately approved conflict-checked apply and rollback (P6-02).
 - Phase 7a has started. The owner can launch the desktop helper in a foreground console and query it over authenticated local status IPC (P7-01).
 - The helper can opt in to on-demand Windows UIA window, focus, and foreground-tree reads with bounded replies and fail-closed password filtering (P7-02).
+- The owner can run bounded OCR on a selected PNG. Windows OCR read the English fixture and the opt-in Tesseract fallback read the Thai fixture. Internal Ollama vision is disabled by default and shares the GPU slot when enabled (P7-03).
 
 ## Known limitations / open questions
 
 - Project path validation checks filesystem state at lookup time. A returned path carries no open handle across later filesystem changes.
 
 - Qwen3 Thai response quality, structured output, and performance on battery remain untested.
-- Windows built-in OCR Thai support not yet verified (P7-03).
+- The Windows test host reported only `en-US` OCR support. Thai recognition on this host uses the explicitly enabled Tesseract fallback.
+- Live vision inference and GPU residency were not measured. The loopback Ollama service was unavailable during verification and vision requests were tested with a mock transport.
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-25 — codex — P7-03
+- Changed: Pushed P7-02 to `Montrinut/AURA` and verified local HEAD and remote `main` at `b47d630`. Added owner-invoked OCR for bounded PNGs, optional Thai fallback, and opt-in internal Ollama vision through the shared GPU slot. Installed PyWinRT 3.2.1, tesserocr 2.13.0, and official `tha.traineddata` in the backend virtual environment for testing with owner approval. ADR-005 and ADR-010 cover the existing design.
+- Review: Claude Code reviewed the OCR, configuration, and Ollama source with tools disabled. Shared PNG validation now caps encoded bytes and decoded dimensions on both paths. Vision uses Ollama's explicit local model selector, checks model capabilities before sending an image, and bounds metadata and image replies independently. The Thai fallback validates the grayscale buffer length and uses Tesseract's cooperative recognition budget.
+- Tests: From the root, `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error` with `AURA_TEST_TESSDATA` set passed 28 tests. Native Windows OCR returned `AURA 123` and listed only `en-US`. Windows rejected `th-TH`; the explicit Tesseract fallback returned `ทดสอบภาษาไทย`. From `backend/`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 587 tests and skipped 2 (Windows symlink privilege and opt-in live Ollama evaluation). Ruff lint and format checks and mypy passed for backend and the new helper code.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 47 of 48 tasks done, P7-04 ready, and no warnings.
+- Next: P7-04 (input control with ownership and emergency stop), pending owner approval.
 
 ### 2026-12-25 — codex — P7-02
 - Changed: Pushed P7-01 to `Montrinut/AURA` and verified local HEAD and remote `main` at `56b56da`. Added an opt-in UIA reader, three fixed named-pipe requests, a bounded COM child process, and a Windows-only comtypes requirement (ADR-026). Installed comtypes 1.5.1 in the backend virtual environment with owner approval.

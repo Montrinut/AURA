@@ -1,5 +1,7 @@
 import asyncio
 import json
+import struct
+from base64 import b64decode
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -19,6 +21,108 @@ from app.workers.ollama import (
 )
 
 MESSAGES: list[ChatMessage] = [{"role": "user", "content": "สวัสดี"}]
+VISION_IMAGE = (
+    Path(__file__).parents[2] / "desktop_helper/tests/fixtures/ocr-en.png"
+).read_bytes()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("model", [None, "fixture:cloud", "fixture-cloud"])
+async def test_vision_disabled_or_cloud_name_sends_nothing(model: str | None) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        pytest.fail(f"Unexpected request to {request.url.path}")
+
+    client = OllamaClient(
+        OllamaSettings(vision_model=model),
+        GpuSlot(),
+        transport=httpx.MockTransport(respond),
+    )
+    try:
+        with pytest.raises((OllamaUnavailableError, OllamaResponseError)):
+            await client.describe_image(b"fixture")
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"capabilities": ["completion"]},
+        {"capabilities": ["vision"], "remote_host": "https://example.invalid"},
+        {"capabilities": ["vision"], "remote_model": "other"},
+    ],
+)
+async def test_vision_rejects_model_before_sending_image(
+    metadata: dict[str, object],
+) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/show"
+        assert json.loads(request.content) == {"model": "fixture:latest:local"}
+        return httpx.Response(200, json=metadata)
+
+    client = OllamaClient(
+        OllamaSettings(vision_model="fixture"),
+        GpuSlot(),
+        transport=httpx.MockTransport(respond),
+    )
+    try:
+        with pytest.raises(OllamaResponseError, match="installed local vision model"):
+            await client.describe_image(VISION_IMAGE)
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("oversized", [False, True])
+async def test_enabled_vision_waits_for_shared_slot_and_bounds_replies(
+    oversized: bool,
+) -> None:
+    slot = GpuSlot()
+    checked_model = asyncio.Event()
+    sent_image = asyncio.Event()
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "127.0.0.1"
+        if request.url.path == "/api/show":
+            checked_model.set()
+            return httpx.Response(200, json={"capabilities": ["vision"]})
+        assert request.url.path == "/api/chat"
+        payload = json.loads(request.content)
+        assert payload["model"] == "fixture:latest:local"
+        assert b64decode(payload["messages"][0]["images"][0]) == VISION_IMAGE
+        assert payload["keep_alive"] == 0 and payload["options"]["num_predict"] == 128
+        sent_image.set()
+        if oversized:
+            return httpx.Response(200, content=b"x" * (64 * 1024 + 1))
+        return httpx.Response(
+            200, json={"done": True, "message": {"content": "AURA 123"}}
+        )
+
+    client = OllamaClient(
+        OllamaSettings(vision_model="fixture"),
+        slot,
+        transport=httpx.MockTransport(respond),
+    )
+    try:
+        with pytest.raises(OllamaResponseError, match="4 MiB"):
+            await client.describe_image(b"x" * (4 * 1024 * 1024 + 1))
+        huge = VISION_IMAGE[:16] + struct.pack(">II", 4096, 4096) + VISION_IMAGE[24:]
+        with pytest.raises(OllamaResponseError, match="dimensions"):
+            await client.describe_image(huge)
+        assert not checked_model.is_set()
+        async with slot.acquire():
+            task = asyncio.create_task(client.describe_image(VISION_IMAGE))
+            await asyncio.wait_for(checked_model.wait(), timeout=1)
+            assert not sent_image.is_set()
+        if oversized:
+            with pytest.raises(OllamaResponseError, match="oversized"):
+                await asyncio.wait_for(task, timeout=1)
+        else:
+            assert await asyncio.wait_for(task, timeout=1) == "AURA 123"
+        assert sent_image.is_set()
+    finally:
+        await client.aclose()
 
 
 @pytest.mark.anyio

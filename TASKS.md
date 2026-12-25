@@ -580,14 +580,15 @@ their phase with the next free number.
 - notes: Windows-only comtypes supplies the native COM bindings. UIA is enabled explicitly per foreground run. Responses are bounded by node, call, depth, byte, and time limits. The reader omits password subtrees and elements with unknown protection and never queries values. Native tests used a hidden synthetic Win32 window.
 
 ### P7-03 7a: Windows OCR and optional vision
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P7-01
 - goal: On-demand OCR via Windows.Media.Ocr; opt-in vision model behind GPU slot.
-- files: desktop_helper/ocr.py
+- files: desktop_helper/ocr.py, desktop_helper/tests/, desktop_helper/README.md, backend/app/security/image_input.py, backend/app/config.py, backend/app/workers/ollama.py, backend/pyproject.toml, backend/tests/test_ollama.py, ARCHITECTURE.md
 - acceptance:
   - Thai OCR support verified and documented; vision disabled by default.
-- verify: `-`
+- verify: `python -m pytest desktop_helper/tests -q` with `AURA_TEST_TESSDATA` set to the Thai model directory, then `cd backend; .venv\Scripts\python -m pytest`
+- notes: Optional PyWinRT bindings provide Windows.Media.Ocr. Optional tesserocr provides Thai local recognition when Windows lacks a Thai recognizer. Windows en-US and the explicit Thai fallback were verified with synthetic PNGs. Vision is disabled by default; its local-only requests and shared GPU slot were verified with a mock transport. Live vision inference was not run.
 
 ### P7-04 7b: Input control with ownership and emergency stop
 - status: todo

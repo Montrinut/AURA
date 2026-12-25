@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from base64 import b64encode
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import aclosing, asynccontextmanager
 from typing import Literal, TypedDict
@@ -10,7 +11,12 @@ import httpx
 
 from app.config import OllamaSettings
 from app.monitoring.gpu_slot import GpuSlot
+from app.security.image_input import png_dimensions
 from app.workers.base import WorkerHealth
+
+_VISION_RESPONSE_LIMIT = 64 * 1024
+_VISION_METADATA_LIMIT = 1024 * 1024
+_VISION_TIMEOUT = 120
 
 
 class ChatMessage(TypedDict):
@@ -58,6 +64,15 @@ def _check_status(response: httpx.Response) -> None:
     if status in {429, 502, 503, 504}:
         raise OllamaUnavailableError("The local Ollama service is busy or unavailable.")
     raise OllamaResponseError(f"Ollama rejected the chat request (HTTP {status}).")
+
+
+async def _read_vision_response(response: httpx.Response, limit: int) -> bytes:
+    data = bytearray()
+    async for chunk in response.aiter_bytes(chunk_size=8192):
+        if len(data) + len(chunk) > limit:
+            raise OllamaResponseError("Ollama returned an oversized vision response.")
+        data.extend(chunk)
+    return bytes(data)
 
 
 class OllamaClient:
@@ -137,21 +152,12 @@ class OllamaClient:
 
     @asynccontextmanager
     async def _response(
-        self,
-        messages: Sequence[ChatMessage],
-        *,
-        stream: bool,
-        schema: Mapping[str, object] | None,
-        think: bool | None = None,
+        self, payload: dict[str, object]
     ) -> AsyncIterator[httpx.Response]:
         async with self._gpu_slot.acquire():
             try:
                 async with self._http.stream(
-                    "POST",
-                    "/api/chat",
-                    json=self._payload(
-                        messages, stream=stream, schema=schema, think=think
-                    ),
+                    "POST", "/api/chat", json=payload
                 ) as response:
                     _check_status(response)
                     yield response
@@ -172,13 +178,87 @@ class OllamaClient:
         think: bool | None = None,
     ) -> str:
         """Return assistant content. Structured content still needs caller validation."""
-        async with self._response(
-            messages, stream=False, schema=schema, think=think
-        ) as response:
+        payload = self._payload(messages, stream=False, schema=schema, think=think)
+        async with self._response(payload) as response:
             content, done = _decode_frame(await response.aread())
             if not done:
                 raise OllamaResponseError("Ollama returned an incomplete chat reply.")
             return content
+
+    async def _check_vision_model(self, model: str) -> None:
+        try:
+            async with self._http.stream(
+                "POST", "/api/show", json={"model": model}
+            ) as response:
+                _check_status(response)
+                metadata = json.loads(
+                    await _read_vision_response(response, _VISION_METADATA_LIMIT)
+                )
+        except (ValueError, RecursionError):
+            raise OllamaResponseError(
+                "Ollama returned invalid model metadata."
+            ) from None
+        except httpx.RequestError:
+            raise OllamaUnavailableError(
+                "Could not verify the local vision model."
+            ) from None
+
+        capabilities = (
+            metadata.get("capabilities") if isinstance(metadata, dict) else None
+        )
+        if (
+            not isinstance(capabilities, list)
+            or "vision" not in capabilities
+            or metadata.get("remote_host")
+            or metadata.get("remote_model")
+        ):
+            raise OllamaResponseError("An installed local vision model is required.")
+
+    async def describe_image(self, image: bytes) -> str:
+        """Describe one owner-approved image using the explicitly enabled local model."""
+        model = self._settings.vision_model
+        if model is None:
+            raise OllamaUnavailableError("Local vision is disabled.")
+        if model.lower().endswith((":cloud", "-cloud")):
+            raise OllamaResponseError("An installed local vision model is required.")
+        try:
+            png_dimensions(image)
+        except ValueError as exc:
+            raise OllamaResponseError(str(exc)) from None
+
+        model_name = model if ":" in model else f"{model}:latest"
+        local_model = f"{model_name}:local"
+
+        try:
+            async with asyncio.timeout(_VISION_TIMEOUT):
+                await self._check_vision_model(local_model)
+                payload: dict[str, object] = {
+                    "model": local_model,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": "Briefly describe what is visible in this image.",
+                            "images": [b64encode(image).decode("ascii")],
+                        }
+                    ],
+                    "options": {"num_ctx": self._settings.num_ctx, "num_predict": 128},
+                    "keep_alive": 0,
+                    "think": False,
+                    "stream": False,
+                }
+                async with self._response(payload) as response:
+                    content, done = _decode_frame(
+                        await _read_vision_response(response, _VISION_RESPONSE_LIMIT)
+                    )
+                    if not done:
+                        raise OllamaResponseError(
+                            "Ollama returned an incomplete vision reply."
+                        )
+                    return content
+        except TimeoutError:
+            raise OllamaUnavailableError(
+                "The local vision request timed out."
+            ) from None
 
     @asynccontextmanager
     async def stream_chat(
@@ -188,7 +268,8 @@ class OllamaClient:
         schema: Mapping[str, object] | None = None,
     ) -> AsyncIterator[AsyncIterator[str]]:
         """Keep the connection and GPU slot through EOF, early exit, or cancellation."""
-        async with self._response(messages, stream=True, schema=schema) as response:
+        payload = self._payload(messages, stream=True, schema=schema, think=None)
+        async with self._response(payload) as response:
             async with aclosing(self._read_stream(response)) as chunks:
                 yield chunks
 

@@ -61,3 +61,48 @@ The integration tests use separate pipe names and a fixture child process.
 Native UIA verification targets a hidden synthetic Win32 window.
 Run them under the regular Windows logon token. A sandbox token with
 restricted identities can be denied by the logon-scoped DACL.
+
+## On-demand OCR
+
+From the repository root, install the optional Windows bindings into the
+backend virtual environment and list the recognizers available on the host.
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m pip install -e './backend[desktop-ocr]'
+.\backend\.venv\Scripts\python.exe -m desktop_helper.ocr --list-languages
+.\backend\.venv\Scripts\python.exe -m desktop_helper.ocr --language en-US desktop_helper/tests/fixtures/ocr-en.png
+```
+
+The console command processes one explicitly selected local PNG. The image
+limit is 4 MiB, 4096 pixels per side, and 8,388,608 pixels total. Windows OCR
+can impose a lower dimension limit. Output is JSON with up to 8192 UTF-8 bytes
+of recognized text and a truncation indicator. Treat the output as untrusted
+text. The command does not capture the screen or retain the image or result.
+
+The Windows test host enumerated only `en-US` and rejected `th-TH`. Windows OCR
+recognized the synthetic fixture `AURA 123`. Tesseract 2.13.0 Python bindings
+with the official Thai data recognized the synthetic fixture `ทดสอบภาษาไทย`
+after explicit opt-in. Set the data directory to a trusted local directory
+containing `tha.traineddata`. Windows OCR takes precedence when it supports the
+requested language. [Windows OCR language enumeration](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine.availablerecognizerlanguages),
+[official Tesseract Thai data](https://github.com/tesseract-ocr/tessdata_fast/blob/4.1.0/tha.traineddata).
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m pip install -e './backend[desktop-ocr,desktop-ocr-thai]'
+.\backend\.venv\Scripts\python.exe -m desktop_helper.ocr --language th-TH --thai-tessdata C:\local\tessdata desktop_helper/tests/fixtures/ocr-th.png
+$env:AURA_TEST_TESSDATA = 'C:\local\tessdata'
+.\backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q
+```
+
+## Optional vision
+
+The backend's internal `OllamaClient.describe_image` accepts one approved PNG
+in memory. The owner enables it with `vision_model` in `[ollama]` and selects an
+already installed vision model. The service must support Ollama's `:local`
+model selector. Start Ollama with `OLLAMA_NO_CLOUD=1`,
+`OLLAMA_MAX_LOADED_MODELS=1`, and `OLLAMA_NUM_PARALLEL=1`. The request shares
+the chat and planner GPU slot, uses a fixed prompt, and asks Ollama to unload
+the model after the response. Vision is disabled when `vision_model` is absent.
+There is no vision HTTP endpoint or automatic OCR-to-vision fallback.
+[Ollama local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features),
+[Ollama vision API](https://docs.ollama.com/capabilities/vision).

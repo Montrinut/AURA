@@ -38,6 +38,17 @@ class OllamaSettings(BaseModel):
         | Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     ) = "5m"
     think: bool = False
+    vision_model: (
+        Annotated[
+            str,
+            StringConstraints(
+                min_length=1,
+                max_length=128,
+                pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*(:[a-zA-Z0-9][a-zA-Z0-9_.-]*)?$",
+            ),
+        ]
+        | None
+    ) = None
 
 
 class MaintenanceSettings(BaseModel):
