@@ -55,7 +55,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--approve-toggle", type=_window_handle, nargs=2, metavar=("WINDOW", "CHECKBOX")
     )
-    parser.add_argument("--allow-space-fallback", action="store_true")
+    parser.add_argument("--allow-checkbox-click-fallback", action="store_true")
     args = parser.parse_args(argv)
     if args.enable_uia and not args.start:
         parser.error("--enable-uia requires --start.")
@@ -63,8 +63,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(
             "--approve-toggle requires a dedicated --start without --enable-uia."
         )
-    if args.allow_space_fallback and not args.approve_toggle:
-        parser.error("--allow-space-fallback requires --approve-toggle.")
+    if args.allow_checkbox_click_fallback and not args.approve_toggle:
+        parser.error("--allow-checkbox-click-fallback requires --approve-toggle.")
     active = False
     controller: control.Controller | None = None
 
@@ -128,7 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise control.ControlError("The local audit directory is unavailable.")
             controller = control.Controller(
                 native.target,
-                allow_space=args.allow_space_fallback,
+                allow_click=args.allow_checkbox_click_fallback,
                 sample=native.sample,
                 action=native.execute,
                 audit=control.audit_sink(local / "AURA" / "desktop-control.jsonl"),

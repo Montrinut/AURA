@@ -59,12 +59,24 @@ Next task: - (all tasks done; owner acceptance review pending)
 
 - Project path validation checks filesystem state at lookup time. A returned path carries no open handle across later filesystem changes.
 
-- Qwen3 Thai response quality, structured output, and performance on battery remain untested.
+- A fresh Qwen3 1.7B run on `redesign` matched 9 of 24 exact routing fixtures. Isolated Thai and English browser prompts worked, while a multi-turn recall request queued an unintended task and then asked the caller for the supplied label. The following Thai RAM question was echoed as clarification. Battery performance remains untested.
 - The Windows test host reported only `en-US` OCR support. Thai recognition on this host uses the explicitly enabled Tesseract fallback.
 - Live vision inference and GPU residency were not measured. The loopback Ollama service was unavailable during verification and vision requests were tested with a mock transport.
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-25 — codex — P7-04
+- Scope: Runtime verification on `redesign` with a temporary loopback AURA server, isolated database, installed Chromium, and local Ollama 0.40.25 running `qwen3:1.7b`.
+- Tests: `frontend/node_modules/.bin/playwright test --reporter=line` passed 10 desktop and iPhone-size tests with the fixture model. A separate real browser smoke with Qwen3 passed four independent cases: Thai reply, English reply, system status with CPU/RAM meters and task detail, and clarification for a vague request. Chat history survived reload.
+- Live routing: `AURA_TEST_LIVE_ROUTING=1 python -m pytest tests/test_routing_fixtures.py -k live_ollama_routing -q -s -W error` completed and reported 9/24 exact matches (Thai 4/12, English 5/12); the pytest result confirms the measurement ran, not that accuracy passed. In a single live conversation, Qwen3 queued work on a request to remember a synthetic label, then returned clarification for the label and echoed the follow-up Thai RAM question.
+- Emergency stop: In the iPhone-size browser, cancellation sent no request. Confirmation called the real paired API and displayed inactive with no helper running. A separate simulated unresolved-action reply rendered the warning. A physical phone and a live active helper were outside this run.
+
+### 2026-12-25 — codex — P7-04
+- Changed: Addressed the desktop-control review on `redesign` (ADR-029). Emergency stop revokes the lease and reports an unresolved dispatched action through the helper, paired API, and Settings. Replaced global Space injection with opt-in, time-bounded `BM_CLICK` on the approved checkbox. Verify checkbox state before recording a confirmed toggle. Fixed import ordering in three desktop-control tests.
+- Tests: From the root, `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error` with `AURA_TEST_TESSDATA` set passed 56 tests, including a native click on a hidden synthetic checkbox and stop during dispatch. From `backend/`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 609 tests and skipped 2 (Windows symlink privilege and opt-in live Ollama evaluation). From `frontend/`, `npm test` passed 28 tests and `npm run build` passed. Ruff and mypy passed for the backend and desktop helper production code, and Ruff passed for the three desktop-control test files.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` verified 51 of 51 tasks done without warnings.
+- Next: Owner review on `redesign`. The paired phone stop procedure on a real device remains pending.
 
 ### 2026-12-25 — claude — P4-10
 - Changed: Chat showed only "ส่งงานเข้าคิวในเครื่องแล้วครับ" and the result was a collapsed JSON on the Tasks page. `GET /conversations/{id}/messages` now includes `task_id` on the user turn that queued a task (read from the stored response; `response_json` is still not exposed). The chat renders a card under the matching reply that follows the task and shows CPU/RAM/GPU meters or the file list, with a button to the task page. New `components/task-result.tsx` parses tool output defensively. The old transient "ดูงานที่สร้าง" button was removed; the e2e scenario now asserts the meters in chat.

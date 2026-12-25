@@ -445,15 +445,17 @@ no HTTP route for the helper.
   - Screenshots only on explicit request, never continuous; host shows an
     indicator while capturing.
 - **7b — control (after 7a is accepted)**
-  - Prefer UIA patterns (Invoke, Value, Toggle) over raw input; `SendInput`
-    only as fallback.
+  - Prefer UIA Toggle. The opt-in fallback sends a bounded native click to
+    the approved checkbox handle (ADR-029).
   - Input ownership `NONE | HUMAN | AI` with lease + heartbeat; human input
     always wins; AI never takes control back automatically.
   - Every action passes policy + approval and is audit-logged.
   - Scope (ADR-027): one owner-approved toggle of one named native checkbox
     per helper run. Approval is the host console launch; the phone can only
     call the CSRF-protected `POST /api/v1/desktop/stop`, which latches until a
-    new helper starts. See the [desktop helper guide](desktop_helper/README.md).
+    new helper starts. The stop reply distinguishes revoked control from an
+    already dispatched action with an unconfirmed outcome. See the
+    [desktop helper guide](desktop_helper/README.md).
 
 ## 12. Frontend
 

@@ -8,6 +8,11 @@ from typing import Any
 from desktop_helper import uia
 from desktop_helper.control import ControlError, Focus, Target
 
+_BM_GETCHECK = 0x00F0
+_BM_CLICK = 0x00F5
+_MESSAGE_TIMEOUT_MS = 500
+_MESSAGE_FLAGS = 0x0001 | 0x0002 | 0x0020  # BLOCK, ABORTIFHUNG, ERRORONEXIT
+
 
 class _GuiThreadInfo(ctypes.Structure):
     _fields_ = [
@@ -21,35 +26,6 @@ class _GuiThreadInfo(ctypes.Structure):
         ("caret", wintypes.HWND),
         ("rect", wintypes.RECT),
     ]
-
-
-class _KeyboardInput(ctypes.Structure):
-    _fields_ = [
-        ("key", wintypes.WORD),
-        ("scan", wintypes.WORD),
-        ("flags", wintypes.DWORD),
-        ("time", wintypes.DWORD),
-        ("extra", ctypes.c_size_t),
-    ]
-
-
-class _MouseInput(ctypes.Structure):
-    _fields_ = [
-        ("x", wintypes.LONG),
-        ("y", wintypes.LONG),
-        ("data", wintypes.DWORD),
-        ("flags", wintypes.DWORD),
-        ("time", wintypes.DWORD),
-        ("extra", ctypes.c_size_t),
-    ]
-
-
-class _InputPayload(ctypes.Union):
-    _fields_ = [("keyboard", _KeyboardInput), ("mouse", _MouseInput)]
-
-
-class _Input(ctypes.Structure):
-    _fields_ = [("kind", wintypes.DWORD), ("payload", _InputPayload)]
 
 
 def focused_handles() -> tuple[int, int]:
@@ -96,12 +72,16 @@ class WindowsControl:
             wintypes.DWORD,
             wintypes.LPDWORD,
         ]
-        self._user32.SendInput.argtypes = [
+        self._user32.SendMessageTimeoutW.argtypes = [
+            wintypes.HWND,
             wintypes.UINT,
-            ctypes.POINTER(_Input),
-            ctypes.c_int,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+            wintypes.UINT,
+            wintypes.UINT,
+            ctypes.POINTER(ctypes.c_size_t),
         ]
-        self._user32.SendInput.restype = wintypes.UINT
+        self._user32.SendMessageTimeoutW.restype = wintypes.LPARAM
         try:
             self.target = self._identity(window, checkbox)
         except self._win_error:
@@ -179,39 +159,38 @@ class WindowsControl:
         except (self._win_error, ControlError):
             return None
 
-    def _space(self) -> str:
-        # Never synthesize a shortcut while a modifier or Space is down.
-        if any(
-            self._api.GetAsyncKeyState(key) & 0x8000
-            for key in (0x10, 0x11, 0x12, 0x5B, 0x5C, 0x20)
+    def _checkbox_message(self, message: int) -> int:
+        target = self.target
+        if self._identity(target.window, target.checkbox) != target:
+            raise ControlError("The approved checkbox identity changed.")
+        value = ctypes.c_size_t()
+        if not self._user32.SendMessageTimeoutW(
+            target.checkbox,
+            message,
+            0,
+            0,
+            _MESSAGE_FLAGS,
+            _MESSAGE_TIMEOUT_MS,
+            ctypes.byref(value),
         ):
-            raise ControlError("A key is held down.")
-        events = (_Input * 2)(
-            _Input(1, _InputPayload(keyboard=_KeyboardInput(0x20, 0, 0, 0, 0))),
-            _Input(1, _InputPayload(keyboard=_KeyboardInput(0x20, 0, 2, 0, 0))),
-        )
-        sent = self._user32.SendInput(2, events, ctypes.sizeof(_Input))
-        if sent == 1:
-            self._user32.SendInput(1, ctypes.byref(events[1]), ctypes.sizeof(_Input))
-        if sent != 2:
-            raise ControlError("The approved key pair could not be delivered.")
-        return "space_sent"
+            raise ControlError("The approved checkbox did not answer in time.")
+        return value.value
 
-    def execute(self, before_dispatch: Callable[[str], None], allow_space: bool) -> str:
+    def execute(self, before_dispatch: Callable[[str], None], allow_click: bool) -> str:
         from _ctypes import COMError
 
         import comtypes
 
         comtypes.CoInitialize()  # type: ignore[no-untyped-call]
         try:
-            return self._execute_uia(before_dispatch, allow_space)
+            return self._execute_uia(before_dispatch, allow_click)
         except (COMError, self._win_error, uia.UiaUnavailable):
             raise ControlError("The approved action could not be confirmed.") from None
         finally:
             comtypes.CoUninitialize()  # type: ignore[no-untyped-call]
 
     def _execute_uia(
-        self, before_dispatch: Callable[[str], None], allow_space: bool
+        self, before_dispatch: Callable[[str], None], allow_click: bool
     ) -> str:
         provider = uia.WindowsProvider()
         element: Any = provider.from_handle(self.target.checkbox)
@@ -227,12 +206,18 @@ class WindowsControl:
                 "UI Automation could not confirm a safe focused checkbox."
             )
         pattern = element.GetCurrentPattern(10015)
+        if not pattern and not allow_click:
+            raise ControlError("The control does not support UIA Toggle.")
+        previous = self._checkbox_message(_BM_GETCHECK)
+        if previous not in (0, 1):
+            raise ControlError("The checkbox does not report a two-state value.")
         if pattern:
             toggle = pattern.QueryInterface(provider.library.IUIAutomationTogglePattern)
             before_dispatch("uia_toggle")
             toggle.Toggle()
-            return "uia_toggled"
-        if not allow_space:
-            raise ControlError("The control does not support UIA Toggle.")
-        before_dispatch("space")
-        return self._space()
+        else:
+            before_dispatch("checkbox_click")
+            self._checkbox_message(_BM_CLICK)
+        if self._checkbox_message(_BM_GETCHECK) != 1 - previous:
+            raise ControlError("The approved checkbox change could not be confirmed.")
+        return "confirmed_toggled"

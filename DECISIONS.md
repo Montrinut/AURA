@@ -198,3 +198,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The approved visual design uses Anuphan and IBM Plex Mono. The PWA must work without an external font host, and the service worker caches only exact public shell URLs. The design also called for hold-to-confirm buttons for approvals and emergency stop.
 - Decision: Bundle the fonts with the build through the devDependencies `@fontsource/anuphan` and `@fontsource/ibm-plex-mono` (Thai and Latin subsets only). The asset route accepts versioned `woff2` files as `font/woff2`, and the service worker precaches them. Approve, deny, and emergency stop use a visible two-step confirmation dialog instead of press-and-hold, so keyboard and screen-reader users follow the same path. Cancelling the dialog sends nothing.
 - Consequences: No third-party requests at runtime. The bundle gains about 0.15 MB of precached font files. A slower decision path for approvals is accepted as a safety trade-off. API, authentication, SSE, polling, and approval checks are unchanged.
+
+## ADR-029: Target native checkbox fallback and qualify stop acknowledgements
+- Status: accepted
+- Date: 2026-12-25
+- Context: Global keyboard injection can race a foreground change. Revoking a lease cannot recall a native action that has already crossed the dispatch guard.
+- Decision: Keep UIA Toggle first and replace the opt-in Space fallback with a bounded `BM_CLICK` addressed to the approved HWND. Check the native checkbox state before and after dispatch. Revoke ownership immediately on stop and report separately when the dispatched action is still running or its outcome could not be confirmed.
+- Consequences: Input is scoped to the approved native checkbox. Stop prevents future dispatch, and the host and phone can distinguish revocation from a known action outcome.

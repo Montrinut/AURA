@@ -23,6 +23,7 @@ STOPPED = {
     "owner": "HUMAN",
     "stopped": True,
     "accepted": True,
+    "action_unconfirmed": False,
 }
 
 
@@ -115,6 +116,23 @@ async def test_stop_runs_only_the_fixed_argument_list(
         (json.dumps({**STOPPED, "accepted": False}).encode(), 503, None),
         (json.dumps({**STOPPED, "owner": "AI"}).encode(), 503, None),
         (json.dumps({**STOPPED, "stopped": False}).encode(), 503, None),
+        (
+            json.dumps({**STOPPED, "action_unconfirmed": True}).encode(),
+            200,
+            "stopped_unconfirmed",
+        ),
+        (json.dumps({**STOPPED, "action_unconfirmed": "yes"}).encode(), 503, None),
+        (
+            json.dumps(
+                {
+                    key: value
+                    for key, value in STOPPED.items()
+                    if key != "action_unconfirmed"
+                }
+            ).encode(),
+            200,
+            "stopped_unconfirmed",
+        ),
         (b"not json", 503, None),
         (b"[]", 503, None),
         (subprocess.TimeoutExpired("x", 4), 503, None),

@@ -116,8 +116,8 @@ starts only from the owner's foreground console.
 ```powershell
 # 1. Focus a synthetic or intended checkbox within five seconds; print its handles.
 .\backend\.venv\Scripts\python.exe -m desktop_helper --identify-checkbox
-# 2. Approve exactly that window and checkbox. Add --allow-space-fallback only if
-#    the control lacks UIA Toggle and one Space key press is acceptable.
+# 2. Approve exactly that window and checkbox.
+#    Add --allow-checkbox-click-fallback to authorize the native click fallback.
 .\backend\.venv\Scripts\python.exe -m desktop_helper --start --approve-toggle <WINDOW> <CHECKBOX>
 ```
 
@@ -129,8 +129,9 @@ rules:
 - Any change in focus, window geometry, or the system's last-input time moves
   ownership to `HUMAN`. The helper never takes control back.
 - `takeover` and `stop` also set `HUMAN`; `stop` latches until a new helper run.
-- UIA Toggle is tried first. A Space key pair through `SendInput` is used only
-  with `--allow-space-fallback`, and never while a modifier or Space is held.
+- UIA Toggle is tried first. When Toggle is absent, the explicit
+  `--allow-checkbox-click-fallback` opt-in sends a bounded `BM_CLICK` to the
+  approved checkbox handle. Both paths verify the two-state checkbox result.
 - An audit line is flushed to disk before dispatch and again at completion
   (`%LOCALAPPDATA%\AURA\desktop-control.jsonl`). If the write fails, nothing is
   sent.
@@ -139,6 +140,7 @@ The host or a script can use `python -m desktop_helper --control state|stop`.
 A paired phone can call `POST /api/v1/desktop/stop` (Settings, "หยุดการควบคุมฉุกเฉิน");
 this exposes stop only, with no action or approval endpoint.
 
-Known limit: an operating-system call already committed to the provider cannot
-be recalled. The Space fallback was not exercised against a live foreground
-window in automated tests.
+An already dispatched Windows action may still complete after ownership is
+revoked. The host reply sets `action_unconfirmed` while the action is in
+progress or when its outcome could not be verified. The paired phone shows
+this distinction after stop.

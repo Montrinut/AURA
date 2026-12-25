@@ -14,7 +14,7 @@ router = APIRouter(prefix=API_PREFIX)
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
-def stop_helper() -> Literal["stopped", "inactive"]:
+def stop_helper() -> Literal["stopped", "stopped_unconfirmed", "inactive"]:
     """Invoke the bundled fixed stop client without granting other control operations."""
     try:
         result = subprocess.run(
@@ -41,7 +41,9 @@ def stop_helper() -> Literal["stopped", "inactive"]:
         and reply.get("stopped") is True
         and reply.get("owner") == "HUMAN"
     ):
-        return "stopped"
+        unconfirmed = reply.get("action_unconfirmed", True)
+        if type(unconfirmed) is bool:
+            return "stopped_unconfirmed" if unconfirmed else "stopped"
     raise HTTPException(status_code=503, detail="Desktop stop could not be confirmed.")
 
 

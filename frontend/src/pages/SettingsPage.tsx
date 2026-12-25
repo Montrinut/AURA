@@ -32,18 +32,18 @@ export function SettingsOverview({ data }: { data?: SettingsSnapshot }) {
   </div>
 }
 
-type StopResult = 'stopped' | 'inactive' | 'failed' | null
+type StopStatus = 'stopped' | 'stopped_unconfirmed' | 'inactive'
 
 export function SettingsPage({ api }: { api: AuraApi }) {
   const { data, failed, loading, refresh } = useSnapshot<SettingsSnapshot>(api, '/settings')
   const [confirming, setConfirming] = useState(false)
   const [stopping, setStopping] = useState(false)
-  const [stopResult, setStopResult] = useState<StopResult>(null)
+  const [stopResult, setStopResult] = useState<StopStatus | 'failed' | null>(null)
   async function stopDesktop() {
     setStopping(true)
     setStopResult(null)
     try {
-      const result = await api.mutate<{ status: 'stopped' | 'inactive' }>('POST', '/desktop/stop')
+      const result = await api.mutate<{ status: StopStatus }>('POST', '/desktop/stop')
       setStopResult(result.status)
     } catch {
       setStopResult('failed')
@@ -60,6 +60,8 @@ export function SettingsPage({ api }: { api: AuraApi }) {
         {stopping ? 'กำลังส่งคำสั่งหยุด…' : 'หยุดการควบคุมฉุกเฉิน'}
       </button>
       {stopResult === 'stopped' && <Note icon="check" role="status">ยกเลิกสิทธิ์ควบคุมเดสก์ท็อปแล้ว</Note>}
+      {stopResult === 'stopped_unconfirmed' && <Note role="status">
+        ยกเลิกสิทธิ์ควบคุมเดสก์ท็อปแล้ว คำสั่งเดิมอาจยังทำงานอยู่หรือยังยืนยันผลไม่ได้</Note>}
       {stopResult === 'inactive' && <Note role="status">ไม่มีตัวช่วยควบคุมที่เปิดใช้งาน</Note>}
       {stopResult === 'failed' && <Note tone="bad" role="alert">
         ยืนยันการหยุดไม่ได้ ให้ถือว่าการควบคุมยังทำงานอยู่ ลองใหม่หรือหยุดที่เครื่องโฮสต์</Note>}

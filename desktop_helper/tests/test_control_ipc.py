@@ -5,6 +5,7 @@ from threading import Event, Thread
 from uuid import uuid4
 
 import pytest
+
 from desktop_helper import control, ipc
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows named pipes")
@@ -45,7 +46,12 @@ def enabled() -> Iterator[tuple[str, str]]:
 
     def operate(command: control.Command) -> dict[str, str | bool]:
         seen.append(command)
-        return {"owner": "HUMAN", "stopped": command == "stop", "accepted": True}
+        return {
+            "owner": "HUMAN",
+            "stopped": command == "stop",
+            "accepted": True,
+            "action_unconfirmed": command == "stop",
+        }
 
     operate.seen = seen  # type: ignore[attr-defined]
     yield from _serve(operate)
@@ -66,6 +72,7 @@ def test_control_requests_are_inert_when_the_helper_has_no_controller(disabled):
             "owner": "NONE",
             "stopped": False,
             "accepted": False,
+            "action_unconfirmed": False,
         }
 
 
@@ -76,6 +83,7 @@ def test_control_requests_reach_the_controller_as_fixed_commands(enabled):
         "owner": "HUMAN",
         "stopped": True,
         "accepted": True,
+        "action_unconfirmed": True,
     }
     assert _ask(enabled, "takeover")["owner"] == "HUMAN"
 

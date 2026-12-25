@@ -5,6 +5,7 @@ from queue import Queue
 from threading import Event, Thread
 
 import pytest
+
 from desktop_helper import control, uia
 
 pytestmark = pytest.mark.skipif(
@@ -131,7 +132,7 @@ def test_uia_toggle_runs_once_after_pre_dispatch_audit(fixture, monkeypatch):
     monkeypatch.setattr(uia, "WindowsProvider", SyntheticFocus)
     calls: list[str] = []
     assert not _checked(fixture.checkbox)
-    assert native.execute(calls.append, False) == "uia_toggled"
+    assert native.execute(calls.append, False) == "confirmed_toggled"
     assert calls == ["uia_toggle"]
     assert _checked(fixture.checkbox)
 
@@ -163,3 +164,27 @@ def test_unfocused_checkbox_is_not_toggled(fixture):
     with pytest.raises(control.ControlError):
         native.execute(calls.append, False)
     assert calls == [] and not _checked(fixture.checkbox)
+
+
+def test_targeted_windows_click_toggles_only_the_named_checkbox(fixture):
+    from desktop_helper.windows_control import _BM_CLICK, WindowsControl
+
+    native = WindowsControl(fixture.host, fixture.checkbox)
+    assert not _checked(fixture.checkbox)
+    native._checkbox_message(_BM_CLICK)
+    assert _checked(fixture.checkbox)
+
+
+def test_unchanged_checkbox_is_not_reported_as_confirmed(fixture, monkeypatch):
+    from desktop_helper.windows_control import WindowsControl
+
+    native = WindowsControl(fixture.host, fixture.checkbox)
+
+    class SyntheticFocus(uia.WindowsProvider):
+        def focused(self):
+            return self.from_handle(fixture.checkbox)
+
+    monkeypatch.setattr(uia, "WindowsProvider", SyntheticFocus)
+    monkeypatch.setattr(native, "_checkbox_message", lambda message: 0)
+    with pytest.raises(control.ControlError, match="could not be confirmed"):
+        native.execute(lambda mechanism: None, False)

@@ -53,7 +53,7 @@ class Controller:
         self,
         target: Target,
         *,
-        allow_space: bool,
+        allow_click: bool,
         sample: Callable[[], Focus | None],
         action: Callable[[Callable[[str], None], bool], str],
         audit: Callable[[dict[str, object]], None],
@@ -61,7 +61,7 @@ class Controller:
         clock: Callable[[], float] = monotonic,
     ) -> None:
         self._target = target
-        self._allow_space = allow_space
+        self._allow_click = allow_click
         self._sample = sample
         self._action = action
         self._audit = audit
@@ -70,6 +70,7 @@ class Controller:
         self._lock = Lock()
         self._owner: Owner = "NONE"
         self._stopped = False
+        self._action_unconfirmed = False
         self._used = False
         self._armed = False
         self._approval = str(uuid4())
@@ -100,7 +101,8 @@ class Controller:
             if self._focus is None:
                 return False
             self._record(
-                "approved", fallback="space" if self._allow_space else "disabled"
+                "approved",
+                fallback="checkbox_click" if self._allow_click else "disabled",
             )
             now = self._clock()
             self._absolute_deadline = now + APPROVAL_SECONDS
@@ -148,6 +150,7 @@ class Controller:
                 "owner": self._owner,
                 "stopped": self._stopped,
                 "accepted": accepted,
+                "action_unconfirmed": self._action_unconfirmed,
             }
         if start:
             self._launch(self._execute)
@@ -164,17 +167,20 @@ class Controller:
             self._refresh()
             if self._owner != "AI":
                 raise ControlError("Ownership was revoked.")
+            self._action_unconfirmed = True
 
     def _execute(self) -> None:
         outcome = "failed_or_unconfirmed"
         try:
-            outcome = self._action(self._before_dispatch, self._allow_space)
+            outcome = self._action(self._before_dispatch, self._allow_click)
         except (ControlError, OSError):
             pass
         finally:
             with self._lock:
                 if self._owner == "AI":
                     self._owner = "NONE"
+                if outcome == "confirmed_toggled":
+                    self._action_unconfirmed = False
             try:
                 self._record("finished", outcome=outcome)
             except OSError:

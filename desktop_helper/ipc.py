@@ -231,7 +231,12 @@ def _serve_client(
             and (command := _REQUEST_CONTROLS.get(request)) is not None
         ):
             result = (
-                {"owner": "NONE", "stopped": False, "accepted": False}
+                {
+                    "owner": "NONE",
+                    "stopped": False,
+                    "accepted": False,
+                    "action_unconfirmed": False,
+                }
                 if operate is None
                 else operate(command)
             )
@@ -424,8 +429,14 @@ def query_control(command: control.Command) -> dict[str, object] | None:
             type(decoded.get(key)) is not bool
             for key in ("enabled", "stopped", "accepted")
         )
+        or (
+            "action_unconfirmed" in decoded
+            and type(decoded["action_unconfirmed"]) is not bool
+        )
     ):
         raise DesktopIpcError("The helper returned an invalid control response.")
+    # A helper from an earlier version may only acknowledge lease revocation.
+    decoded.setdefault("action_unconfirmed", bool(decoded["enabled"]))
     return cast(dict[str, object], decoded)
 
 

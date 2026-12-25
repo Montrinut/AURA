@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 import pytest
+
 from desktop_helper import control
 from desktop_helper.control import (
     APPROVAL_SECONDS,
@@ -17,7 +18,7 @@ FOCUS = Focus(last_input=100, geometry=(1, 2, 3, 4))
 
 
 class Harness:
-    def __init__(self, *, allow_space: bool = False) -> None:
+    def __init__(self, *, allow_click: bool = False) -> None:
         self.now = 1000.0
         self.focus: Focus | None = FOCUS
         self.records: list[dict[str, object]] = []
@@ -27,7 +28,7 @@ class Harness:
         self.launched = 0
         self.controller = Controller(
             TARGET,
-            allow_space=allow_space,
+            allow_click=allow_click,
             sample=lambda: self.focus,
             action=self._action,
             audit=self._audit,
@@ -44,11 +45,11 @@ class Harness:
         self.launched += 1
         run()
 
-    def _action(self, before_dispatch: Callable[[str], None], allow_space: bool) -> str:
+    def _action(self, before_dispatch: Callable[[str], None], allow_click: bool) -> str:
         before_dispatch("uia_toggle")
         self.before_native()
         self.dispatched.append("uia_toggle")
-        return "uia_toggled"
+        return "confirmed_toggled"
 
     def events(self) -> list[object]:
         return [record["event"] for record in self.records]
@@ -62,6 +63,7 @@ def test_default_owner_is_none_and_nothing_is_accepted():
         "owner": "NONE",
         "stopped": False,
         "accepted": True,
+        "action_unconfirmed": False,
     }
     assert harness.records == [] and harness.dispatched == []
 
@@ -97,7 +99,7 @@ def test_toggle_runs_once_with_audit_before_dispatch_then_releases_control():
     assert harness.controller.command("toggle")["accepted"] is True
     assert harness.dispatched == ["uia_toggle"]
     assert harness.events() == ["approved", "dispatch", "finished"]
-    assert harness.records[-1]["outcome"] == "uia_toggled"
+    assert harness.records[-1]["outcome"] == "confirmed_toggled"
     assert harness.controller.command("state")["owner"] == "NONE"
     assert harness.controller.command("toggle")["accepted"] is False
     assert harness.launched == 1
@@ -164,7 +166,12 @@ def test_stop_latches_and_blocks_arm_and_toggle():
     harness = Harness()
     harness.controller.arm()
     result = harness.controller.command("stop")
-    assert result == {"owner": "HUMAN", "stopped": True, "accepted": True}
+    assert result == {
+        "owner": "HUMAN",
+        "stopped": True,
+        "accepted": True,
+        "action_unconfirmed": False,
+    }
     assert harness.controller.command("toggle")["accepted"] is False
     assert harness.controller.command("state")["stopped"] is True
 
@@ -197,19 +204,40 @@ def test_revocation_while_the_audit_flushes_aborts_before_the_native_call():
     harness.controller.command("toggle")
     assert harness.dispatched == []
     assert harness.records[-1]["outcome"] == "failed_or_unconfirmed"
+    assert harness.controller.command("stop")["action_unconfirmed"] is False
+
+
+def test_stop_reports_dispatched_action_until_its_outcome_is_confirmed():
+    harness = Harness()
+    ctrl = harness.controller
+    assert ctrl.arm()
+
+    def stop_during_native_dispatch() -> None:
+        stopped = ctrl.command("stop")
+        assert stopped["owner"] == "HUMAN" and stopped["stopped"] is True
+        assert stopped["action_unconfirmed"] is True
+        assert ctrl.command("toggle")["accepted"] is False
+
+    harness.before_native = stop_during_native_dispatch
+    ctrl.command("toggle")
+    assert harness.dispatched == ["uia_toggle"]
+    assert ctrl.command("state")["action_unconfirmed"] is False
+    assert ctrl.command("state")["stopped"] is True
 
 
 def test_native_failure_is_recorded_and_releases_control():
     harness = Harness()
     harness.controller.arm()
 
-    def fail(before_dispatch: Callable[[str], None], allow_space: bool) -> str:
+    def fail(before_dispatch: Callable[[str], None], allow_click: bool) -> str:
+        before_dispatch("uia_toggle")
         raise ControlError("not confirmed")
 
     harness.controller._action = fail
     harness.controller.command("toggle")
     assert harness.records[-1]["outcome"] == "failed_or_unconfirmed"
     assert harness.controller.command("state")["owner"] == "NONE"
+    assert harness.controller.command("stop")["action_unconfirmed"] is True
 
 
 def test_audit_sink_appends_flushed_json_lines(tmp_path):
