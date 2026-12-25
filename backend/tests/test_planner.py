@@ -196,3 +196,108 @@ async def test_valid_reply_and_first_transport_failure_do_not_trigger_repair() -
     with pytest.raises(OllamaUnavailableError, match="Local Ollama unavailable"):
         await Planner(unavailable).plan("Hi", catalog=PlanCatalog())
     assert unavailable.calls == 1
+
+
+def _plan_json(**fields: object) -> str:
+    return json.dumps({"requires_clarification": False, **fields})
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "proposal",
+    [
+        {"intent": "chat", "requires_clarification": True, "reply": "Hello!"},
+        {
+            "intent": "system_status",
+            "requires_clarification": True,
+            "steps": [
+                {
+                    "id": "s1",
+                    "worker_hint": "auto",
+                    "tool": "get_system_status",
+                    "instruction": "Show CPU and RAM.",
+                }
+            ],
+        },
+    ],
+    ids=["chat-reply", "status-steps"],
+)
+async def test_contradictory_clarification_flag_is_cleared_without_repair(
+    proposal: dict[str, object],
+) -> None:
+    client = StubClient([json.dumps(proposal)])
+    catalog = PlanCatalog(tools=frozenset({PlanTool.SYSTEM_STATUS}))
+    result = await Planner(client).plan("Show status", catalog=catalog)
+    assert client.calls == 1
+    assert not result.requires_clarification
+    assert result.reply == proposal.get("reply") and len(result.steps) == len(
+        proposal.get("steps", ())  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "proposal",
+    [
+        # A real question stays a clarification and is not rewritten.
+        {
+            "intent": "clarification",
+            "requires_clarification": True,
+            "question": "Which?",
+        },
+        # Nothing to rescue: no reply, steps, or question.
+        {"intent": "chat", "requires_clarification": True},
+        # Other contradictions are still rejected.
+        {
+            "intent": "chat",
+            "requires_clarification": True,
+            "reply": "Hi",
+            "question": "Q?",
+        },
+        # The catalog still decides which tools exist.
+        {
+            "intent": "system_status",
+            "requires_clarification": True,
+            "steps": [
+                {
+                    "id": "s1",
+                    "worker_hint": "auto",
+                    "tool": "get_system_status",
+                    "instruction": "Show status.",
+                }
+            ],
+        },
+    ],
+    ids=["real-question", "empty", "reply-and-question", "tool-not-in-catalog"],
+)
+async def test_flag_cleanup_never_accepts_other_invalid_proposals(
+    proposal: dict[str, object],
+) -> None:
+    client = StubClient([json.dumps(proposal), json.dumps(proposal)])
+    result = await Planner(client).plan("Show status", catalog=PlanCatalog())
+    if proposal.get("question") == "Which?":
+        assert client.calls == 1 and result.question == "Which?"
+    else:
+        assert client.calls == 2
+        assert result.intent is PlanIntent.CLARIFICATION and not result.steps
+
+
+@pytest.mark.anyio
+async def test_repair_prompt_names_the_validation_problem_but_not_model_text() -> None:
+    seen: list[str] = []
+
+    class Recording(StubClient):
+        async def chat(self, messages, **kwargs):  # type: ignore[no-untyped-def]
+            seen.append(json.dumps(messages))
+            return await super().chat(messages, **kwargs)
+
+    bad = (
+        '{"intent":"chat","requires_clarification":false,"reply":"SECRET-MODEL-TEXT","steps":'
+        + json.dumps([step()])
+        + "}"
+    )
+    client = Recording([bad, _plan_json(intent="chat", reply="ok")])
+    result = await Planner(client).plan("Hi", catalog=CATALOG)
+    assert result.reply == "ok"
+    assert "A chat plan must contain only a reply" in seen[1]
+    assert "SECRET-MODEL-TEXT" not in seen[1]

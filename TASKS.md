@@ -307,6 +307,19 @@ their phase with the next free number.
 - verify: `cd backend; .venv\Scripts\python -m pytest tests/test_routing_fixtures.py`
 - notes: Includes 12 Thai and 12 English prompts with authored model-response recordings. Set `AURA_TEST_LIVE_ROUTING=1` and run the live pytest case with `-s -k live_ollama_routing` to report measured exact-match accuracy.
 
+### P2-06 Make the planner tolerate small-model flag errors
+- status: done
+- owner: claude
+- depends_on: P2-05
+- goal: Stop valid chat and system-status intents from falling back to the clarification question because the local model sets requires_clarification inconsistently.
+- files: backend/app/agents/planner.py, backend/tests/test_planner.py
+- acceptance:
+  - A proposal whose only contradiction is requires_clarification=true with a reply or steps and no question is accepted after the flag is cleared; every other invalid proposal is still rejected.
+  - The repair prompt names the validation problem. The system prompt states when to ask and gives three examples.
+  - Existing planner and routing-fixture tests pass; a live probe against the local model is recorded with its results.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_planner.py tests/test_routing_fixtures.py tests/test_chat.py`
+- notes: Found when the owner's chat answered "สวัสดี" and "สถานะระบบ" with the clarification question. The live probe showed correct intents with the wrong flag. The normalisation does not touch the catalog, tool, or policy checks. Live probe on qwen3:1.7b over 10 Thai and English messages, 3 runs per prompt: the original prompt chose the right intent 19/30 times and passed validation first time 26/30; the shipped prompt (rule plus three JSON-shape examples) chose 30/30 and passed first time 30/30. Alternatives that added a language rule or removed the chat example scored worse (21/30 and 15/30). Replies matched the user's language 14/18 times, so Thai/English language drift on this small model remains; that was not fixed. The probe scripts were scratch files and are not in the repo.
+
 ## Phase 3 — Official CLI workers
 
 ### P3-01 Isolated workspace export
