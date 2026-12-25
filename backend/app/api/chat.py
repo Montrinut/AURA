@@ -17,6 +17,7 @@ from app.agents.orchestrator import (
     TurnResult,
 )
 from app.api.auth import API_PREFIX
+from app.db.models import Message
 from app.workers.ollama import OllamaResponseError, OllamaUnavailableError
 
 router = APIRouter(prefix=f"{API_PREFIX}/conversations")
@@ -59,6 +60,20 @@ class MessageView(BaseModel):
     role: str
     content: str
     created_at: datetime
+    task_id: UUID | None = None
+
+
+def _message_view(row: Message) -> MessageView:
+    """Expose the task a user turn queued; the stored response stays private."""
+    stored = row.response_json or {}
+    raw = stored.get("task_id") if row.role == "user" else None
+    return MessageView(
+        id=row.id,
+        role=row.role,
+        content=row.content,
+        created_at=row.created_at,
+        task_id=UUID(raw) if isinstance(raw, str) else None,
+    )
 
 
 def _chat(request: Request) -> ChatOrchestrator:
@@ -104,7 +119,7 @@ def history(
             status_code=404, detail="The conversation does not exist."
         ) from None
     response.headers["Cache-Control"] = "no-store"
-    return [MessageView.model_validate(row) for row in rows]
+    return [_message_view(row) for row in rows]
 
 
 @router.post("/{conversation_id}/messages")

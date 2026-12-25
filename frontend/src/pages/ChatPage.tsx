@@ -1,13 +1,51 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type AuraApi } from '../api'
-import { formatTime } from '../components/task-data'
+import { formatTime, stateLabels, stateStyle, terminalStates, type TaskDetail } from '../components/task-data'
+import { ToolOutputView, parseToolOutputs } from '../components/task-result'
 import { Icon } from '../components/icons'
-import { Note, Skeleton, useMediaQuery } from '../components/ui'
+import { Badge, Loading, Note, Skeleton, useMediaQuery } from '../components/ui'
 
 interface Conversation { id: string; title: string }
-interface Message { id: string; role: string; content: string; created_at: string }
+interface Message { id: string; role: string; content: string; created_at: string; task_id?: string | null }
 interface Turn { task_id: string | null }
 type Worker = 'auto' | 'local'
+
+const POLL_MS = 1500
+const POLL_LIMIT = 40
+
+/** Shows a queued task's outcome inside the chat; it follows the task until it ends. */
+function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; onOpenTask: (id: string) => void }) {
+  const [task, setTask] = useState<TaskDetail | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let attempts = 0
+    const load = () => {
+      attempts += 1
+      void api.get<TaskDetail>(`/tasks/${encodeURIComponent(taskId)}`, controller.signal).then(data => {
+        if (controller.signal.aborted) return
+        setTask(data)
+        setFailed(false)
+        if (!terminalStates.has(data.state) && attempts < POLL_LIMIT) timer = setTimeout(load, POLL_MS)
+      }, () => { if (!controller.signal.aborted) setFailed(true) })
+    }
+    load()
+    return () => { controller.abort(); if (timer) clearTimeout(timer) }
+  }, [api, taskId])
+
+  const outputs = task?.state === 'SUCCEEDED' ? parseToolOutputs(task.result) : []
+  const style = task ? stateStyle(task.state) : null
+  return <div className="res" aria-live="polite">
+    {!task && !failed && <Loading>กำลังโหลดผลลัพธ์…</Loading>}
+    {failed && !task && <p className="muted">โหลดสถานะงานไม่สำเร็จ ดูได้ที่หน้างาน</p>}
+    {task && style && !terminalStates.has(task.state) && <Loading>{stateLabels[task.state] ?? task.state}…</Loading>}
+    {task && style && terminalStates.has(task.state) && task.state !== 'SUCCEEDED' &&
+      <Badge tone={style.tone} icon={style.icon}>{stateLabels[task.state] ?? task.state}</Badge>}
+    {outputs.map((output, index) => <ToolOutputView key={index} output={output} />)}
+    <button className="btn" onClick={() => onOpenTask(taskId)}>ดูรายละเอียดงาน</button>
+  </div>
+}
 
 export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: string) => void }) {
   const [conversations, setConversations] = useState<Conversation[]>([])
@@ -22,7 +60,6 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
   const [historyLoading, setHistoryLoading] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [retry, setRetry] = useState(0)
-  const [taskId, setTaskId] = useState<string | null>(null)
   const inFlight = useRef(false)
   const wide = useMediaQuery('(min-width: 1100px)')
   const bottom = useRef<HTMLDivElement>(null)
@@ -76,7 +113,6 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
   function select(id: string) {
     setSelected(id)
     setMessages([])
-    setTaskId(null)
     setNotice('')
     setLoadError('')
     setHistoryLoading(true)
@@ -89,17 +125,15 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
     inFlight.current = true
     setPending(true)
     setNotice('')
-    setTaskId(null)
     if (unsent.current?.conversation !== selected || unsent.current.text !== text || unsent.current.worker !== worker) {
       unsent.current = { conversation: selected, text, worker, key: crypto.randomUUID() }
     }
     try {
-      const turn = await api.mutate<Turn>('POST', `/conversations/${encodeURIComponent(selected)}/messages`, {
+      await api.mutate<Turn>('POST', `/conversations/${encodeURIComponent(selected)}/messages`, {
         message: text, worker, idempotency_key: unsent.current.key,
       })
       unsent.current = null
       setDraft('')
-      setTaskId(turn.task_id)
       setLoadError('')
       setRefresh(current => current + 1)
     } catch (error) {
@@ -148,17 +182,16 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
         {!loading && !historyLoading && !messages.length && !loadError &&
           <div className="state"><Icon name="chat" /><b>{selected ? 'พิมพ์ข้อความเพื่อเริ่มคุย' : 'สร้างบทสนทนาเพื่อเริ่มคุย'}</b></div>}
         <ol>
-          {messages.map(message => <li key={message.id} className={`msg${message.role === 'user' ? ' me' : ''}`}
+          {messages.map((message, index) => <li key={message.id} className={`msg${message.role === 'user' ? ' me' : ''}`}
             data-role={message.role}>
             <header><strong>{message.role === 'user' ? 'คุณ' : 'AURA'}</strong>
               <time dateTime={message.created_at}>{formatTime(message.created_at)}</time></header>
             <p>{message.content}</p>
+            {message.role !== 'user' && messages[index - 1]?.task_id &&
+              <TaskCard api={api} taskId={messages[index - 1]!.task_id!} onOpenTask={onOpenTask} />}
           </li>)}
           {pending && <li className="msg" aria-hidden="true"><span className="dots"><i /><i /><i /></span></li>}
         </ol>
-        {taskId && <div className="toolbar" style={{ marginTop: 14, justifyContent: 'center' }}>
-          <button className="btn fill" onClick={() => onOpenTask(taskId)}>ดูงานที่สร้าง</button>
-        </div>}
         <div ref={bottom} className="end" />
       </section>
       <form className="comp" onSubmit={event => void send(event)}>

@@ -1,0 +1,44 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { ToolOutputView, parseToolOutputs } from './task-result'
+
+const status = {
+  details: { steps: [{ tool: 'get_system_status', output: {
+    cpu_percent: 18.3, ram_total_bytes: 16 * 1024 ** 3, ram_available_bytes: 4 * 1024 ** 3,
+    nvidia_gpus: [{ index: 0, utilization_percent: 85, memory_total_mib: 4096, memory_used_mib: 1511 }],
+    battery: { percent: 37, power_plugged: false },
+  } }] },
+}
+
+describe('task result view', () => {
+  it('shows CPU, RAM and GPU as meters with real values', () => {
+    const html = ToolOutputView({ output: parseToolOutputs(status)[0]! })
+    const text = renderToStaticMarkup(html)
+    expect(text).toContain('CPU')
+    expect(text).toContain('18%')
+    expect(text).toContain('12.0/16.0 GB')
+    expect(text).toContain('VRAM 1511/4096 MiB')
+    expect(text.match(/role="meter"/g)).toHaveLength(3)
+  })
+
+  it('marks missing readings unknown instead of zero', () => {
+    const [output] = parseToolOutputs({ details: { steps: [{ tool: 'get_system_status', output: {
+      cpu_percent: null, ram_total_bytes: null, ram_available_bytes: null, nvidia_gpus: null,
+    } }] } })
+    const text = renderToStaticMarkup(ToolOutputView({ output: output! }))
+    expect(text).toContain('ไม่ทราบ')
+    expect(text).not.toContain('role="meter"')
+  })
+
+  it('lists project entries and reports unrecognised output honestly', () => {
+    const files = parseToolOutputs({ details: { steps: [{ tool: 'list_project_files', output: {
+      entries: [{ name: 'src', kind: 'directory' }, { name: 'a.txt', kind: 'file' }], truncated: true,
+    } }] } })
+    const text = renderToStaticMarkup(ToolOutputView({ output: files[0]! }))
+    expect(text).toContain('src/')
+    expect(text).toContain('a.txt')
+    expect(text).toContain('แสดงเฉพาะส่วนแรก')
+    expect(parseToolOutputs({ details: { steps: [{ tool: 'other', output: {} }] } })[0]).toEqual({ kind: 'unknown', tool: 'other' })
+    expect(parseToolOutputs(null)).toEqual([])
+  })
+})

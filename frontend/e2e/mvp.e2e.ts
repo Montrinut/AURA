@@ -27,7 +27,12 @@ test('paired Chat persists bilingual messages and assigns a local task', async (
   await page.getByLabel('ตัวประมวลผล').selectOption('local')
   await composer.fill('Show system status')
   await page.getByRole('button', { name: 'ส่งข้อความ' }).click()
-  await page.getByRole('button', { name: 'ดูงานที่สร้าง' }).click()
+  // The outcome appears in the chat itself, without opening the task.
+  const reply = page.getByRole('listitem').filter({ hasText: 'ส่งงานเข้าคิว' }).or(
+    page.getByRole('listitem').filter({ hasText: 'queued' }))
+  await expect(reply.getByRole('meter', { name: 'CPU' })).toBeVisible()
+  await expect(reply.getByRole('meter', { name: 'RAM' })).toBeVisible()
+  await reply.getByRole('button', { name: 'ดูรายละเอียดงาน' }).click()
   const detail = page.getByRole('region', { name: 'รายละเอียดงาน' })
   await expect(detail.getByRole('heading', { name: 'Show system status' })).toBeVisible()
   await expect(detail.getByText('เสร็จแล้ว', { exact: true })).toBeVisible()

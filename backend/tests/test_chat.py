@@ -314,6 +314,12 @@ async def test_action_turn_queues_once_and_streams_actual_local_result(
     detail = (await http.get(f"/api/v1/tasks/{task_id}")).json()
     assert detail["conversation_id"] == identifier and detail["result"]["mock"] is False
     assert detail["result"]["details"]["steps"][0]["output"]["cpu_percent"] == 12.5
+    history = (await http.get(url)).json()
+    assert [(row["role"], row["task_id"]) for row in history] == [
+        ("user", task_id),
+        ("assistant", None),
+    ]
+    assert "response_json" not in history[0]
     engine = create_sqlite_engine(settings.data_dir / DATABASE_FILENAME)
     try:
         with Session(engine) as session:

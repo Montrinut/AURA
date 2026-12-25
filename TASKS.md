@@ -523,6 +523,19 @@ their phase with the next free number.
 - verify: `cd frontend; npm test; npm run build; npx playwright test`, then `cd backend; .venv\Scripts\python -m pytest`
 - notes: New devDependencies @fontsource/anuphan and @fontsource/ibm-plex-mono are bundled by Vite so the PWA needs no external font host. The bundle route and service worker precache accept versioned woff2 files (served as font/woff2). Hold-to-confirm was replaced by a visible two-step dialog (ADR-028). Real iPhone home-screen installation and the owner's visual review were not run; screenshots covered 360, 390, 700, and 1280 px in both themes using headless Chromium.
 
+### P4-10 Show task results inside chat
+- status: done
+- owner: claude
+- depends_on: P4-09, P2-04
+- goal: When a chat turn queues a local task, show the task's outcome in the chat itself (CPU/RAM/GPU meters or the project file list) instead of only "queued".
+- files: backend/app/api/chat.py, backend/tests/test_chat.py, frontend/src/components/task-result.tsx, frontend/src/components/task-result.test.tsx, frontend/src/pages/ChatPage.tsx, frontend/src/index.css, frontend/e2e/mvp.e2e.ts
+- acceptance:
+  - Message history exposes `task_id` on the user turn that queued a task; the stored response JSON stays private.
+  - The assistant reply that follows shows progress, then the result, and a button to the full task page; history reloads show the same card.
+  - Missing readings show "ไม่ทราบ", never 0; unrecognised output says so instead of guessing.
+- verify: `cd backend; .venv\Scripts\python -m pytest tests/test_chat.py`, then `cd frontend; npm test; npm run build; npx playwright test`
+- notes: No new dependency, no schema migration (task id is read from the stored turn response). The card polls the task every 1.5 s, at most 40 times. The Tasks detail page still shows the raw result unchanged.
+
 ## Phase 5 — Adaptive scheduling
 
 ### P5-01 Monitor and worker signals
