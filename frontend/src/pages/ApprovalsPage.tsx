@@ -1,9 +1,29 @@
+import { useEffect, useState, type ReactNode } from 'react'
 import { formatTime, type Approval } from '../components/task-data'
+import { Icon } from '../components/icons'
+import { Badge, ConfirmDialog } from '../components/ui'
 
 export type Decision = 'approve' | 'deny'
 
 export function decisionBody(approval: Approval, decision: Decision) {
   return { scope_hash: approval.scope_hash, decision }
+}
+
+/** Known scope keys get a Thai label. Unknown keys always show their raw name. */
+const scopeLabels: Record<string, string> = {
+  tool: 'เครื่องมือ', action: 'การกระทำ', worker: 'ตัวประมวลผล', files: 'ไฟล์', paths: 'พาธ',
+  path: 'พาธ', project: 'โปรเจกต์', project_id: 'โปรเจกต์', workspace: 'เวิร์กสเปซ', task: 'งาน',
+  goal: 'เป้าหมาย', mock: 'จำลอง',
+}
+
+function scopeValue(value: unknown): ReactNode {
+  if (value === null || value === undefined) return 'ไม่มี'
+  if (typeof value === 'boolean') return value ? 'ใช่' : 'ไม่'
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  if (Array.isArray(value) && value.every(item => ['string', 'number', 'boolean'].includes(typeof item))) {
+    return value.length ? value.map(String).join(', ') : 'ว่าง'
+  }
+  return <span className="mono">{JSON.stringify(value)}</span>
 }
 
 export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
@@ -12,25 +32,62 @@ export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
   onDecision: (approval: Approval, decision: Decision) => Promise<void>
   onOpen: (id: string) => void
 }) {
-  const expired = Date.parse(approval.expires_at) <= Date.now()
-  return <article className="panel workspace-panel approval-card">
-    <div className="screen-toolbar">
+  const [now, setNow] = useState(() => Date.now())
+  const [confirming, setConfirming] = useState<Decision | null>(null)
+  const expired = Date.parse(approval.expires_at) <= now
+  useEffect(() => {
+    if (expired) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [expired, approval.expires_at])
+  const approving = confirming === 'approve'
+
+  return <article className={`ap${expired ? ' dead' : ''}`} aria-label="คำขออนุมัติ">
+    <header>
       <h2>คำขออนุมัติ</h2>
-      <button className="secondary-button" onClick={() => onOpen(approval.task_id)}>ดูงานนี้</button>
+      {expired ? <Badge tone="off" icon="clock">หมดอายุ</Badge> : <Badge tone="need" icon="clock">รอคุณตัดสินใจ</Badge>}
+    </header>
+    <div>
+      <dl className="kv">
+        <dt>รหัสงาน</dt><dd className="mono">{approval.task_id}</dd>
+        <dt>หมดอายุ</dt><dd>{formatTime(approval.expires_at)}</dd>
+        <dt>แฮชขอบเขต</dt><dd><code>{approval.scope_hash}</code></dd>
+      </dl>
+      <div>
+        <h3>ขอบเขตที่ขออนุมัติ</h3>
+        <dl className="scope">
+          {Object.entries(approval.scope_json).map(([key, value]) => <div key={key}>
+            <dt>{scopeLabels[key] ?? key}</dt><dd>{scopeValue(value)}</dd>
+          </div>)}
+        </dl>
+        <details open><summary>JSON ขอบเขตแบบเต็ม</summary>
+          <pre>{JSON.stringify(approval.scope_json, null, 2)}</pre></details>
+      </div>
+      {expired && <p role="status" className="muted">คำขอนี้หมดอายุแล้ว</p>}
+      <div className="acts">
+        <button className="btn go" disabled={pending || expired} onClick={() => setConfirming('approve')}>
+          <Icon name="check" />อนุมัติขอบเขตนี้
+        </button>
+        <button className="btn bad" disabled={pending || expired} onClick={() => setConfirming('deny')}>ปฏิเสธ</button>
+        <button className="link" onClick={() => onOpen(approval.task_id)}>ดูงานนี้</button>
+      </div>
     </div>
-    <dl className="scope-metadata">
-      <dt>รหัสงาน</dt><dd>{approval.task_id}</dd>
-      <dt>หมดอายุ</dt><dd>{formatTime(approval.expires_at)}</dd>
-      <dt>แฮชขอบเขต</dt><dd><code>{approval.scope_hash}</code></dd>
-    </dl>
-    <h3>ขอบเขตที่ขออนุมัติ</h3>
-    <pre>{JSON.stringify(approval.scope_json, null, 2)}</pre>
-    {expired && <p role="status" className="muted">คำขอนี้หมดอายุแล้ว</p>}
-    <div className="approval-actions">
-      <button className="secondary-button" disabled={pending || expired}
-        onClick={() => void onDecision(approval, 'deny')}>ปฏิเสธ</button>
-      <button className="primary-button" disabled={pending || expired}
-        onClick={() => void onDecision(approval, 'approve')}>อนุมัติขอบเขตนี้</button>
-    </div>
+    {confirming && <ConfirmDialog
+      title={approving ? 'ยืนยันการอนุมัติ' : 'ยืนยันการปฏิเสธ'}
+      tone={approving ? 'fill' : 'bad'}
+      confirmLabel={approving ? 'ยืนยันอนุมัติ' : 'ยืนยันปฏิเสธ'}
+      cancelLabel="ยังไม่สั่ง ย้อนกลับ"
+      busy={pending}
+      confirmDisabled={expired}
+      onCancel={() => setConfirming(null)}
+      onConfirm={() => {
+        void onDecision(approval, confirming).finally(() => setConfirming(null))
+      }}>
+      <p className="muted">
+        {approving ? 'งานจะเริ่มทำตามขอบเขตที่แสดงอยู่เท่านั้น' : 'งานนี้จะไม่ถูกดำเนินการ'}
+      </p>
+      <p className="dim mono" style={{ marginTop: 10 }}>{approval.scope_hash.slice(0, 16)}…</p>
+      {expired && <p role="alert" className="muted">คำขอนี้หมดอายุแล้ว ยังไม่ได้สั่ง</p>}
+    </ConfirmDialog>}
   </article>
 }

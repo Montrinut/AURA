@@ -1,7 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type AuraApi } from '../api'
-import { formatTime, stateLabels, terminalStates, uniqueTasks, workerName, type TaskDetail, type TaskSummary } from '../components/task-data'
+import { formatTime, stateLabels, stateStyle, terminalStates, uniqueTasks, workerName, type StateGroup, type TaskDetail, type TaskSummary } from '../components/task-data'
 import { followTaskEvents, type Connection, type TaskEvent } from '../components/task-stream'
+import { Icon } from '../components/icons'
+import { Badge, Bar, Note, Skeleton } from '../components/ui'
+
+const connectionClass: Record<Connection, string> = {
+  connecting: 'wait', live: 'live', reconnecting: 'wait', closed: 'end', failed: 'bad',
+}
+const groups: { id: StateGroup; title: string }[] = [
+  { id: 'need', title: 'รอคุณตัดสินใจ' },
+  { id: 'active', title: 'กำลังเดินอยู่' },
+  { id: 'done', title: 'จบแล้ว' },
+]
+
+export function StateBadge({ state }: { state: string }) {
+  const style = stateStyle(state)
+  return <Badge tone={style.tone} icon={style.icon}>{stateLabels[state] ?? state}</Badge>
+}
 
 const streamLabels: Record<Connection, string> = {
   connecting: 'กำลังเชื่อมต่อเหตุการณ์', live: 'กำลังรับเหตุการณ์',
@@ -50,24 +66,24 @@ function TaskSubmissionForm({ api, onOpen }: { api: AuraApi; onOpen: (id: string
     }
   }
 
-  return <form className="panel workspace-panel composer" aria-labelledby="task-submission-title"
+  return <form className="new" aria-labelledby="task-submission-title"
     onSubmit={event => void submit(event)}>
-    <h2 id="task-submission-title">สร้างงานจำลอง</h2>
-    <p className="muted" id="task-submission-help">งานจำลองจะเริ่มเมื่อคุณอนุมัติขอบเขตงาน</p>
+    <h2 id="task-submission-title">สร้างงานจำลอง <Badge tone="mock">จำลอง</Badge></h2>
+    <p className="dim" id="task-submission-help">งานจำลองจะเริ่มเมื่อคุณอนุมัติขอบเขตงาน</p>
     <label className="field-label">เป้าหมายงาน
       <textarea rows={2} value={draft} maxLength={8000} disabled={pending}
         aria-describedby="task-submission-help" onChange={event => setDraft(event.target.value)} />
     </label>
-    {error && <p className="feedback" role="alert">{error}</p>}
-    <div className="screen-toolbar">
-      <button className="primary-button" type="submit" disabled={pending || !draft.trim()}>
+    {error && <Note tone="bad" role="alert">{error}</Note>}
+    <div className="toolbar">
+      <button className="btn fill" type="submit" disabled={pending || !draft.trim()}>
         {pending ? 'กำลังส่งงาน…' : 'ส่งงานเพื่อขออนุมัติ'}
       </button>
     </div>
   </form>
 }
 
-export function TasksPage({ api, onOpen }: { api: AuraApi; onOpen: (id: string) => void }) {
+export function TasksPage({ api, onOpen, selectedId }: { api: AuraApi; onOpen: (id: string) => void; selectedId?: string | null }) {
   const [tasks, setTasks] = useState<TaskSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -95,22 +111,24 @@ export function TasksPage({ api, onOpen }: { api: AuraApi; onOpen: (id: string) 
     return () => { controller.abort(); clearTimeout(timer) }
   }, [api, attempt])
 
-  return <section className="screen-stack" aria-label="รายการงาน">
+  return <section className="stack" aria-label="รายการงาน">
     <TaskSubmissionForm api={api} onOpen={onOpen} />
-    {loading && <p className="muted" role="status">กำลังโหลดงาน…</p>}
-    {error && <div role="alert" className="feedback">โหลดรายการงานไม่สำเร็จ <button className="secondary-button"
-      onClick={() => setAttempt(n => n + 1)}>ลองใหม่</button></div>}
-    {!loading && !error && tasks.length === 0 && <div className="panel workspace-panel"><p className="muted">ยังไม่มีงาน</p></div>}
-    <ul className="task-list">
-      {tasks.map(task => <li key={task.id}>
-        <button className="panel task-row" onClick={() => onOpen(task.id)}>
-          <span><strong>{task.goal}</strong><span className="muted row-meta">
-            {workerName(task.requested_worker)} · {formatTime(task.created_at)}
-          </span></span>
-          <span className="state-badge">{stateLabels[task.state] ?? task.state}</span>
-        </button>
-      </li>)}
-    </ul>
+    {loading && <div role="status" className="stack"><span className="sr">กำลังโหลดงาน…</span><Skeleton lines={1} tag /><Skeleton lines={1} tag /></div>}
+    {error && <Note tone="bad" role="alert" action={<button className="btn"
+      onClick={() => setAttempt(n => n + 1)}>ลองใหม่</button>}>โหลดรายการงานไม่สำเร็จ</Note>}
+    {!loading && !error && tasks.length === 0 && <div className="state"><Icon name="tasks" /><b>ยังไม่มีงาน</b></div>}
+    {groups.map(group => {
+      const rows = tasks.filter(task => stateStyle(task.state).group === group.id)
+      return rows.length > 0 && <div className="group" key={group.id}>
+        <h2>{group.title}<span>{rows.length}</span></h2>
+        <ul>{rows.map(task => <li key={task.id}>
+          <button className="row" aria-current={task.id === selectedId} onClick={() => onOpen(task.id)}>
+            <span><b>{task.goal}</b><StateBadge state={task.state} /></span>
+            <span className="dim">{workerName(task.requested_worker)} · {formatTime(task.created_at)}</span>
+          </button>
+        </li>)}</ul>
+      </div>
+    })}
   </section>
 }
 
@@ -163,45 +181,51 @@ export function DetailPage({ api, taskId, onBack }: { api: AuraApi; taskId: stri
   const progress = [...events].reverse().find(event => event.type === 'task.progress' &&
     typeof event.data.percent === 'number' && event.data.percent >= 0 && event.data.percent <= 100)
   const summary = detail?.result?.summary
-  return <div className="screen-stack">
-    <div className="screen-toolbar">
-      <button className="secondary-button" onClick={onBack}>กลับไปรายการงาน</button>
-      <span className="muted" role="status">{streamLabels[connection]}</span>
-      {connection === 'failed' && <button className="secondary-button" onClick={() => setReconnect(n => n + 1)}>เชื่อมต่อใหม่</button>}
+  return <div className="stack in">
+    <div className="toolbar">
+      <button className="back" onClick={onBack}><Icon name="back" />กลับไปรายการงาน</button>
+      <span className={`conn ${connectionClass[connection]}`} role="status">{streamLabels[connection]}</span>
+      {connection === 'failed' && <button className="btn" onClick={() => setReconnect(n => n + 1)}>เชื่อมต่อใหม่</button>}
     </div>
-    {error && <p role="alert" className="feedback">{error} <button className="secondary-button" onClick={() => {
+    {error && <Note tone="bad" role="alert" action={<button className="btn" onClick={() => {
       setError(''); setRefresh(n => n + 1)
-    }}>โหลดใหม่</button></p>}
-    {detail && <section className="panel workspace-panel" aria-label="รายละเอียดงาน">
-      <span className="state-badge">{stateLabels[detail.state] ?? detail.state}</span>
-      <h2 className="task-goal">{detail.goal}</h2>
-      <p className="muted">{workerName(detail.requested_worker)} · {formatTime(detail.created_at)}</p>
-      {detail.deadline && <p className="muted">กำหนดเวลา {formatTime(detail.deadline)}</p>}
+    }}>โหลดใหม่</button>}>{error}</Note>}
+    {detail && <section className="det" aria-label="รายละเอียดงาน">
+      <div className="tags">
+        <StateBadge state={detail.state} />
+        {detail.requested_worker === 'mock' && <Badge tone="mock">จำลอง</Badge>}
+      </div>
+      <h2 className="goal">{detail.goal}</h2>
+      <dl className="facts">
+        <div><dt>ตัวประมวลผล</dt><dd>{workerName(detail.requested_worker)}</dd></div>
+        <div><dt>สร้างเมื่อ</dt><dd>{formatTime(detail.created_at)}</dd></div>
+        {detail.deadline && <div><dt>กำหนดเวลา</dt><dd>{formatTime(detail.deadline)}</dd></div>}
+      </dl>
       {progress && <div className="task-progress">
-        <label>ความคืบหน้า {String(progress.data.percent)}% {progress.data.mock === true && '(จำลอง)'}
-          <progress max={100} value={Number(progress.data.percent)} /></label>
+        <div className="lab"><span>ความคืบหน้า {String(progress.data.percent)}% {progress.data.mock === true && '(จำลอง)'}</span></div>
+        <Bar value={Number(progress.data.percent)} label="ความคืบหน้า" />
       </div>}
-      {detail.result && <section className="result-panel">
+      {detail.result && <section className="card">
         <h3>ผลลัพธ์ {detail.result.mock === true && '(จำลอง)'}</h3>
         {typeof summary === 'string' && <p>{summary}</p>}
         <details><summary>ข้อมูลผลลัพธ์</summary><pre>{JSON.stringify(detail.result, null, 2)}</pre></details>
       </section>}
       {!terminalStates.has(detail.state) && detail.state !== 'CANCEL_REQUESTED' &&
-        <button className="secondary-button" disabled={busy} onClick={() => void cancel()}>
+        <div className="toolbar"><button className="btn bad" disabled={busy} onClick={() => void cancel()}>
           {busy ? 'กำลังส่งคำขอ…' : 'ขอยกเลิกงาน'}
-        </button>}
+        </button></div>}
     </section>}
-    {!detail && !error && <p role="status" className="muted">กำลังโหลดรายละเอียด…</p>}
-    <section className="panel workspace-panel">
+    {!detail && !error && <div role="status" className="stack"><span className="sr">กำลังโหลดรายละเอียด…</span><Skeleton lines={3} tag /></div>}
+    <section className="card">
       <h2>เหตุการณ์ของงาน</h2>
       {!events.length && <p className="muted">ยังไม่ได้รับเหตุการณ์</p>}
-      <ol className="event-list">{events.map(event => <li key={event.id}>
-        <span className="muted">#{event.id}</span>
+      <ol className="tl" style={{ marginTop: 14 }}>{events.map(event => <li key={event.id}>
         <div>{event.type === 'task.progress'
           ? `ความคืบหน้า ${String(event.data.percent ?? '—')}% ${event.data.mock === true ? '(จำลอง)' : ''}`
           : stateLabels[String(event.data.state)] ?? event.type}
-          {typeof event.data.reason === 'string' && <p className="muted">{event.data.reason}</p>}
+          {typeof event.data.reason === 'string' && <small>{event.data.reason}</small>}
         </div>
+        <small className="mono">#{event.id}</small>
       </li>)}</ol>
     </section>
   </div>

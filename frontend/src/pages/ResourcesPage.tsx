@@ -1,5 +1,7 @@
 import { Fragment } from 'react'
 import type { AuraApi } from '../api'
+import { Icon } from '../components/icons'
+import { Badge, Bar, Note, Skeleton, type Tone } from '../components/ui'
 import { healthLabels, quotaLabels, unknown, useSnapshot, workerNames, type Metrics, type WorkerSnapshot } from './dashboard-data'
 
 const units = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 1 })
@@ -20,15 +22,16 @@ function MemoryReading({ label, used, total }: { label: string; used: number | n
 }
 
 function Metric({ label, value, detail }: { label: string; value: number | null; detail?: string }) {
-  return <div className="metric">
-    <dt>{label}</dt>
-    <dd>
-      <span className={value === null ? 'muted' : 'metric-value'}>
-        {value === null ? unknown : detail ?? `${units.format(value)}%`}
-      </span>
-      {value !== null && <meter min={0} max={100} value={value}
-        aria-label={label} aria-valuetext={`${units.format(value)}%`} />}
-    </dd>
+  return <div className="meter">
+    <div className="lab">
+      <span>{label}</span>
+      {value === null
+        ? <strong className="na">{unknown}</strong>
+        : detail
+          ? <strong>{detail}</strong>
+          : <strong>{`${units.format(value)}%`}</strong>}
+    </div>
+    <Bar value={value} label={label} hot={value !== null && value >= 90} />
   </div>
 }
 
@@ -36,9 +39,9 @@ export function MetricsPanel({ data }: { data?: Metrics | null }) {
   const total = data?.ram_total_bytes
   const available = data?.ram_available_bytes
   const ramValid = nonnegative(total) && nonnegative(available) && available <= total
-  return <section className="panel workspace-panel" aria-labelledby="metrics-title">
+  return <section aria-labelledby="metrics-title">
     <h2 id="metrics-title">ทรัพยากรเครื่องโฮสต์</h2>
-    <dl className="metric-grid">
+    <div>
       <Metric label="CPU" value={percentage(data?.cpu_percent)} />
       <MemoryReading label="RAM" used={ramValid ? (total - available) / gibibyte : null}
         total={ramValid ? total / gibibyte : null} />
@@ -54,21 +57,24 @@ export function MetricsPanel({ data }: { data?: Metrics | null }) {
         <Metric label="GPU" value={null} />
         <MemoryReading label="VRAM" used={null} total={null} />
       </>}
-    </dl>
+    </div>
   </section>
 }
 
+const healthTone: Record<string, Tone> = {
+  available: 'ok', disabled: 'off', unavailable: 'bad', unknown: 'idle', auth_required: 'need', rate_limited: 'need',
+}
+
 export function WorkersPanel({ data }: { data?: WorkerSnapshot[] }) {
-  return <section className="panel workspace-panel" aria-labelledby="workers-title">
+  return <section aria-labelledby="workers-title">
     <h2 id="workers-title">สถานะตัวประมวลผล</h2>
-    {!data?.length ? <p className="muted">สถานะ {unknown}</p> : <ul className="dashboard-list">
+    {!data?.length ? <p className="muted">สถานะ {unknown}</p> : <ul className="list">
       {data.map(worker => <li key={worker.id}>
         <div>
-          <strong>{workerNames[worker.id] ?? worker.id}</strong>
-          {worker.mock && <span className="state-badge mock-badge">จำลอง</span>}
-          <p className="muted">โควตา {quotaLabels[worker.quota] ?? unknown}</p>
+          <b>{workerNames[worker.id] ?? worker.id}{worker.mock && <Badge tone="mock">จำลอง</Badge>}</b>
+          <p className="dim">โควตา {quotaLabels[worker.quota] ?? unknown}</p>
         </div>
-        <span className="state-badge">{healthLabels[worker.availability] ?? unknown}</span>
+        <Badge tone={healthTone[worker.availability] ?? 'idle'}>{healthLabels[worker.availability] ?? unknown}</Badge>
       </li>)}
     </ul>}
   </section>
@@ -78,17 +84,21 @@ export function ResourcesPage({ api }: { api: AuraApi }) {
   const metrics = useSnapshot<Metrics | null>(api, '/system/metrics')
   const workers = useSnapshot<WorkerSnapshot[]>(api, '/workers')
   const loading = metrics.loading || workers.loading
-  return <div className="screen-stack">
-    <div className="screen-toolbar">
-      {loading && <p role="status" className="muted">กำลังโหลดข้อมูลเครื่องโฮสต์…</p>}
-      <button className="secondary-button" disabled={loading} onClick={() => {
+  const first = loading && metrics.data === undefined && workers.data === undefined
+  return <div className="stack in">
+    <div className="toolbar">
+      <button className="btn" disabled={loading} onClick={() => {
         metrics.refresh()
         workers.refresh()
-      }}>อัปเดตข้อมูล</button>
+      }}><Icon name="refresh" />อัปเดตข้อมูล</button>
+      {loading && <span className="ld" role="status">กำลังโหลดข้อมูลเครื่องโฮสต์…</span>}
     </div>
     {(metrics.failed || workers.failed) &&
-      <p role="alert" className="feedback">โหลดข้อมูลบางส่วนไม่ได้ ลองอัปเดตอีกครั้ง</p>}
-    <MetricsPanel data={metrics.data} />
-    <WorkersPanel data={workers.data} />
+      <Note tone="bad" role="alert">โหลดข้อมูลบางส่วนไม่ได้ ลองอัปเดตอีกครั้ง</Note>}
+    {first ? <div className="duo"><Skeleton lines={4} /><Skeleton lines={3} /></div>
+      : <div className={`duo${loading ? ' refreshing' : ''}`}>
+        <section className="card"><MetricsPanel data={metrics.data} /></section>
+        <section className="card"><WorkersPanel data={workers.data} /></section>
+      </div>}
   </div>
 }

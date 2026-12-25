@@ -509,6 +509,20 @@ their phase with the next free number.
 - verify: `cd frontend; npx playwright test`
 - notes: The Tasks form submits mock work with approval required using the existing API. Retrying the same draft after losing a response reuses the task's idempotency key.
 
+### P4-09 PWA visual redesign
+- status: done
+- owner: claude
+- depends_on: P4-08
+- goal: Apply the approved visual design (design/AURA-DESIGN.md) to the PWA UI layer without changing API, auth, SSE, polling, or approval security checks.
+- files: frontend/src/, frontend/index.html, frontend/scripts/build-service-worker.mjs, frontend/e2e/mvp.e2e.ts, backend/app/api/pwa.py, backend/tests/test_pwa.py, design/
+- acceptance:
+  - Build, type check, unit tests, backend tests, and Playwright scenarios pass.
+  - Approval and emergency stop use a visible two-step confirmation; short taps never send a decision.
+  - Light and dark themes persist; no horizontal scroll at 360, 390, 700, and 1280 px; reduced motion disables animation.
+  - Unknown values read "ไม่ทราบ"; mock items stay labelled; no prototype data or controls remain.
+- verify: `cd frontend; npm test; npm run build; npx playwright test`, then `cd backend; .venv\Scripts\python -m pytest`
+- notes: New devDependencies @fontsource/anuphan and @fontsource/ibm-plex-mono are bundled by Vite so the PWA needs no external font host. The bundle route and service worker precache accept versioned woff2 files (served as font/woff2). Hold-to-confirm was replaced by a visible two-step dialog (ADR-028). Real iPhone home-screen installation and the owner's visual review were not run; screenshots covered 360, 390, 700, and 1280 px in both themes using headless Chromium.
+
 ## Phase 5 — Adaptive scheduling
 
 ### P5-01 Monitor and worker signals

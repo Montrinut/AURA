@@ -12,7 +12,7 @@ test('renders a real zero and keeps absent GPU and VRAM unknown', () => {
   expect(markup).toContain('0%')
   expect(markup).toContain('6 / 8 GiB')
   expect(markup.match(/ไม่ทราบ/g)).toHaveLength(2)
-  expect(markup.match(/<meter/g)).toHaveLength(2)
+  expect(markup.match(/role="meter"/g)).toHaveLength(2)
 })
 
 test('preserves partial GPU readings without inventing a VRAM value', () => {
@@ -23,7 +23,7 @@ test('preserves partial GPU readings without inventing a VRAM value', () => {
   expect(markup).toContain('NVIDIA GPU 0')
   expect(markup).toContain('25%')
   expect(markup).not.toContain('GiB')
-  expect(markup.match(/<meter/g)).toHaveLength(1)
+  expect(markup.match(/role="meter"/g)).toHaveLength(1)
 })
 
 test('labels the mock worker and does not substitute an unknown quota', () => {

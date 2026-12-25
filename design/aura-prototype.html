@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AURA</title>
+<meta name="claude:search" content="Interactive Thai-language prototype of AURA, a mobile-first control panel for a personal AI agent running on a home computer. Pair a device, chat, create mock tasks, review approval requests, watch host resources and use an emergency stop. Liquid glass look: translucent floating bars with an ink-black accent over a calm pale green ground, with springy motion, in light and dark modes, with bottom tabs on phones and a side rail on desktop. All data is sample data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3faf6,#12231a);--soft:light-dark(#1c4f3817,#c8f0da1c);--ink:light-dark(#10211a,#e8f1ec);--dim:light-dark(#3d4f45,#b4c6bb);--line:light-dark(#1c4f3830,#c8f0da2e);
+--acc:light-dark(#225e43,#a4dfbc);--onacc:light-dark(#ffffff,#0b2a1b);--field:light-dark(#225e43,#12281d);--ring:light-dark(#3b7a5c,#1f4531);
+--need:light-dark(#ffd05c,#f0c04c);--onneed:#2a1d00;--needsoft:light-dark(#fff3d1,#33290f);--needink:light-dark(#6b4700,#ffd97a);
+--pop:light-dark(#1c2a23,#edf5f0);--pop2:light-dark(#3a4b42,#ffffff);--onpop:light-dark(#ffffff,#14211a);--run:var(--pop);--runsoft:light-dark(#dde5e0,#33433a);--bad:light-dark(#a8241c,#ffb0a8);--badsoft:light-dark(#fdeae8,#3b1a17);--stop:light-dark(#c4211b,#d0372f);
+--mono:"IBM Plex Mono","Anuphan",monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* โหมดที่ผู้ใช้เลือกในแอป อยู่ที่ body เพื่อให้ชนะธีมของหน้าที่ครอบอยู่ */
+body[data-mode=light]{color-scheme:light!important}body[data-mode=dark]{color-scheme:dark!important}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Anuphan,"Noto Sans Thai",Thonburi,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--run);outline-offset:2px}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}h1{font-size:32px;line-height:1.25;font-weight:700}h2{font-size:20px;line-height:1.4;font-weight:600}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{height:100%;display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}
+.top{background:var(--field);color:#fff;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:21px;letter-spacing:.04em;margin-right:auto}
+.logo svg{width:30px;height:30px}
+.top button{height:44px;border:0;border-radius:22px;background:none;color:#fff;display:flex;align-items:center;gap:6px;padding:0 12px}
+.top button:hover{background:#ffffff1f}.top .proto{border:1px solid #ffffff66;height:36px;font-size:14px;position:relative}.top .proto::after{content:"";position:absolute;inset:-5px 0}
+.need{background:var(--need);color:var(--onneed);display:flex;align-items:center;gap:10px;padding:6px 8px 6px 16px;font-weight:600}
+.need a{margin-left:auto;flex:none;background:var(--onneed);color:#fff;border-radius:22px;min-height:44px;display:flex;align-items:center;padding:0 16px;text-decoration:none}
+.need p{padding-block:8px}
+main:focus-visible{outline:0}main{overflow-y:auto;overscroll-behavior:contain}
+.tabs{display:flex;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs a{flex:1;display:grid;justify-items:center;padding:7px 2px 8px;color:var(--dim);text-decoration:none;font-size:14px;line-height:1.35;font-weight:500}
+.tabs small{font-size:12px;font-weight:400}.tabs span:first-child{padding:3px 18px;border-radius:16px;display:flex}
+.tabs a[aria-current]{color:var(--acc);font-weight:700}.tabs a[aria-current] span:first-child{background:var(--acc);color:var(--onacc)}
+.rings{display:none}
+.app.solo{grid-template:minmax(0,1fr)/minmax(0,1fr)}.app.solo>:not(main){display:none}
+@media(min-width:900px){
+.app:not(.solo){grid-template:auto auto minmax(0,1fr)/232px minmax(0,1fr)}
+.app:not(.solo) .top{grid-area:1/1;flex-wrap:wrap;padding:20px 16px 12px}.logo{width:100%;font-size:26px;margin-bottom:8px}.logo svg{width:38px;height:38px}
+.tabs{grid-area:2/1/4/2;flex-direction:column;background:var(--field);border:0;padding:8px 12px;gap:4px;position:relative;overflow:hidden}
+.tabs a{flex:none;display:flex;align-items:center;gap:12px;color:#fff;padding:10px 12px;border-radius:14px;font-size:17px;position:relative;z-index:1}.tabs a:hover{background:#ffffff1a}
+.tabs span:first-child{padding:0}.tabs small{margin-left:auto;font-size:13px;color:#d3e6db}
+.tabs a[aria-current]{background:#fff;color:#1c4f38}.tabs a[aria-current] span:first-child{background:none;color:inherit}.tabs a[aria-current] small{color:#1c4f38}
+.rings{display:block;position:absolute;width:420px;left:-94px;bottom:-190px;stroke:var(--ring);fill:none;stroke-width:14}
+.need{grid-area:1/2;align-self:start;padding-inline:32px}.app:not(.solo) main{grid-area:1/2/4/3}.app.has:not(.solo) main{margin-top:56px}}
+</style>
+<svg class="sky" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="ga" cx=".5" cy=".5" r=".5"><stop offset="0" class="s1"/><stop offset="1" class="s0"/></radialGradient><radialGradient id="gb" cx=".5" cy=".5" r=".5"><stop offset="0" class="s2"/><stop offset="1" class="s0"/></radialGradient></defs><circle cx="820" cy="140" r="560" fill="url(#ga)"/><circle cx="150" cy="820" r="600" fill="url(#gb)"/></svg>
+<div class="app" id="app">
+<header class="top"><div class="logo"><svg viewBox="0 0 40 40" fill="none" stroke="#a4dfbc" stroke-width="3" aria-hidden="true"><circle cx="20" cy="20" r="18" opacity=".45"/><circle cx="20" cy="20" r="11.5" opacity=".8"/><circle cx="20" cy="20" r="5" fill="#fff" stroke="none"/></svg>AURA</div>
+<button class="proto" id="proto" data-a="demo">ต้นแบบ</button><button id="theme" data-a="theme"></button></header>
+<div class="need" id="banner" role="status" hidden></div>
+<main id="main" tabindex="-1"></main>
+<nav class="tabs" id="tabs" aria-label="เมนูหลัก"></nav>
+</div>
+<style>
+.page{padding:20px 16px 40px;max-width:1240px;margin:auto}
+@media(min-width:900px){.page{padding:32px 32px 56px}}
+@media(max-width:480px){.head h1{font-size:28px}.head h1 small{font-size:14px;margin-left:6px}.head .btn{padding-inline:14px;font-size:15px}.seg.seg label{padding-inline:10px;font-size:14px}.seg.seg{gap:0}}
+.head{display:flex;align-items:flex-end;flex-wrap:wrap;gap:4px 12px;margin-bottom:20px}.head h1 small{font-size:17px;font-weight:400;color:var(--dim);margin-left:8px}.head>:last-child:not(:first-child){margin-left:auto}
+.dim{color:var(--dim);font-size:14px}
+.btn{min-height:48px;border-radius:24px;border:1.5px solid var(--acc);background:none;color:var(--acc);font-weight:600;padding:6px 20px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;text-align:center}
+.btn:hover{background:var(--soft)}.btn.fill{background:var(--acc);color:var(--onacc)}.btn.fill:hover{filter:brightness(1.12)}
+.btn.bad{border-color:var(--bad);color:var(--bad)}.btn.stop{background:var(--stop);border-color:var(--stop);color:#fff}.btn.wide{width:100%}
+.btn:disabled,.hold:disabled{background:var(--soft)!important;border-color:var(--line)!important;color:var(--dim)!important;cursor:not-allowed;filter:none}
+.link{border:0;background:none;color:var(--acc);text-decoration:underline;text-underline-offset:4px;min-height:44px;padding:0 4px;font-size:15px}
+.field{width:100%;background:var(--bg);border:1.5px solid light-dark(#81948a,#5d7266);border-radius:14px;padding:11px 14px;min-height:48px}
+.card{border:1px solid var(--line);border-radius:20px;padding:20px}
+.badge{display:inline-flex;align-items:center;gap:6px;border-radius:14px;padding:2px 11px 2px 8px;font-size:14px;font-weight:600;white-space:nowrap}.badge .i{width:16px;height:16px;stroke-width:2.4}
+.b-idle,.b-off{background:var(--soft);color:var(--ink)}.b-off{color:var(--dim)}.b-run{background:var(--runsoft);color:var(--run)}.b-need{background:var(--need);color:var(--onneed)}.b-ok{background:var(--acc);color:var(--onacc)}.b-bad{background:var(--badsoft);color:var(--bad)}
+.b-mock{background:none;color:var(--needink);border:1.5px dashed currentColor;padding:1px 10px}
+.spin .i,.i.spin{animation:r 1.1s linear infinite}@keyframes r{to{transform:rotate(1turn)}}
+.state{display:grid;justify-items:center;text-align:center;gap:10px;padding:48px 20px;color:var(--dim)}.state b{color:var(--ink);font-size:18px}.state>.i{width:44px;height:44px;stroke-width:1.5}
+.sk{height:84px;border-radius:18px;background:var(--soft);margin-bottom:12px;animation:p 1.3s ease-in-out infinite alternate}@keyframes p{to{opacity:.45}}
+.note{display:flex;gap:10px;align-items:flex-start;border-radius:16px;padding:12px 16px;background:var(--soft)}.note>.i{margin-top:3px}.note.bad{background:var(--badsoft);color:var(--bad)}.note.warn{background:var(--needsoft);color:var(--needink)}.note .btn,.note .link{margin-left:auto;flex:none;color:inherit;border-color:currentColor}
+
+.pair{min-height:100%;background:var(--field);color:#fff;display:grid;align-content:end;position:relative;overflow:hidden}
+.pair>svg{position:absolute;width:max(150vw,900px);left:50%;top:27%;transform:translate(-50%,-50%);fill:none;stroke:var(--ring)}
+.pair .name{position:relative;text-align:center;font-size:52px;font-weight:700;letter-spacing:.06em;line-height:1.1;margin-bottom:15vh;text-shadow:0 0 24px var(--field)}
+.pair form{position:relative;background:var(--bg);color:var(--ink);border-radius:28px 28px 0 0;padding:28px 20px 32px;display:grid;gap:14px;width:100%;max-width:480px;margin:auto}
+.pair .field{font:500 30px/1.3 var(--mono);letter-spacing:.24em;text-align:center;min-height:68px}
+.pair h1{font-size:28px}@media(min-width:600px){.pair{align-content:center}.pair .name{margin-bottom:40px}.pair>svg{top:50%}.pair form{border-radius:28px;padding:32px}}
+
+.chat{height:100%;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+.cbar{display:flex;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}.cbar select{font-weight:600}.cbar .btn{flex:none;padding-inline:16px}
+.convs{display:none}.log{overflow-y:auto;padding:16px 16px 24px}.log ol{max-width:760px;margin:auto;display:grid;gap:22px}
+.msg{display:grid;gap:4px;justify-items:start}.msg header{display:flex;gap:8px;align-items:baseline;font-weight:700}.msg header time{font-weight:400}
+.msg p{white-space:pre-wrap;overflow-wrap:anywhere;max-width:62ch}.msg.me{justify-items:end}.msg.me p{background:var(--acc);color:var(--onacc);padding:10px 16px;border-radius:20px 20px 4px 20px;max-width:88%}
+.msg .btn{margin-top:8px}.msg .fail{color:var(--bad);display:flex;align-items:center;gap:6px;font-weight:500}
+.comp{border-top:1px solid var(--line);padding:10px 16px 12px}.comp form,.comp .note{max-width:760px;margin:auto}.comp .note{margin-bottom:10px;align-items:center}
+.seg{display:flex;border:0;padding:0;margin:0 0 8px;gap:4px;align-items:center;flex-wrap:wrap}.seg label{position:relative;display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;font-size:15px;font-weight:500;cursor:pointer;color:var(--dim)}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}.seg label:has(:checked){background:var(--soft);color:var(--acc);font-weight:700}.seg label:has(:focus-visible){outline:3px solid var(--run)}.seg label:has(:disabled){opacity:.85;cursor:not-allowed;gap:5px}.seg label .i{width:15px;height:15px}
+.box{display:flex;gap:8px;align-items:flex-end}.box textarea{resize:none;max-height:160px;border-radius:24px;padding-inline:18px;field-sizing:content}.box .btn{width:48px;height:48px;padding:0;flex:none;border-radius:50%}
+.count{text-align:right;font-size:13px;color:var(--dim);margin-left:auto}.count.hot{color:var(--bad);font-weight:600}
+@media(min-width:1100px){.chat{grid-template:minmax(0,1fr) auto/270px minmax(0,1fr)}.cbar{grid-row:1/3;flex-direction:column;border:0;border-right:1px solid var(--line);padding:20px 16px;gap:16px}.cbar>.pick{display:none}.convs{display:grid;gap:4px}.convs button{border:0;background:none;text-align:left;padding:10px 14px;border-radius:14px;min-height:48px;width:100%}.convs button:hover,.convs [aria-current]{background:var(--soft)}.convs [aria-current]{font-weight:700;color:var(--acc)}.log{padding-top:28px}}
+
+.split{display:grid;gap:32px}.split.sel .left{display:none}.split:not(.sel) .right{display:none}
+@media(min-width:900px){.split.split .left,.split.split .right{display:block}.split{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.right{border-left:1px solid var(--line);padding-left:32px}.right .back{display:none}}
+.new{background:var(--soft);border-radius:20px;padding:18px;display:grid;gap:12px;margin-bottom:28px}.new>div{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.group{margin-top:24px}.group h2{font-size:17px;padding-bottom:6px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}.group h2 span{font-weight:400}
+.row{display:grid;gap:4px;padding:14px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}.row:hover b{text-decoration:underline;text-underline-offset:4px}.row>span:first-child{display:flex;justify-content:space-between;align-items:center;gap:8px}.row b{font-weight:600;font-size:17px;line-height:1.45}
+.row[aria-current]{background:light-dark(#f4f9f6,#121d17);box-shadow:-12px 0 light-dark(#f4f9f6,#121d17),12px 0 light-dark(#f4f9f6,#121d17)}@media(max-width:899px){.row[aria-current]{background:none;box-shadow:none}}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--acc);font-weight:600;text-decoration:none;margin:-10px 0 4px -4px}
+.det{display:grid;gap:20px}.det h1{font-size:26px;line-height:1.4}.tags{display:flex;gap:8px;flex-wrap:wrap}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:12px 20px}.facts dt{color:var(--dim);font-size:14px}.facts dd{font-weight:600;overflow-wrap:anywhere}
+.bar{height:14px;border-radius:7px;background:var(--soft);overflow:hidden;border:1px solid var(--line)}.bar i{display:block;height:100%;background:var(--acc);transition:width .5s}.bar.hot i{background:var(--bad)}.bar.na{background:repeating-linear-gradient(-45deg,var(--soft) 0 6px,var(--line) 6px 8px)}
+.lab{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;font-weight:600;flex-wrap:wrap}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px;font-weight:600;color:var(--acc)}details summary::before{content:"";border:5px solid transparent;border-left-color:currentColor;margin-right:2px}details[open] summary::before{transform:rotate(90deg) translate(2px,2px)}
+pre{margin:0;font:14px/1.65 var(--mono);background:var(--soft);border-radius:14px;padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.tl li{position:relative;padding:0 0 18px 28px}.tl li::before{content:"";position:absolute;left:4px;top:7px;width:12px;height:12px;border-radius:50%;background:var(--acc)}.tl li:not(:last-child)::after{content:"";position:absolute;left:9px;top:22px;bottom:-4px;width:2px;background:var(--line)}.tl li:not(:first-child)::before{background:var(--bg);border:2px solid var(--acc)}
+.conn{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600}.conn::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}.conn.live{color:var(--acc)}.conn.wait{color:var(--needink)}.conn.wait::before{background:none;border:2.5px dotted currentColor;width:13px;height:13px}.conn.bad{color:var(--bad)}.conn.bad::before{border-radius:2px}.conn.end{color:var(--dim)}
+
+.aps{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));align-items:start}
+.ap{border:2px solid var(--ink);border-radius:24px;overflow:hidden}.ap>header{background:var(--need);color:var(--onneed);padding:12px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}.ap>header strong{font-size:30px;line-height:1.2;font-variant-numeric:tabular-nums}.ap>div{padding:20px;display:grid;gap:18px}
+.ap.dead{border-color:var(--line)}.ap.dead>header{background:var(--soft);color:var(--dim)}.ap.dead>header strong{font-size:20px}
+.scope{border-top:1px solid var(--line)}.scope>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.scope dt{color:var(--dim)}.scope dd{font-weight:600;overflow-wrap:anywhere}
+.hash{font:500 14px/1.7 var(--mono);overflow-wrap:anywhere}
+.acts{display:grid;gap:8px;justify-items:center;border-top:1px solid var(--line);padding-top:20px}.acts .btn.bad{margin-top:20px}
+.hold{position:relative;overflow:hidden;width:100%;min-height:64px;border-radius:32px;border:2px solid var(--acc);background:var(--acc);color:var(--onacc);font-weight:700;font-size:18px;line-height:1.35;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:8px 20px}
+.hold i{position:absolute;inset:0 auto 0 0;width:0;background:light-dark(#0c2f1f,#4fae7b)}.hold span{position:relative;display:block}.hold small{position:relative;display:block;font-weight:500;font-size:14px}
+.hold.red{background:var(--stop);border-color:var(--stop);color:#fff;min-height:92px;font-size:22px;border-radius:28px}.hold.red i{background:#6f0b07}
+
+.duo{display:grid;gap:32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:start}
+.duo h2{margin-bottom:14px}.meter{padding:16px 0;border-top:1px solid var(--line)}.meter .lab{align-items:baseline}.meter strong{font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}.meter strong small{font-size:16px;font-weight:500;color:var(--dim)}.meter strong.na{font-size:22px;color:var(--dim)}
+.list>li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}.list>li>div{flex:1 1 160px}.list b{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-weight:600;font-size:17px;overflow-wrap:anywhere}
+.halt{border:2px solid var(--stop);border-radius:28px;padding:20px;display:grid;gap:14px;margin-bottom:36px;justify-items:center}.halt h2,.halt>p,.halt .note{justify-self:stretch}@media(min-width:900px){.halt{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;padding:28px;align-items:center}.halt .do{grid-area:1/2/4/3;width:100%}.halt .note{grid-column:1/-1;margin-top:12px}}.halt .do{display:grid;justify-items:center;width:100%}
+code{font:500 15px/1.6 var(--mono);overflow-wrap:anywhere}
+dialog{border:0;border-radius:28px;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 32px));max-height:88vh;padding:24px;overflow:auto}dialog::backdrop{background:#04120bb3}dialog h2{font-size:23px;margin-bottom:8px}dialog .two{display:grid;gap:10px;margin-top:22px}dialog label{display:grid;gap:4px;margin-top:14px;font-weight:600}
+</style>
+<style>
+/* Liquid glass: เบลอจริงเฉพาะแถบลอย ส่วนการ์ดในเนื้อหาใช้สีโปร่งอย่างเดียวเพื่อให้เลื่อนลื่นบนมือถือ */
+:root{--glass:light-dark(#ffffff8c,#1a33268c);--pane:light-dark(#ffffffb8,#12261cb8);--solid:light-dark(#fffffff0,#12241bf2);
+--edge:inset 0 1px 0 light-dark(#ffffff,#d8ffe966),inset 1px 0 1px light-dark(#ffffffc0,#d8ffe933),inset -1px -1px 1px light-dark(#ffffff90,#d8ffe926),inset 0 -10px 18px -14px light-dark(#225e4366,#a4dfbc40);
+--lift:0 1px 2px light-dark(#0c2f1f1f,#0006),0 10px 30px -6px light-dark(#0c2f1f40,#000a);--blur:blur(18px) saturate(1.8);--t:76px;--b:98px;--c:130px}
+body{background:light-dark(#e6f1ea,#0a1610)}
+.sky{position:fixed;inset:0;width:100%;height:100%}.s0{stop-color:light-dark(#e6f1ea,#0a1610);stop-opacity:0}.s1{stop-color:light-dark(#b9dfca,#153d2a)}.s2{stop-color:light-dark(#cbe6dc,#10302a)}
+.app{position:relative}
+.top,.need,.tabs,.comp,.cbar select,.cbar .btn,dialog,.pair form{-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.top,.tabs,.comp{background:var(--glass);box-shadow:var(--edge),var(--lift);border:0;color:var(--ink)}
+.app:not(.solo) main{grid-area:1/1/5/2}.app.has{--t:140px}
+.top{grid-area:1/1;z-index:3;margin:10px 12px 0;border-radius:30px;padding:6px 6px 6px 14px}.top button{color:inherit}.top button:hover{background:var(--soft)}.top .proto{border-color:var(--line)}.logo svg{stroke:var(--acc)}.logo svg circle:last-child{fill:var(--acc)}
+.need{grid-area:2/1;z-index:3;margin:8px 12px 0;border-radius:28px;padding:4px 4px 4px 18px;min-height:52px;background:light-dark(#ffcf57e0,#f0c04ce6);box-shadow:inset 0 1px 0 #fff9,inset 0 -8px 14px -10px #7a500066,var(--lift)}
+.tabs{grid-area:4/1;z-index:3;margin:0 12px max(12px,env(safe-area-inset-bottom,0px));border-radius:36px;padding:6px;position:relative}
+.tabs::before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:calc((100% - 12px)/4);border-radius:30px;background:light-dark(#ffffffa6,#a4dfbc2e);box-shadow:var(--edge),0 3px 10px light-dark(#0c2f1f2e,#0007);transform:translateX(calc(var(--i,0)*100%))}
+.tabs a{position:relative;z-index:1;padding:5px 2px 6px}.tabs span:first-child{padding:1px 0}.tabs a[aria-current] span:first-child{background:none;color:inherit}
+.page{padding-top:calc(var(--t) + 18px);padding-bottom:calc(var(--b) + 24px)}
+.group,.new,.det,.duo>section,.card,.halt{background:var(--pane);box-shadow:var(--edge),0 8px 24px -10px light-dark(#0c2f1f38,#0009);border:0;border-radius:28px;padding:18px 20px}
+.group{margin-top:16px;padding-bottom:4px}.group h2{border-bottom:1px solid var(--line)}.group li:last-child .row{border:0}.new{margin-bottom:16px}.duo{gap:16px}.duo .meter:first-of-type,.duo .list>li:first-child{border-top:0;padding-top:4px}
+.det .card{background:var(--soft);box-shadow:none}.row[aria-current]{background:none;box-shadow:none}.row[aria-current] b{color:var(--acc)}
+.halt{box-shadow:var(--edge),0 0 0 2px var(--stop),0 12px 30px -10px #c4211b66;margin-bottom:16px;background:var(--solid)}
+.ap{background:var(--solid);border:0;border-radius:30px;box-shadow:var(--edge),0 0 0 1px var(--line),var(--lift)}.ap>header{box-shadow:inset 0 1px 0 #fff9}.ap.dead{background:var(--pane)}.ap.dead>header{box-shadow:none}
+.field{background:light-dark(#ffffffb0,#07130d80);box-shadow:inset 0 2px 5px light-dark(#0c2f1f1c,#0007);border-width:1px;border-radius:20px}
+.btn{background:light-dark(#ffffff80,#ffffff14);border-color:light-dark(#225e4366,#a4dfbc66);box-shadow:var(--edge);}.btn:hover{background:light-dark(#ffffffc8,#ffffff26)}.btn.bad{border-color:var(--bad)}
+.btn.fill,.hold{background:linear-gradient(light-dark(#34805d,#c0f0d4),var(--acc));border-color:transparent;box-shadow:inset 0 1px 0 #fff8,inset 0 -8px 14px -8px #0005,0 6px 16px -6px light-dark(#0c2f1f90,#000)}.btn.fill:hover{background:var(--acc)}
+.btn.stop,.hold.red{background:linear-gradient(#d63a33,#b81c16);border-color:transparent;box-shadow:inset 0 1px 0 #fff9,inset 0 -12px 20px -10px #0006,0 10px 24px -8px #c4211bb0}
+.btn:disabled,.hold:disabled{box-shadow:none}
+.back{padding:0 14px 0 8px;border-radius:22px;background:var(--pane);box-shadow:var(--edge);margin:-6px 0 14px}
+.state{background:var(--pane);border-radius:28px;box-shadow:var(--edge);margin-top:16px}.sk{background:var(--pane);box-shadow:var(--edge);border-radius:28px}.note{background:var(--soft)}.comp .note,.pair .note{border-radius:20px}
+.chat{position:relative}.log{grid-area:1/1/4/2;padding-top:calc(var(--t) + 84px);padding-bottom:calc(var(--b) + var(--c) + 28px)}
+.cbar{grid-area:1/1;z-index:2;border:0;margin-top:var(--t);padding:10px 12px;pointer-events:none}.cbar>*{pointer-events:auto}.cbar select,.cbar .btn{background:var(--glass);border-color:transparent;border-radius:26px;box-shadow:var(--edge),var(--lift)}
+.comp{grid-area:3/1;z-index:2;margin:0 12px var(--b);border-radius:32px;padding:6px 8px 8px}.comp .seg{margin:0 0 4px 4px}.comp .count{padding-right:10px}.comp .field{border-radius:26px}
+.msg:not(.me){background:var(--pane);box-shadow:var(--edge),0 6px 18px -10px light-dark(#0c2f1f38,#0009);border-radius:26px 26px 26px 8px;padding:12px 18px 16px;justify-self:start;max-width:94%}.log ol{gap:16px}
+.msg.me p{background:linear-gradient(light-dark(#34805d,#c0f0d4),var(--acc));box-shadow:inset 0 1px 0 #fff7,0 6px 16px -8px light-dark(#0c2f1f90,#000);border-radius:26px 26px 8px 26px}
+.seg label:has(:checked){background:light-dark(#ffffffb0,#a4dfbc2e);box-shadow:var(--edge)}
+dialog{background:light-dark(#f6fcf9e0,#14281ee6);box-shadow:var(--edge),0 30px 80px #0008;border-radius:34px}dialog::backdrop{background:#04120b80}
+.pair{background:none}.pair>svg{stroke:light-dark(#ffffff80,#7fe0ad2b)}.pair .name{color:var(--ink);text-shadow:none}.pair form{background:var(--glass);box-shadow:var(--edge),var(--lift);border-radius:34px;width:calc(100% - 24px);margin-bottom:12px;padding:26px 20px}
+.app:not(.solo) main:not(:has(.chat)),.log{-webkit-mask-image:linear-gradient(#0000 12px,#000 calc(var(--t) + 6px));mask-image:linear-gradient(#0000 12px,#000 calc(var(--t) + 6px))}
+@media(min-width:900px){
+.app{--t:12px;--b:16px}.app.has{--t:76px}.app.has:not(.solo) main{margin-top:0}
+.app:not(.solo){grid-template-columns:256px minmax(0,1fr)}.app:not(.solo) main{grid-area:1/2/4/3}
+.app:not(.solo)::before{content:"";grid-area:1/1/4/2;margin:14px 0 14px 14px;border-radius:34px;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--edge),var(--lift)}
+.app:not(.solo) .top,.tabs{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.app:not(.solo) .top{margin:14px 0 0 14px;padding:22px 18px 10px}.need{grid-area:1/2;margin:14px 20px 0 18px;padding-left:20px}
+.tabs{grid-area:2/1/4/2;margin:0 0 14px 14px;padding:8px 12px;overflow:visible}.tabs a{color:var(--ink);height:48px;padding:0 14px;border-radius:24px}.tabs small{color:var(--dim)}.tabs a:hover{background:var(--soft)}.tabs a[aria-current],.tabs a[aria-current] small{background:none;color:var(--acc)}
+.tabs::before{left:12px;top:8px;bottom:auto;width:calc(100% - 24px);height:48px;border-radius:24px;transform:translateY(calc(var(--i,0)*52px))}.rings{display:none}
+.page{padding-inline:18px 20px}.right{border:0;padding:0}.split{gap:18px}.det{padding:26px}.halt{padding:28px}.duo>section{padding:24px}.comp{width:min(100% - 36px,800px);margin-inline:auto}.cbar{padding-inline:18px}}
+@media(min-width:1100px){.log{grid-area:1/2/3/3;padding-top:calc(var(--t) + 20px)}.comp{grid-area:2/2}.cbar{grid-area:1/1/3/2;margin:calc(var(--t) + 2px) 0 14px 18px;padding:14px;pointer-events:auto;background:var(--pane);border:0;border-radius:30px;box-shadow:var(--edge)}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){:root{--glass:var(--bg);--pane:var(--bg);--solid:var(--bg);--blur:none}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--glass:light-dark(#f3faf6f2,#12231af2)}}
+</style>
+<style>
+/* การเคลื่อนไหว: สปริงเดียวกันทั้งแอป */
+:root{--spring:cubic-bezier(.3,1.5,.5,1)}
+@supports (transition-timing-function:linear(0,1)){:root{--spring:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1.004 83.8%,1)}}
+@keyframes rise{from{opacity:0;transform:translateY(34px) scale(.95)}40%{opacity:1}}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes dot{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-7px);opacity:1}}
+.in{animation:rise .85s var(--spring) backwards;animation-delay:calc(var(--n,0)*55ms)}
+.in .bar i{transform-origin:left;animation:grow 1.1s var(--spring) backwards;animation-delay:calc(var(--n,0)*55ms + 180ms)}
+.btn,.top button,.need a,.tabs a,.link,.back,.hold,.convs button,.seg label{transition:transform .6s var(--spring),background-color .2s}
+.btn:active:not(:disabled),.need a:active,.back:active,.convs button:active,.seg label:active{transform:scale(.93);transition-duration:.12s}
+.top button:active,.tabs a:active{transform:scale(.86);transition-duration:.12s}
+.hold:active:not(:disabled){transform:scale(.965);transition-duration:.2s}
+.row{transition:transform .5s var(--spring)}.row:active{transform:scale(.98);transition-duration:.12s}
+#send:not(:disabled){animation:rise .5s var(--spring)}
+.dots{display:inline-flex;gap:5px;padding:9px 2px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--acc);animation:dot 1.1s ease-in-out infinite}.dots i:nth-child(2){animation-delay:.14s}.dots i:nth-child(3){animation-delay:.28s}
+dialog{transform:scale(.86) translateY(30px);opacity:0;transition:transform .18s ease-in,opacity .16s,overlay .18s allow-discrete,display .18s allow-discrete}
+dialog[open]{transform:none;opacity:1;transition:transform .7s var(--spring),opacity .15s,overlay .7s allow-discrete,display .7s allow-discrete}
+@starting-style{dialog[open]{transform:scale(.8) translateY(50px);opacity:0}}
+dialog::backdrop{animation:fade .25s}@keyframes fade{from{opacity:0}}
+</style>
+<style>
+/* รูปทรง: มุมพอดี ๆ แถบลอย 20 การ์ด 16 ปุ่มและช่องกรอก 12 ป้าย 7 */
+.top,.tabs,.comp,dialog,.pair form,.app:not(.solo)::before{border-radius:20px}
+.group,.new,.det,.duo>section,.halt,.ap,.state,.sk,.need{border-radius:16px}
+.btn,.field,.comp .field,.hold,.back,.need a,.box .btn,.top .proto,.seg label,.convs button,.cbar select,.cbar .btn,.card,.note,.comp .note,.pair .note,pre{border-radius:12px}
+.need a{border-radius:11px}.tabs::before{border-radius:14px}.badge{border-radius:7px}.bar{border-radius:5px;height:12px}
+.msg:not(.me){border-radius:16px 16px 16px 4px}.msg.me p{border-radius:16px 16px 4px 16px}
+@media(min-width:900px){.tabs a,.tabs::before{border-radius:12px}}@media(min-width:1100px){.cbar{border-radius:16px}}
+/* สีตัด ดำหมึก =หรือกำลังทำงาน เขียว = ผ่านแล้วหรืออนุมัติ เหลือง = รอคุณ แดง = หยุด */
+.tabs::before{background:var(--pop);box-shadow:inset 0 1px 0 #ffffff80,inset 0 -8px 14px -8px #0004,0 5px 14px -4px light-dark(color-mix(in srgb,var(--pop) 60%,transparent),#0009)}
+.tabs a[aria-current],.tabs a[aria-current] small{color:var(--onpop)}
+.btn.fill:not(.go){background:linear-gradient(var(--pop2),var(--pop));color:var(--onpop);box-shadow:inset 0 1px 0 #fff8,inset 0 -8px 14px -8px #0004,0 6px 16px -6px light-dark(color-mix(in srgb,var(--pop) 60%,transparent),#000)}.btn.fill:not(.go):hover{background:var(--pop)}
+.link,.back,details summary,.seg label:has(:checked),.row[aria-current] b,.convs [aria-current]{color:var(--pop)}
+.det .bar i,.tl li::before,.dots i{background:var(--pop)}.tl li:not(:first-child)::before{background:var(--bg);border-color:var(--pop)}.conn.live{color:var(--pop)}
+.halt .note .link{color:inherit}
+.hold.red{border-radius:14px}.btn.fill:disabled:disabled{box-shadow:none}
+</style>
+<style>
+/* กำลังโหลด: ทุกกล่องมีโครงร่างของตัวเอง วงแหวนเต้น และแสงกวาด */
+.lc,.busy .duo>section{position:relative;overflow:hidden}
+.lc::after,.busy .duo>section::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,#0000 25%,light-dark(#ffffffd9,#d8ffe926) 50%,#0000 75%);transform:translateX(-100%);animation:sweep 1.6s ease-in-out infinite;animation-delay:calc(var(--d,0)*160ms)}
+@keyframes sweep{65%,100%{transform:translateX(100%)}}
+.k{display:block;height:14px;border-radius:6px;background:light-dark(#1c4f3826,#c8f0da26);width:var(--w,100%)}
+.k.big{height:26px;border-radius:8px}.k.tag{height:26px;width:104px;border-radius:7px}
+.lh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.lh h2{margin:0}
+.ld{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);flex:none}
+.ld svg{width:26px;height:26px;fill:none;stroke:var(--acc);stroke-width:2.6;overflow:visible}.ld circle{transform-origin:20px 20px;animation:aura 1.5s ease-in-out infinite}.ld circle:nth-child(2){animation-delay:.16s}.ld circle:nth-child(3){animation-delay:.32s}
+@keyframes aura{0%,100%{transform:scale(.82);opacity:.3}45%{transform:scale(1.12);opacity:1}}
+.lr{display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--line)}.lr>div{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.run{height:12px;border-radius:5px;background:var(--soft);border:1px solid var(--line);overflow:hidden;position:relative}.run::before{content:"";position:absolute;inset:0;width:38%;border-radius:4px;background:var(--pop);opacity:.55;animation:slide 1.4s ease-in-out infinite;animation-delay:calc(var(--d,0)*140ms)}
+@keyframes slide{from{transform:translateX(-105%)}to{transform:translateX(270%)}}
+.msg.lc:not(.me){width:min(94%,440px);gap:10px}.msg.lc.me{justify-self:end;width:56%;background:light-dark(#225e4333,#a4dfbc2b);border-radius:16px 16px 4px 16px;padding:16px;justify-items:stretch;gap:10px}
+.ap.lc>header{background:light-dark(#ffcf5766,#f0c04c40)}
+.filled .bar i{transform-origin:left;animation:grow 1.1s var(--spring) backwards}
+</style>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const P={chat:'M4 5h16v11H9l-5 4z',tasks:'M4 6l2 2 3-3M4 14l2 2 3-3M12 7h8M12 15h8',res:'M4 18a8.5 8.5 0 1 1 16 0M12 15l4-5',set:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
+sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5',moon:'M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z',
+queued:'M5 6h14M5 12h14M5 18h8',planning:'M4 20l4-1L19 8l-3-3L5 16zM13 7l4 4',waiting:'M8 12V5.5a1.5 1.5 0 0 1 3 0V11V4a1.5 1.5 0 0 1 3 0v7V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-12.500 4L3 14a1.600 1.600 0 0 1 2.500-1.500L8 15',ready:'M8 5l11 7-11 7z',running:'M12 3a9 9 0 1 0 9 9',verifying:'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13M15.500 15.500L20 20',done:'M5 13l4.500 4.500L19 7',failed:'M6 6l12 12M18 6L6 18',timeout:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',rejected:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M5.600 5.600l12.800 12.800',expired:'M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9',cancelling:'M12 3a9 9 0 1 0 9 9M9 9l6 6M15 9l-6 6',cancelled:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12h8',interrupted:'M13 3L6 13h5l-1 8 8-11h-6z',
+send:'M12 19V5M6 11l6-6 6 6',plus:'M12 5v14M5 12h14',back:'M15 5l-7 7 7 7',alert:'M12 4L2.500 20h19zM12 10v4M12 17v.1',sync:'M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5',lock:'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3',copy:'M9 9h11v11H9zM5 15H4V4h11v1',info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 7.500v.1'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const ST={queued:['อยู่ในคิว','idle'],planning:['กำลังวางแผน','run'],waiting:['รออนุมัติ','need'],ready:['พร้อมเริ่ม','idle'],running:['กำลังทำงาน','run'],verifying:['กำลังตรวจสอบ','run'],done:['เสร็จแล้ว','ok'],failed:['ล้มเหลว','bad'],timeout:['หมดเวลา','bad'],rejected:['ถูกปฏิเสธ','off'],expired:['หมดอายุ','off'],cancelling:['กำลังยกเลิก','run'],cancelled:['ยกเลิกแล้ว','off'],interrupted:['ถูกขัดจังหวะ','bad']};
+const LIVE=['queued','planning','waiting','ready','running','verifying'],MOVING=[...LIVE,'cancelling'];
+const badge=s=>`<span class="badge b-${ST[s][1]} ${s=='running'||s=='cancelling'?'spin':''}">${ic(s)}${ST[s][0]}</span>`,mock='<span class="badge b-mock">จำลอง</span>';
+const tm=(t,s)=>new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',...(s?{second:'2-digit'}:{}),hour12:false});
+const when=t=>new Date(t).toDateString()==new Date().toDateString()?tm(t):new Date(t).toLocaleDateString('th-TH',{day:'numeric',month:'short'})+' '+tm(t);
+const left=ms=>{const s=Math.max(0,Math.ceil(ms/1e3));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const hx=n=>{let x=n*7919+13,o='';for(let i=0;i<64;i++){x=(x*1103515245+12345)%2147483648;o+=(Math.floor(x/65536)%16).toString(16);if(i%8==7&&i<63)o+=' '}return o};
+const EX={mock:'Mock',local:'ในเครื่อง (Ollama)'};
+const scopeOf=(a,ws='~/projects/aura-web')=>({executor:'mock',workspace:ws,actions:a,network:false,desktop_control:false,max_duration_s:600});
+
+const seed=()=>{const n=Date.now(),M=6e4,T=[
+['a71c','waiting','สรุปไฟล์ log ของเซิร์ฟเวอร์บ้านย้อนหลัง 7 วัน','mock',2],['b20e','waiting','จัดกลุ่มไฟล์ในโฟลเดอร์ Downloads ตามประเภท','mock',4],
+['c93f','running','ตรวจลิงก์เสียในโน้ตทั้งหมด','mock',9,46],['d114','verifying','เทียบผลทดสอบ 2 รอบล่าสุด','mock',14,96],['e5b8','planning','ร่างโครงรายงานประจำสัปดาห์','local',16],['f027','ready','สร้างรายการไฟล์ที่ซ้ำกัน','mock',21,0],['0a6d','queued','แปลงภาพในอัลบั้มเป็น WebP','mock',23,0],['1be2','cancelling','ทำดัชนีคลังเอกสารใหม่','mock',30,62],
+['2c44','done','รวมรายจ่ายเดือนพฤศจิกายนจากไฟล์ CSV','mock',72,100],['3d90','failed','ย่อเอกสารคู่มือเราเตอร์','local',130],['4e1a','timeout','ค้นหาไฟล์ใหญ่กว่า 1 GiB','mock',190,71],['5f3c','interrupted','สำรองโฟลเดอร์โปรเจกต์','mock',260,38],['6a08','rejected','ลบไฟล์ชั่วคราวใน workspace','mock',1500,0],['7bb5','expired','เปลี่ยนชื่อไฟล์ภาพตามวันที่ถ่าย','mock',1560,0],['8cd1','cancelled','แปลงโน้ตเป็น PDF','mock',1700,12]
+].map(([id,s,goal,ex,ago,p])=>{const at=n-ago*M,ev=[['รับงานแล้ว',at]];if(s!='queued')ev.push(['วางแผนขั้นตอน',at+4e3]);if(ex=='mock'&&!['queued','planning'].includes(s))ev.push(['ส่งคำขออนุมัติขอบเขต',at+9e3]);if(p>0)ev.push(['ได้รับอนุมัติ',at+3e4],['เริ่มทำงาน',at+33e3]);if(!LIVE.includes(s)||s=='verifying')ev.push([ST[s][0],Math.min(at+36e4,n-5e3)]);
+return{id,s,goal,ex,at,dl:at+45*M,p:p??null,ev,res:s=='done'?['พบ 41 รายการจาก 3 ไฟล์ จัดเป็น 6 หมวดแล้ว',{files:3,rows:41,categories:6,mock:true}]:s=='failed'?['โมเดลในเครื่องหยุดตอบก่อนย่อเสร็จ',{error:'model_unavailable'}]:s=='timeout'?['ทำงานเกิน 10 นาทีที่อนุญาต จึงหยุดเอง',{error:'deadline_exceeded',limit_s:600}]:null,sim:id=='c93f'}});
+return{theme:'',paired:true,perr:'',draft:'',goal:'',eng:'auto',conv:0,sync:n,tasks:T,
+aps:[{id:'a71c',exp:n+4.6*M,scope:scopeOf(['read_files','write_report'],'~/logs'),h:hx(3)},{id:'b20e',exp:n+9*M,scope:scopeOf(['list_files','move_files'],'~/Downloads'),h:hx(8)},{id:'7bb5',exp:n-1545*M,scope:scopeOf(['rename_files'],'~/Pictures'),h:hx(21)}],
+convs:[{t:'ดูแลเซิร์ฟเวอร์บ้าน',m:[{me:1,x:'เมื่อคืนเซิร์ฟเวอร์ช้าผิดปกติ ช่วยดูให้หน่อย',at:n-6*M},{x:'ดูให้ได้ครับ ผมต้องอ่านไฟล์ใน ~/logs ก่อน แล้วจะสรุปว่าช่วงไหนโหลดสูงและเกิดจากอะไร\n\nเรื่องอุณหภูมิเครื่อง ตอนนี้ผมไม่ทราบ เพราะเครื่องโฮสต์ไม่ได้ส่งค่านี้มา',at:n-5.6*M},{me:1,x:'โอเค สรุปย้อนหลัง 7 วันเลย',at:n-2.2*M},{x:'สร้างงานให้แล้ว งานนี้จะเริ่มหลังจากคุณอนุมัติขอบเขต',at:n-2*M,task:'a71c'}]},{t:'ไอเดียโปรเจกต์สุดสัปดาห์',m:[{me:1,x:'มีโปรเจกต์เล็ก ๆ ที่ทำจบในสองวันไหม',at:n-1500*M},{x:'ลองทำหน้าแสดงอุณหภูมิห้องจากเซ็นเซอร์ตัวเดียวก่อนก็ได้ครับ วันแรกอ่านค่า วันที่สองทำหน้าแสดงผล',at:n-1499*M}]}],
+halt:'',busy:'',demo:{view:'ok',chat:'ok',conn:'auto',halt:'stopped'}}};
+let S=seed();
+const task=id=>S.tasks.find(t=>t.id==id),pend=()=>S.aps.filter(a=>a.exp>Date.now()&&task(a.id).s=='waiting');
+const ev=(t,x)=>t.ev.push([x,Date.now()]);
+const route=()=>{const h=location.hash.slice(1);return !S.paired?'pair':/^task-/.test(h)&&task(h.slice(5))?h:['chat','tasks','approvals','resources','setup'].includes(h)?h:'chat'};
+
+/* ---------- ชิ้นส่วนร่วม ---------- */
+const ld='<span class="ld"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="4"/><circle cx="20" cy="20" r="10"/><circle cx="20" cy="20" r="16"/></svg>กำลังโหลด</span>';
+const k=(w,c='')=>`<span class="k ${c}" style="--w:${w}%"></span>`,lh=t=>`<div class="lh">${t}${ld}</div>`,two=(a,b)=>`<div>${a}${b}</div>`;
+const lrow=(a,b)=>`<div class="lr">${two(k(0,'tag'),k(14))}${k(a)}${k(b)}</div>`,lline=(a,b)=>`<div class="lr">${two(k(a),k(b))}</div>`;
+const SK={'บทสนทนา':()=>`<ol>${[[0,96,88,60],[1,92,50],[0,90,70],[1,80],[0,94,82,40]].map(([me,...w],i)=>`<li class="msg lc ${me?'me':''}" style="--d:${i}">${me?'':ld}${w.map(x=>k(x)).join('')}</li>`).join('')}</ol>`,
+'รายการงาน':()=>['รอคุณตัดสินใจ','กำลังเดินอยู่','จบแล้ว'].map((t,i)=>`<section class="group lc" style="--d:${i}">${lh(`<h2 style="border:0;padding:0">${t}</h2>`)}${lrow(88,30)}${lrow(72,34)}</section>`).join(''),
+'งาน':()=>`<article class="det lc">${lh(k(0,'tag'))}${k(86,'big')}<div class="facts">${[1,2,3,4].map(()=>`<div style="display:grid;gap:8px">${k(60)}${k(80)}</div>`).join('')}</div><div class="run"></div><h2>เหตุการณ์</h2>${[70,52,64].map(w=>`<div style="display:grid;gap:8px">${k(w)}${k(24)}</div>`).join('')}</article>`,
+'คำขออนุมัติ':()=>`<div class="aps">${[0,1].map(i=>`<article class="ap lc" style="--d:${i}"><header>${ld}${k(22,'big')}</header><div>${k(90,'big')}<div>${[38,30,46,18,18,26].map(w=>lline(28,w)).join('')}</div>${k(100,'big')}</div></article>`).join('')}</div>`,
+'ข้อมูลเครื่อง':()=>`<div class="duo"><section class="lc">${lh('<h2>เครื่องโฮสต์</h2>')}${['CPU','RAM','GPU','VRAM'].map((n,i)=>`<div class="lr" style="--d:${i}">${two(`<b>${n}</b>`,k(24,'big'))}<div class="run" style="display:block"></div></div>`).join('')}</section><section class="lc" style="--d:1">${lh('<h2>ตัวประมวลผล</h2>')}${[44,24,30,46].map(w=>`<div class="lr">${two(k(w),k(0,'tag'))}${k(34)}</div>`).join('')}</section></div>`,
+'การตั้งค่า':()=>`<div class="duo"><section class="lc">${lh('<h2>เครื่องโฮสต์</h2>')}${lline(36,22)}${lline(58,0)}${lline(30,0)}${lline(42,0)}</section><section class="lc" style="--d:1">${lh('<h2>สถานะ CLI</h2>')}${[26,40].map(w=>`<div class="lr">${two(k(w),k(0,'tag'))}</div>`).join('')}</section></div>`};
+let fresh=false;const seen={},view=()=>fresh?'loading':S.demo.view;
+const gate=(ok,what,empty)=>({loading:SK[what](),error:`<div class="state" role="alert">${ic('alert')}<b>โหลด${what}ไม่สำเร็จ</b><p>ติดต่อเครื่องโฮสต์ไม่ได้ ตรวจว่าเครื่องเปิดอยู่แล้วลองใหม่</p><button class="btn" data-a="retry">${ic('sync')}ลองใหม่</button></div>`,empty:empty&&`<div class="state">${ic(empty[0])}<b>${empty[1]}</b><p>${empty[2]}</p></div>`})[view()]||ok();
+const head=(t,e,x='')=>`<div class="head"><h1>${t}<small lang="en">${e}</small></h1>${x}</div>`;
+const upd=()=>`<button class="btn" data-a="refresh" ${S.busy=='refresh'?'disabled aria-busy="true"':''}>${ic('sync',S.busy=='refresh'?'spin':'')}${S.busy=='refresh'?'กำลังอัปเดต':'อัปเดตข้อมูล'}</button>`;
+const hold=(a,id,ms,label,hint,cls='',off)=>`<button class="hold ${cls}" data-hold="${a}" data-id="${id}" data-ms="${ms}" ${off?'disabled':''}><i></i><span>${label}</span><small>${hint}</small></button>`;
+
+/* ---------- หน้า ---------- */
+const vPair=()=>`<section class="pair"><svg viewBox="0 0 900 900" aria-hidden="true">${[60,120,190,270,360,445].map((r,i)=>`<circle cx="450" cy="450" r="${r}" stroke-width="${26-i*3}" opacity="${1-i*.13}"/>`).join('')}</svg><p class="name">AURA</p>
+<form id="pf"><h1>จับคู่กับเครื่องที่บ้าน</h1><p>พิมพ์รหัสที่แสดงบนเครื่องโฮสต์ รหัสใช้ได้ครั้งเดียวและหมดอายุเร็ว</p>${S.perr?`<div class="note bad" role="alert" id="perr">${ic('alert')}<p>${S.perr}</p></div>`:''}
+<label for="code" class="sr">รหัสจับคู่</label><input class="field" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" ${S.perr?'aria-invalid="true" aria-describedby="perr"':''}><button class="btn fill wide">จับคู่</button><p class="dim">ต้นแบบ: ใช้รหัส 482913 เพื่อเข้า หรือพิมพ์เลขอื่นเพื่อดูข้อความผิดพลาด</p></form></section>`;
+const vLog=()=>gate(()=>{const c=S.convs[S.conv];return c.m.length?`<ol>${c.m.map((m,i)=>`<li class="msg ${m.me?'me':''}"><header>${m.me?'คุณ':'AURA'}<time class="dim">${when(m.at)}</time></header>${m.wait?`<p class="dim" role="status"><span class="sr">กำลังคิดคำตอบ</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>`:`<p>${esc(m.x)}</p>`}${m.fail?`<span class="fail" role="alert">${ic('alert')}ส่งไม่สำเร็จ <button class="link" data-a="resend" data-id="${i}">ลองใหม่</button></span>`:''}${m.task?`<a class="btn" href="#task-${m.task}">${ic('tasks')}ดูงานที่สร้าง</a>`:''}</li>`).join('')}</ol>`:`<div class="state">${ic('chat')}<b>เริ่มบทสนทนาใหม่</b><p>พิมพ์สิ่งที่อยากให้ AURA ช่วยไว้ด้านล่าง</p></div>`},'บทสนทนา',['chat','ยังไม่มีข้อความ','พิมพ์สิ่งที่อยากให้ AURA ช่วยไว้ด้านล่าง']);
+const vWarn=()=>S.demo.chat=='down'?`<div class="note warn" role="alert">${ic('alert')}<p>โมเดลในเครื่องยังไม่พร้อม ข้อความที่พิมพ์ไว้จะยังอยู่</p><button class="link" data-a="model">ลองใหม่</button></div>`:'';
+const vConvs=()=>S.convs.map((c,i)=>`<button data-a="conv" data-id="${i}" ${i==S.conv?'aria-current="true"':''}>${esc(c.t)}</button>`).join('');
+const vChat=()=>`<section class="chat"><h1 class="sr">แชต</h1><div class="cbar"><label class="sr" for="conv">เลือกบทสนทนา</label><select class="field pick" id="conv">${S.convs.map((c,i)=>`<option value="${i}" ${i==S.conv?'selected':''}>${esc(c.t)}</option>`).join('')}</select><button class="btn" data-a="newconv" aria-label="สร้างบทสนทนาใหม่">${ic('plus')}ใหม่</button><div class="convs">${vConvs()}</div></div>
+<div class="log" id="log" aria-live="polite" aria-label="ข้อความ">${vLog()}</div>
+<div class="comp"><div id="warn">${vWarn()}</div><form id="cf"><fieldset class="seg"><legend class="sr">ตัวประมวลผล</legend>${[['auto','อัตโนมัติ'],['local','ในเครื่อง'],['codex','Codex']].map(([v,l])=>`<label><input type="radio" name="eng" value="${v}" ${S.eng==v?'checked':''} ${v=='codex'?'disabled':''}>${v=='codex'?ic('lock')+'Codex ปิดอยู่':l}</label>`).join('')}<span class="count" id="count"></span></fieldset>
+<div class="box"><label class="sr" for="draft">ข้อความ</label><textarea class="field" id="draft" rows="1" maxlength="8000" placeholder="พิมพ์ถึง AURA">${esc(S.draft)}</textarea><button class="btn fill" id="send" aria-label="ส่งข้อความ">${ic('send')}</button></div></form></div></section>`;
+const vRow=(t,cur)=>`<li><a class="row" href="#task-${t.id}" ${t.id==cur?'aria-current="true"':''}><span>${badge(t.s)}<time class="dim">${when(t.at)}</time></span><b>${esc(t.goal)}</b><span class="dim">${EX[t.ex]}${t.ex=='mock'?' · จำลอง':''}</span></a></li>`;
+const vList=cur=>gate(()=>[['รอคุณตัดสินใจ',t=>t.s=='waiting'],['กำลังเดินอยู่',t=>MOVING.includes(t.s)&&t.s!='waiting'],['จบแล้ว',t=>!MOVING.includes(t.s)]].map(([h,f])=>{const l=S.tasks.filter(f);return l.length?`<section class="group"><h2>${h}<span>${l.length}</span></h2><ul>${l.map(t=>vRow(t,cur)).join('')}</ul></section>`:''}).join(''),'รายการงาน',['tasks','ยังไม่มีงาน','สร้างงานจำลองจากฟอร์มด้านบนเพื่อลองขั้นตอนขออนุมัติ']);
+const connOf=t=>S.demo.conn!='auto'?S.demo.conn:!MOVING.includes(t.s)?'end':Date.now()-opened<1200?'connecting':'live';
+const CN={connecting:['กำลังเชื่อมต่อ','wait'],live:['รับอยู่','live'],retry:['เชื่อมต่อใหม่','wait'],end:['ครบแล้ว','end'],fail:['ล้มเหลว','bad']};
+const vDet=t=>{const c=connOf(t),mk=t.ex=='mock';return`<a class="back" href="#tasks">${ic('back')}งานทั้งหมด</a><article class="det"><div class="tags">${badge(t.s)}${mk?mock:''}</div><h1>${esc(t.goal)}</h1>
+${t.s=='waiting'?`<div class="note warn">${ic('waiting')}<p>งานนี้ยังไม่เริ่ม จนกว่าคุณจะอนุมัติขอบเขต</p><a class="btn" href="#approvals">ตรวจ</a></div>`:''}
+<dl class="facts"><div><dt>ตัวประมวลผล</dt><dd>${EX[t.ex]}</dd></div><div><dt>สร้างเมื่อ</dt><dd>${when(t.at)}</dd></div><div><dt>เดดไลน์</dt><dd>${when(t.dl)}</dd></div><div><dt>รหัสงาน</dt><dd><code>${t.id}</code></dd></div></dl>
+<div><div class="lab"><span>ความคืบหน้า</span><span>${t.p==null?'ไม่ทราบ':Math.round(t.p)+'%'}${mk?' '+mock:''}</span></div><div class="bar ${t.p==null?'na':''}" role="progressbar" aria-label="ความคืบหน้า" ${t.p==null?'aria-valuetext="ไม่ทราบ"':`aria-valuenow="${Math.round(t.p)}" aria-valuemin="0" aria-valuemax="100"`}>${t.p==null?'':`<i style="width:${t.p}%"></i>`}</div></div>
+${t.res?`<section class="card"><h2>ผลลัพธ์</h2><p>${esc(t.res[0])}</p><details id="raw-${t.id}"><summary>ข้อมูลดิบ</summary><pre>${esc(JSON.stringify(t.res[1],null,2))}</pre></details></section>`:''}
+<section><div class="lab"><h2>เหตุการณ์</h2><span class="conn ${CN[c][1]}" role="status">${CN[c][0]}</span></div>${c=='fail'?`<div class="note bad" style="margin-bottom:16px">${ic('alert')}<p>ขาดการเชื่อมต่อ เหตุการณ์ด้านล่างอาจไม่ล่าสุด</p><button class="link" data-a="reconn">ลองใหม่</button></div>`:''}<ol class="tl">${[...t.ev].reverse().map(e=>`<li>${esc(e[0])}<br><time class="dim">${tm(e[1],1)}</time></li>`).join('')}</ol></section>
+${MOVING.includes(t.s)?`<button class="btn bad wide" data-a="cancel" data-id="${t.id}" ${t.s=='cancelling'?'disabled':''}>${t.s=='cancelling'?'กำลังยกเลิก':'ขอยกเลิกงาน'}</button>`:''}</article>`};
+const vRight=id=>view()=='ok'||id&&view()=='empty'?vDet(task(id)||S.tasks.find(t=>t.sim)||S.tasks[0]):gate(()=>'','งาน',['tasks','ยังไม่ได้เลือกงาน','รายละเอียดจะแสดงตรงนี้']);
+const syncT=()=>`<span class="dim" id="sync">รีเฟรชทุก 5 วินาที ล่าสุด ${tm(S.sync,1)}</span>`;
+const vTasks=id=>`<div class="page"><div class="split ${id?'sel':''}"><div class="left">${head('งาน','Tasks',syncT())}
+<form class="new" id="tf"><div><h2>สร้างงานจำลอง</h2>${mock}</div><label class="sr" for="goal">เป้าหมายของงาน</label><textarea class="field" id="goal" rows="2" maxlength="500" placeholder="อยากให้งานนี้ทำอะไร">${esc(S.goal)}</textarea><button class="btn fill" id="gobtn">ส่งงานเพื่อขออนุมัติ</button></form><div id="tlist">${vList(id)}</div></div><div class="right" id="det">${vRight(id)}</div></div></div>`;
+const KEY={executor:'ตัวประมวลผล',workspace:'เวิร์กสเปซ',actions:'สิ่งที่จะทำ',network:'ใช้เครือข่าย',desktop_control:'ควบคุมเดสก์ท็อป',max_duration_s:'ทำงานได้นานสุด'},ACT={read_files:'อ่านไฟล์',write_report:'เขียนรายงาน',list_files:'ดูรายชื่อไฟล์',move_files:'ย้ายไฟล์',rename_files:'เปลี่ยนชื่อไฟล์',simulate:'จำลองขั้นตอน'};
+const val=(k,v)=>k=='max_duration_s'?v/60+' นาที':k=='executor'&&v=='mock'?'Mock (จำลอง)':v===false?'ไม่':v===true?'ใช่':Array.isArray(v)?v.map(x=>ACT[x]||x).join(', '):v;
+const vAp=a=>{const t=task(a.id),dead=a.exp<=Date.now();return`<article class="ap ${dead?'dead':''}" aria-labelledby="g-${a.id}"><header><span>${dead?'คำขอนี้':'หมดอายุใน'}</span><strong ${dead?'':`data-exp="${a.exp}"`}>${dead?'หมดอายุแล้ว':''}</strong></header><div>
+<div><p class="dim">งาน <code>${a.id}</code> · หมดอายุ ${when(a.exp)}</p><h2 id="g-${a.id}">${esc(t.goal)}</h2></div>
+<dl class="scope">${Object.entries(a.scope).map(([k,v])=>`<div><dt>${esc(KEY[k]||k)}</dt><dd>${esc(val(k,v))}</dd></div>`).join('')}</dl>
+<details id="js-${a.id}" ${dead?'':'open'}><summary>ขอบเขตที่ขอ (JSON)</summary><pre>${esc(JSON.stringify(a.scope,null,2))}</pre></details>
+<div><p class="dim">แฮชขอบเขต</p><p class="hash">${a.h}</p></div>
+<div class="acts">${hold('approve',a.id,1300,'อนุมัติขอบเขตนี้',dead?'อนุมัติไม่ได้แล้ว':'กดค้างจนแถบเต็ม','',dead)}${dead?'':`<button class="link" data-a="approve2" data-id="${a.id}">กดค้างไม่ได้ ยืนยันแบบสองขั้นแทน</button>`}<button class="btn bad wide" data-a="reject" data-id="${a.id}" ${dead?'disabled':''}>ปฏิเสธ</button></div></div></article>`};
+const none=['done','ไม่มีคำขอรออนุมัติ','เมื่อมีงานที่ต้องใช้สิทธิ์ คำขอจะขึ้นที่นี่และที่แถบด้านบนทุกหน้า'];
+const vAps=()=>gate(()=>{const l=S.aps.filter(a=>['waiting','expired'].includes(task(a.id).s)).sort((a,b)=>(b.exp>Date.now())-(a.exp>Date.now())||a.exp-b.exp);return(pend().length?'':`<div class="state">${ic(none[0])}<b>${none[1]}</b><p>${none[2]}</p></div>`)+`<div class="aps">${l.map(vAp).join('')}</div>`},'คำขออนุมัติ',none);
+const vApprove=()=>`<div class="page"><a class="back" href="#tasks">${ic('back')}งานทั้งหมด</a>${head('อนุมัติ','Approvals')}<p style="margin:-10px 0 24px;max-width:62ch">การอนุมัติให้สิทธิ์เฉพาะขอบเขตที่เห็นในการ์ดนั้น ถ้าไม่แน่ใจให้ปฏิเสธ งานจะไม่เริ่ม</p><div id="aplist">${vAps()}</div></div>`;
+const meter=(n,v,big,unit)=>`<div class="meter"><div class="lab"><span>${n}</span>${v==null?'<strong class="na">ไม่ทราบ</strong>':`<strong>${big}<small> ${unit}</small></strong>`}</div><div class="bar ${v==null?'na':v>=85?'hot':''}" role="meter" aria-label="${n}" aria-valuemin="0" aria-valuemax="100" ${v==null?'aria-valuetext="ไม่ทราบ"':`aria-valuenow="${v}"`}>${v==null?'':`<i style="width:${v}%"></i>`}</div></div>`;
+const pg=(t,e,mid,body)=>`<div class="page">${head(t,e,`<span id="upd">${upd()}</span>`)}${mid}<div id="body">${body}</div></div>`;
+const bRes=()=>gate(()=>`<div class="duo"><section><h2>เครื่องโฮสต์</h2>${S.demo.view=='empty'?['CPU','RAM','GPU','VRAM'].map(n=>meter(n)).join(''):meter('CPU',37,37,'%')+meter('RAM',57,'18.4','/ 32.0 GiB')+meter('GPU',88,88,'%')+meter('VRAM')}<p class="dim">ข้อมูลเมื่อ ${tm(S.sync,1)} ค่าที่เครื่องโฮสต์ไม่ส่งมาจะแสดงว่าไม่ทราบ</p></section>
+<section><h2>ตัวประมวลผล</h2><ul class="list">${[['Ollama ในเครื่อง','ไม่ทราบ','พร้อม','ok','done'],['Mock','ไม่ทราบ','พร้อม','ok','done',1],['Codex','เหลือราว 60% (ประมาณการ)','ปิดใช้งาน','off','lock'],['Claude Code','ไม่ทราบ','ไม่ทราบ','idle','info']].map(p=>`<li><div><b>${p[0]}${p[5]?mock:''}</b><span class="dim">โควตา: ${p[1]}</span></div><span class="badge b-${p[3]}">${ic(p[4])}${p[2]}</span></li>`).join('')}</ul></section></div>`,'ข้อมูลเครื่อง');
+const vRes=()=>pg('ทรัพยากร','Resources','',bRes());
+const HR={stopped:['note','done','หยุดแล้ว','ตัวช่วยควบคุมเดสก์ท็อปหยุดทำงานแล้ว'],none:['note','info','ไม่มีตัวช่วยที่เปิดอยู่','ตอนส่งคำสั่งไม่มีอะไรกำลังควบคุมเดสก์ท็อป'],unsure:['note bad','alert','ยืนยันไม่ได้','ให้ถือว่ายังทำงานอยู่ กดหยุดอีกครั้ง หรือไปปิดที่เครื่องโฮสต์ทันที']};
+const vHalt=()=>{const r=HR[S.halt],b=S.busy=='halt';return`<h2>การควบคุมเดสก์ท็อป</h2><p>หยุดตัวช่วยที่กำลังขยับเมาส์หรือพิมพ์บนเครื่องโฮสต์ทันที</p><p class="dim">การเปิดหรืออนุญาตให้ควบคุมเดสก์ท็อปทำได้ที่เครื่องโฮสต์เท่านั้น</p><div class="do">${hold('halt','x',800,b?'กำลังสั่งหยุด…':'หยุดการควบคุมฉุกเฉิน',b?'รอเครื่องโฮสต์ยืนยัน':'กดค้างจนแถบเต็ม','red',b)}<button class="link" data-a="halt2" ${b?'disabled':''}>กดค้างไม่ได้ ยืนยันแบบสองขั้นแทน</button></div>${r?`<div class="${r[0]}" role="alert">${ic(r[1])}<p><b>${r[2]}</b><br>${r[3]} <span style="white-space:nowrap">(${tm(S.haltAt,1)})</span></p></div>`:''}`};
+const bSet=()=>gate(()=>`<div class="duo"><section><h2>เครื่องโฮสต์</h2><ul class="list"><li><div><b>โมเดล Ollama</b></div><code>${S.demo.view=='empty'?'ไม่ทราบ':'qwen3:8b'}</code></li></ul><h2 style="margin-top:28px">เวิร์กสเปซที่อนุญาต</h2>${S.demo.view=='empty'?'<p class="dim">ยังไม่มีเวิร์กสเปซ เพิ่มได้ที่เครื่องโฮสต์</p>':`<ul class="list">${['~/projects/aura-web','~/logs','~/Downloads'].map(w=>`<li><code>${w}</code></li>`).join('')}</ul>`}</section><section><h2>สถานะ CLI</h2><ul class="list"><li><div><b>Codex</b></div><span class="badge b-ok">${ic('done')}พร้อม</span></li><li><div><b>Claude Code</b></div><span class="badge b-idle">${ic('info')}ไม่ทราบ</span></li></ul><h2 style="margin-top:28px">อุปกรณ์นี้</h2><p style="margin-bottom:14px">ออกจากระบบแล้วต้องใช้รหัสจับคู่ใหม่จากเครื่องโฮสต์</p><button class="btn bad" data-a="logout">ออกจากระบบ</button></section></div>`,'การตั้งค่า');
+const vSet=()=>pg('ตั้งค่า','Settings',`<section class="halt" id="halt">${vHalt()}</section>`,bSet());
+
+/* ---------- วาดหน้า ---------- */
+let opened=Date.now(),cur='',tabI=-1,banN=0,frozen=false,lastMsg='';
+const still=matchMedia('(prefers-reduced-motion:reduce)'),SP=getComputedStyle(document.documentElement).getPropertyValue('--spring').trim();
+const mv=(e,k,ms,o={})=>e&&!still.matches?e.animate(k,{duration:ms,easing:SP,...o}):null;
+const pop=e=>mv(e,[{transform:'scale(.7)',opacity:.2},{opacity:1,offset:.3},{transform:'none',opacity:1}],700);
+const shake=e=>mv(e,{transform:['none','translateX(-9px)','translateX(7px)','translateX(-4px)','translateX(2px)','none']},420,{easing:'ease-out'});
+const enter=()=>{[...document.querySelectorAll('.head,.new,.group,.det,.ap,.halt,.duo>section,.msg,.state,.back,.pair .name,.pair form')].filter(e=>e.offsetParent&&!e.parentElement.closest('.in')).slice(-14).forEach((e,i)=>{e.style.setProperty('--n',Math.min(i,8));e.classList.add('in');e.addEventListener('animationend',v=>v.target==e&&e.classList.remove('in'))})};
+/* เลนส์ของเมนู ยืดตอนวิ่ง แล้วหดเข้าที่ */
+const lens=(a,b)=>{const v=matchMedia('(min-width:900px)').matches,at=(i,x,y)=>v?`translateY(${i*52}px) scale(${y},${x})`:`translateX(${i*100}%) scale(${x},${y})`,d=b-a;mv($('#tabs'),[{transform:at(a,1,1),easing:'ease-in'},{transform:at(a+d*.55,1.32,.84),offset:.28,easing:'ease-out'},{transform:at(b+Math.sign(d)*.07,.93,1.08),offset:.55,easing:'ease-in-out'},{transform:at(b-Math.sign(d)*.02,1.03,.98),offset:.78,easing:'ease-in-out'},{transform:at(b,1,1)}],620,{pseudoElement:'::before',easing:'linear'})};
+/* การ์ดที่ตัดสินใจแล้วลอยออก สถานะเปลี่ยนทันที รอแค่ภาพ */
+const leave=id=>{const c=$('#g-'+id)?.closest('.ap');if(!c||still.matches){sync();$('#main').scrollTop=0;return}frozen=true;mv(c,[{transform:'none',opacity:1},{transform:'scale(1.03)',opacity:1,offset:.3},{transform:'scale(.8) translateY(-40px)',opacity:0}],380,{easing:'ease-in-out',fill:'forwards'});setTimeout(()=>{frozen=false;sync();if(cur=='approvals')$('#main').scrollTop=0;document.querySelectorAll('.ap').forEach((e,i)=>mv(e,[{transform:'translateY(40px) scale(.97)'},{transform:'none'}],750,{delay:i*50,fill:'backwards'}))},370)};
+const cache={};
+const patch=(id,html)=>{const e=$('#'+id);if(!e||cache[id]===html)return;const o={};e.querySelectorAll('details[id]').forEach(d=>o[d.id]=d.open);const bw=$('.bar i',e)?.style.width,bd={};e.querySelectorAll('.row').forEach(x=>bd[x.hash]=$('.badge',x).textContent);const f=e.contains(document.activeElement)&&document.activeElement.dataset;e.innerHTML=html;cache[id]=html;const nb=$('.bar i',e);if(bw&&nb&&nb.style.width!=bw)mv(nb,[{width:bw},{width:nb.style.width}],700,{easing:'ease-out'});
+e.querySelectorAll('.row').forEach(x=>{const b=$('.badge',x);if(!(x.hash in bd))pop(x);else if(bd[x.hash]!=b.textContent)pop(b)});e.querySelectorAll('.spin .i,.i.spin').forEach(x=>x.style.animationDelay=-(performance.now()%1100)+'ms');
+e.querySelectorAll('details[id]').forEach(d=>{if(d.id in o)d.open=o[d.id]});if(f&&f.a)e.querySelector(`[data-a="${f.a}"]`)?.focus()};
+const clocks=()=>document.querySelectorAll('[data-exp]').forEach(e=>e.textContent=left(e.dataset.exp-Date.now()));
+const shell=()=>{$('#main').classList.toggle('busy',S.busy=='refresh');$('#main').setAttribute('aria-busy',S.busy=='refresh'||view()=='loading');clocks();const r=route(),n=pend().length;$('#app').className='app'+(r=='pair'?' solo':'')+(n?' has':'');const b=$('#banner');b.hidden=!n;const h=ic('waiting')+`<p>มี ${n} คำขอรออนุมัติ</p>`+(r=='approvals'?'':'<a href="#approvals">ตรวจคำขอ</a>');if(cache.b!==h)b.innerHTML=cache.b=h;
+const a=r=='chat'?0:r=='resources'?2:r=='setup'?3:1;const from=tabI;tabI=a;$('#tabs').style.setProperty('--i',a);const k=[['chat','แชต','Chat','chat'],['tasks','งาน','Tasks','tasks'],['resources','ทรัพยากร','Resources','res'],['setup','ตั้งค่า','Settings','set']].map((t,i)=>`<a href="#${t[0]}" ${i==a?'aria-current="page"':''}><span>${ic(t[3])}</span><span>${t[1]}</span><small lang="en">${t[2]}</small></a>`).join('')+`<svg class="rings" viewBox="0 0 420 420" aria-hidden="true"><circle cx="210" cy="210" r="60"/><circle cx="210" cy="210" r="115"/><circle cx="210" cy="210" r="175"/></svg>`;if(cache.t!==k)$('#tabs').innerHTML=cache.t=k;if(from>=0&&from!=a){lens(from,a);mv($('#tabs [aria-current]'),[{color:getComputedStyle(document.body).color},{}],380,{easing:'ease-in'});mv($('#tabs [aria-current] .i'),[{transform:'scale(.5) rotate(-14deg)'},{transform:'none'}],800)}if(n!=banN){if(n&&!banN)mv(b,[{transform:'translateY(-40px) scale(.9)',opacity:0},{transform:'none',opacity:1}],800);else if(n)mv($('p',b),[{transform:'scale(1.16)'},{transform:'none'}],700);if(n>banN)mv($('.i',b),{transform:['none','rotate(-24deg)','rotate(20deg)','rotate(-12deg)','rotate(6deg)','none']},800,{easing:'ease-in-out',delay:150});banN=n}
+const cs=getComputedStyle(document.body).colorScheme,dark=cs=='dark'||cs!='light'&&matchMedia('(prefers-color-scheme:dark)').matches;const th=dark?'sun':'moon';if($('#theme').dataset.i!=th){const first=!$('#theme').dataset.i;$('#theme').dataset.i=th;$('#theme').innerHTML=ic(th);if(!first)mv($('#theme .i'),[{transform:'rotate(-120deg) scale(.3)'},{transform:'none'}],850)}$('#theme').setAttribute('aria-label',dark?'สลับเป็นโหมดสว่าง':'สลับเป็นโหมดมืด');return dark};
+const bottom=()=>{const l=$('#log');if(l)l.scrollTop=l.scrollHeight};
+const typed=()=>{const d=$('#draft');if(d){const n=d.value.length;$('#count').textContent=n.toLocaleString()+' / 8,000';$('#count').classList.toggle('hot',n>7600);$('#send').disabled=!d.value.trim()||S.demo.chat=='down';$('.chat').style.setProperty('--c',$('.comp').offsetHeight+'px')}const g=$('#goal');if(g)$('#gobtn').disabled=!g.value.trim()};
+const settle=()=>{const m=$('#main');[...m.querySelectorAll('.group,.det,.ap,.duo>section,.msg')].slice(-12).forEach((e,i)=>{mv(e,[{opacity:.25,transform:'translateY(12px) scale(.98)'},{opacity:1,offset:.4},{opacity:1,transform:'none'}],650,{delay:Math.min(i,6)*45,fill:'backwards'});if(!still.matches)e.classList.add('filled')});if(cur=='chat')bottom()};
+const draw=()=>{const r=route(),m=$('#main'),ch=r!=cur,y=m.scrollTop;if(ch)opened=Date.now();
+if(ch){fresh=false;const key=r.startsWith('task-')?'task':r,wide=matchMedia('(min-width:900px)').matches;if(r!='pair'&&!seen[key]&&!(key=='task'&&wide&&seen.tasks)&&S.demo.view=='ok'){fresh=true;setTimeout(()=>{if(cur!=r)return;fresh=false;sync();settle()},1100)}seen[key]=1}for(const k in cache)delete cache[k];
+m.innerHTML=r=='pair'?vPair():r=='chat'?vChat():r=='approvals'?vApprove():r=='resources'?vRes():r=='setup'?vSet():vTasks(r.startsWith('task-')?r.slice(5):'');shell();typed();if(r=='chat')bottom();m.scrollTop=ch?0:y;if(ch&&cur)m.focus({preventScroll:true});if(ch)enter();cur=r};
+const sync=()=>{const r=route();if(r!=cur)return draw();shell();const id=r.startsWith('task-')?r.slice(5):'';if(r=='chat'){const o=cache.log;patch('log',vLog());if(cache.log!==o){bottom();const l=[...document.querySelectorAll('.msg')].pop(),k=S.conv+l?.textContent;if(l&&k!=lastMsg){lastMsg=k;mv(l,[{transform:'translateY(26px) scale(.86)',opacity:0,transformOrigin:l.classList.contains('me')?'100% 100%':'0 100%'},{opacity:1,offset:.25,transformOrigin:l.classList.contains('me')?'100% 100%':'0 100%'},{transform:'none',opacity:1,transformOrigin:l.classList.contains('me')?'100% 100%':'0 100%'}],800)}}patch('warn',vWarn())}if($('#body'))patch('body',r=='setup'?bSet():bRes());patch('upd',upd());patch('tlist',vList(id));if($('#det'))patch('det',vRight(id));if(!frozen)patch('aplist',vAps());const ho=cache.halt;patch('halt',vHalt());if(ho&&ho!==cache.halt)(S.halt=='unsure'?shake:pop)($('#halt .note'));typed();clocks()};
+
+/* ---------- การกระทำ ---------- */
+const dlg=$('#dlg');let yes=null;
+const ask=(t,b,y,cls,fn)=>{yes=fn;dlg.innerHTML=`<h2 id="dlgt">${t}</h2><p>${b}</p><div class="two"><button class="btn wide" data-a="no" autofocus>กลับ</button><button class="btn wide ${cls}" data-a="yes">${y}</button></div>`;dlg.showModal()};
+const add=goal=>{const id=Math.random().toString(16).slice(2,6).padEnd(4,'0'),n=Date.now();S.tasks.unshift({id,s:'waiting',goal,ex:'mock',at:n,dl:n+27e5,p:0,ev:[['รับงานแล้ว',n],['วางแผนขั้นตอน',n],['ส่งคำขออนุมัติขอบเขต',n]],res:null});S.aps.push({id,exp:n+3e5,scope:scopeOf(['simulate']),h:hx(n%99991)});return id};
+const approve=id=>{const t=task(id),a=S.aps.find(a=>a.id==id);if(!a||a.exp<=Date.now()||t.s!='waiting')return;t.s='ready';t.p=0;t.sim=true;ev(t,'ได้รับอนุมัติ');leave(id)};
+const halt=()=>{S.busy='halt';S.halt='';sync();setTimeout(()=>{S.busy='';S.halt=S.demo.halt;S.haltAt=Date.now();sync()},1100)};
+const deliver=(c,m)=>{m.fail=0;if(S.demo.chat=='fail'){setTimeout(()=>{m.fail=1;sync()},700);return sync()}const w={wait:1,x:'',at:Date.now()};c.m.push(w);sync();setTimeout(()=>{delete w.wait;w.at=Date.now();if(/งาน|ช่วย|สร้าง|จัด/.test(m.x)){w.x='สร้างงานจำลองให้แล้ว งานจะเริ่มหลังจากคุณอนุมัติขอบเขต';w.task=add(m.x.slice(0,120))}else w.x='นี่เป็นคำตอบตัวอย่างในต้นแบบ เมื่อต่อกับเครื่องโฮสต์จริง คำตอบของโมเดลจะแสดงตรงนี้';sync()},1300)};
+const send=()=>{const x=$('#draft').value.trim();if(!x||S.demo.chat=='down')return;const c=S.convs[S.conv],m={me:1,x,at:Date.now()};if(!c.m.length){c.t=x.slice(0,32);const o=$('#conv').options[S.conv];if(o)o.textContent=c.t;$('.convs').innerHTML=vConvs()}c.m.push(m);S.draft=$('#draft').value='';if(S.demo.view=='empty')S.demo.view='ok';deliver(c,m)};
+const DEMO=[['view','ข้อมูลในทุกหน้า',[['ok','ปกติ'],['loading','กำลังโหลด'],['error','โหลดไม่สำเร็จ'],['empty','ว่างเปล่า']]],['chat','การส่งแชต',[['ok','ปกติ'],['fail','ส่งไม่สำเร็จ'],['down','โมเดลในเครื่องยังไม่พร้อม']]],['conn','การเชื่อมต่อเหตุการณ์ของงาน',[['auto','ตามสถานะงาน'],['connecting','กำลังเชื่อมต่อ'],['retry','เชื่อมต่อใหม่'],['fail','ล้มเหลว']]],['halt','ผลเมื่อกดหยุดฉุกเฉิน',[['stopped','หยุดแล้ว'],['none','ไม่มีตัวช่วยที่เปิดอยู่'],['unsure','ยืนยันไม่ได้']]]];
+const A={no:()=>dlg.close(),yes:()=>{dlg.close();yes&&yes()},
+theme:()=>{const d=shell()?'light':'dark';document.body.dataset.mode=S.theme=d;try{localStorage.setItem('aura-theme',d)}catch{}shell()},
+demo:()=>{dlg.innerHTML=`<h2 id="dlgt">ลองดูแต่ละสถานะ</h2><p>ข้อมูลทั้งหมดในต้นแบบนี้เป็นตัวอย่าง ไม่ได้ต่อกับเครื่องจริง และแผงนี้ไม่ใช่ส่วนหนึ่งของแอป</p>${DEMO.map(([k,l,o])=>`<label for="d-${k}">${l}<select class="field" id="d-${k}" data-demo="${k}">${o.map(([v,t])=>`<option value="${v}" ${S.demo[k]==v?'selected':''}>${t}</option>`).join('')}</select></label>`).join('')}<div class="two"><button class="btn wide" data-a="expire">จำลองเซสชันหมดอายุ</button><button class="btn wide" data-a="reset">เริ่มข้อมูลตัวอย่างใหม่</button><button class="btn fill wide" data-a="no">ปิด</button></div>`;dlg.showModal()},
+expire:()=>{dlg.close();S.paired=false;S.perr='เซสชันหมดอายุแล้ว ขอรหัสใหม่จากเครื่องโฮสต์เพื่อจับคู่อีกครั้ง';draw()},
+reset:()=>{dlg.close();const {theme}=S;S=seed();S.theme=theme;draw()},
+retry:()=>{S.demo.view='loading';sync();setTimeout(()=>{S.demo.view='ok';sync();settle()},1100)},
+refresh:()=>{S.busy='refresh';sync();setTimeout(()=>{S.busy='';S.sync=Date.now();sync();settle()},1200)},
+model:()=>{S.demo.chat='ok';sync()},reconn:()=>{S.demo.conn='retry';sync();setTimeout(()=>{S.demo.conn='auto';sync()},1400)},
+resend:b=>{S.demo.chat='ok';const c=S.convs[S.conv];deliver(c,c.m[b.dataset.id])},
+conv:b=>{S.conv=+b.dataset.id;draw()},newconv:()=>{const i=S.convs.findIndex(c=>!c.m.length);if(i<0)S.convs.unshift({t:'บทสนทนาใหม่',m:[]});S.conv=Math.max(i,0);draw();$('#draft').focus()},
+cancel:b=>ask('ขอยกเลิกงานนี้ไหม','งานจะหยุดในขั้นตอนถัดไปที่หยุดได้ และทำต่อจากเดิมไม่ได้','ขอยกเลิกงาน','bad',()=>{const t=task(b.dataset.id);if(!LIVE.includes(t.s))return;t.s='cancelling';t.sim=false;ev(t,'ขอยกเลิกงาน');sync();setTimeout(()=>{t.s='cancelled';ev(t,'ยกเลิกแล้ว');sync()},2500)}),
+approve2:b=>ask('อนุมัติขอบเขตนี้ใช่ไหม',`งาน “${esc(task(b.dataset.id).goal)}” จะเริ่มทันที`,'อนุมัติขอบเขตนี้','fill go',()=>approve(b.dataset.id)),
+halt2:()=>ask('หยุดการควบคุมเดสก์ท็อปไหม','ตัวช่วยที่กำลังทำงานบนเครื่องโฮสต์จะถูกสั่งหยุดทันที','หยุดเดี๋ยวนี้','stop',halt),
+reject:b=>ask('ปฏิเสธคำขอนี้ไหม',`งาน “${esc(task(b.dataset.id).goal)}” จะไม่เริ่ม`,'ปฏิเสธ','bad',()=>{const t=task(b.dataset.id);if(t.s!='waiting')return;t.s='rejected';ev(t,'ถูกปฏิเสธ');leave(t.id)}),
+logout:()=>ask('ออกจากระบบไหม','ครั้งหน้าต้องขอรหัสจับคู่ใหม่จากเครื่องโฮสต์','ออกจากระบบ','bad',()=>{S.paired=false;S.perr='';draw()})};
+document.addEventListener('click',e=>{const h=e.target.closest('[data-hold]');if(h&&e.detail==0&&!h.disabled)return h.dataset.hold=='halt'?A.halt2():A.approve2(h);const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b)});
+let H=null;const drop=()=>{if(!H)return;cancelAnimationFrame(H.f);const b=H.b;H=null;b.firstChild.style.width=0;const s=$('small',b);if(s)s.textContent='ยังไม่ได้สั่ง กดค้างจนแถบเต็ม';shake(b)};
+document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-hold]');if(!b||b.disabled||e.button)return;const t0=performance.now();H={b};const go=t=>{if(!H)return;if(!b.isConnected){H=null;return}const p=Math.min(1,Math.max(0,(t-t0)/b.dataset.ms));b.firstChild.style.width=p*100+'%';if(p<1)return H.f=requestAnimationFrame(go);H=null;navigator.vibrate?.(40);b.dataset.hold=='halt'?halt():approve(b.dataset.id)};H.f=requestAnimationFrame(go)});
+for(const x of['pointerup','pointercancel','blur'])addEventListener(x,drop);
+document.addEventListener('pointermove',e=>{if(H){const r=H.b.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top-12||e.clientY>r.bottom+12)drop()}});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-hold]'))e.preventDefault()});
+document.addEventListener('input',e=>{if(e.target.id=='draft')S.draft=e.target.value;if(e.target.id=='goal')S.goal=e.target.value;typed()});
+document.addEventListener('change',e=>{const t=e.target;if(t.id=='conv'){S.conv=+t.value;draw()}if(t.name=='eng')S.eng=t.value;if(t.dataset.demo){S.demo[t.dataset.demo]=t.value;draw()}});
+document.addEventListener('keydown',e=>{if(e.target.id=='draft'&&e.key=='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();send()}});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target.id;if(f=='cf')send();if(f=='tf'&&S.goal.trim()){const id=add(S.goal.trim());S.goal='';if(S.demo.view=='empty')S.demo.view='ok';location.hash='task-'+id}
+if(f=='pf'){const c=$('#code').value.replace(/\D/g,'');if(c=='482913'){S.paired=true;S.perr='';draw()}else{S.perr=c?'รหัสไม่ถูกต้องหรือหมดอายุแล้ว ดูรหัสล่าสุดบนเครื่องโฮสต์แล้วลองใหม่':'ยังไม่ได้พิมพ์รหัส';draw();$('#code').focus();shake($('#pf'))}}});
+addEventListener('hashchange',draw);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',shell);
+const themeWatch=new MutationObserver(shell);themeWatch.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+setInterval(()=>{const n=Date.now();for(const a of S.aps){const t=task(a.id);if(a.exp<=n&&t.s=='waiting'){t.s='expired';ev(t,'หมดอายุ')}}
+for(const t of S.tasks)if(t.sim){t.w=(t.w||0)+1;if(t.s=='ready'&&t.w>2){t.s='running';ev(t,'เริ่มทำงาน')}else if(t.s=='running'){t.p=Math.min(100,t.p+(t.id=='c93f'?.4:7));if(t.p>=100){t.s='verifying';t.w=0;ev(t,'กำลังตรวจสอบ')}}else if(t.s=='verifying'&&t.w>3){t.s='done';t.sim=false;t.res=['งานจำลองจบครบทุกขั้น ไม่มีไฟล์ใดถูกแก้',{mock:true,changed_files:0}];ev(t,'เสร็จแล้ว')}}
+if(n-S.sync>=5e3&&/^task/.test(cur)){S.sync=n;const s=$('#sync');if(s)s.outerHTML=syncT()}
+if(!H)sync();clocks()},1e3);
+const start=d=>{if(d&&d.tasks)S=d;let t=S.theme;try{t=t||localStorage.getItem('aura-theme')}catch{}if(t=='dark'||t=='light')document.body.dataset.mode=t;S.busy='';draw()};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>

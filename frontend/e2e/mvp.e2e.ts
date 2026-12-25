@@ -62,9 +62,23 @@ test('Tasks submits work for approval and preserves the result after reload', as
   await expect(approval.getByText('ขอบเขตที่ขออนุมัติ')).toBeVisible()
   const scopeHash = await approval.locator('code').textContent()
   expect(scopeHash).toMatch(/^[0-9a-f]{64}$/)
+  // A first tap only opens the confirmation. Backing out must not send a decision.
+  let decisionRequests = 0
+  page.on('request', request => {
+    if (request.url().endsWith('/decision') && request.method() === 'POST') decisionRequests += 1
+  })
+  await approval.getByRole('button', { name: 'อนุมัติขอบเขตนี้' }).click()
+  const confirmation = page.getByRole('dialog')
+  await expect(confirmation.getByRole('heading', { name: 'ยืนยันการอนุมัติ' })).toBeVisible()
+  await confirmation.getByRole('button', { name: 'ย้อนกลับ' }).click()
+  await expect(confirmation).toHaveCount(0)
+  await expect(approval).toHaveCount(1)
+  expect(decisionRequests).toBe(0)
+
   const decision = page.waitForResponse(response =>
     response.url().endsWith('/decision') && response.request().method() === 'POST')
   await approval.getByRole('button', { name: 'อนุมัติขอบเขตนี้' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ยืนยันอนุมัติ' }).click()
   const decided = await decision
   expect(decided.ok()).toBe(true)
   expect(decided.request().postDataJSON()).toEqual({ decision: 'approve', scope_hash: scopeHash })
@@ -133,4 +147,23 @@ test('retrying after a lost submission response opens the existing task', async 
   await expect(page.getByRole('heading', { name: goal })).toBeVisible()
   await page.getByRole('button', { name: 'กลับไปรายการงาน' }).click()
   await expect(page.getByRole('button', { name: new RegExp(goal) })).toHaveCount(1)
+})
+
+test('the theme chosen in the app persists and wins over the device theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.reload()
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('button', { name: 'โหมดมืด' }).click()
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('button', { name: 'โหมดมืด' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('reduced motion turns every animation and transition off', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.reload()
+  const running = await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length)
+  expect(running).toBe(0)
 })

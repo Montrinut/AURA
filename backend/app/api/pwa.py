@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
-_BUNDLE = re.compile(r"[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(?:js|css)")
+_BUNDLE = re.compile(r"[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2)")
 router = APIRouter()
 
 
@@ -61,7 +61,10 @@ def icon(name: str) -> FileResponse:
 def bundle(name: str) -> FileResponse:
     if not _BUNDLE.fullmatch(name):
         raise HTTPException(status_code=404)
-    media_type = "text/css" if name.endswith(".css") else "text/javascript"
+    media_type = {
+        ".css": "text/css",
+        ".woff2": "font/woff2",
+    }.get(Path(name).suffix, "text/javascript")
     return _shell_file(
         f"assets/{name}", media_type, "public, max-age=31536000, immutable"
     )

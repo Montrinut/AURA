@@ -13,11 +13,11 @@ const entries = [
 ]
 
 for (const name of (await readdir(join(dist, 'assets'))).sort()) {
-  if (!/^[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(name)) continue
+  if (!/^[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(js|css|woff2)$/.test(name)) continue
   entries.push({
     path: `/assets/${name}`,
     file: `assets/${name}`,
-    mime: name.endsWith('.css') ? 'text/css' : 'text/javascript',
+    mime: name.endsWith('.css') ? 'text/css' : name.endsWith('.woff2') ? 'font/woff2' : 'text/javascript',
   })
 }
 if (!entries.some(({ mime }) => mime === 'text/javascript')) {

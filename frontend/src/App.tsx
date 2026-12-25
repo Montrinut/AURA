@@ -2,13 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, AuraApi } from './api'
 import { WorkspacePages, type TasksView } from './pages/WorkspacePages'
 import { SettingsPage } from './pages/SettingsPage'
+import { Icon, Rings, type IconName } from './components/icons'
+import { Note } from './components/ui'
 
 const sections = [
-  { id: 'chat', label: 'แชต', english: 'Chat' },
-  { id: 'tasks', label: 'งาน', english: 'Tasks' },
-  { id: 'resources', label: 'ทรัพยากร', english: 'Resources' },
-  { id: 'settings', label: 'ตั้งค่า', english: 'Settings' },
-] as const
+  { id: 'chat', label: 'แชต', english: 'Chat', icon: 'chat' },
+  { id: 'tasks', label: 'งาน', english: 'Tasks', icon: 'tasks' },
+  { id: 'resources', label: 'ทรัพยากร', english: 'Resources', icon: 'resources' },
+  { id: 'settings', label: 'ตั้งค่า', english: 'Settings', icon: 'settings' },
+] as const satisfies readonly { id: string; label: string; english: string; icon: IconName }[]
 
 type Section = (typeof sections)[number]['id']
 type Theme = 'light' | 'dark'
@@ -42,32 +44,35 @@ export function PairingForm({ error, pending, onPair }: {
   }
 
   return (
-    <section className="panel pairing-panel" aria-labelledby="pair-title">
-      <div className="pair-symbol" aria-hidden="true"><span /><span /></div>
-      <h1 id="pair-title">จับคู่กับเครื่องโฮสต์</h1>
-      <p id="pair-help" className="muted">ใช้รหัสจับคู่แบบใช้ครั้งเดียวจากคอนโซล AURA บนเครื่องโฮสต์</p>
-      <form className="pair-form" onSubmit={submit}>
-        <label htmlFor="pair-code">รหัสจับคู่</label>
-        <input
-          id="pair-code"
-          name="code"
-          type="password"
-          autoComplete="one-time-code"
-          autoCapitalize="none"
-          spellCheck={false}
-          maxLength={64}
-          placeholder="กรอกรหัสจากเครื่องโฮสต์"
-          required
-          aria-describedby={error ? 'pair-help pair-error' : 'pair-help'}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-        />
-        {error && <p className="feedback" id="pair-error" role="alert">{error}</p>}
-        <button className="primary-button" type="submit" disabled={pending || !code.trim()}>
-          {pending ? 'กำลังจับคู่…' : 'จับคู่'}
-        </button>
-      </form>
-    </section>
+    <div className="pair in">
+      <div className="name" aria-hidden="true"><Rings />AURA</div>
+      <section className="pair-card" aria-labelledby="pair-title">
+        <h1 id="pair-title">จับคู่กับเครื่องโฮสต์</h1>
+        <p id="pair-help" className="muted">ใช้รหัสจับคู่แบบใช้ครั้งเดียวจากคอนโซล AURA บนเครื่องโฮสต์</p>
+        <form onSubmit={submit}>
+          <label htmlFor="pair-code">รหัสจับคู่</label>
+          <input
+            className="field"
+            id="pair-code"
+            name="code"
+            type="password"
+            autoComplete="one-time-code"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={64}
+            placeholder="กรอกรหัสจากเครื่องโฮสต์"
+            required
+            aria-describedby={error ? 'pair-help pair-error' : 'pair-help'}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          {error && <Note tone="bad" role="alert"><span id="pair-error">{error}</span></Note>}
+          <button className="btn fill" type="submit" disabled={pending || !code.trim()}>
+            {pending ? 'กำลังจับคู่…' : 'จับคู่'}
+          </button>
+        </form>
+      </section>
+    </div>
   )
 }
 
@@ -92,45 +97,48 @@ export function WorkspaceShell({ section, onSection, onLogout, pending, error, a
     setTaskId(id)
     openTasks('detail')
   }
+  const index = sections.findIndex((item) => item.id === section)
   return (
     <>
-      <main className="workspace-layout" id="main-content">
-        <h1>{active.label}</h1>
+      <main className="main" id="main-content">
+        <div className="head">
+          <h1>{active.label}</h1>
+          <span className="dim" lang="en">{active.english}</span>
+        </div>
         {section === 'settings' ? (
-          <>
+          <div className="stack in">
             {api && <SettingsPage api={api} />}
-            <section className="panel workspace-panel" aria-labelledby="session-title">
+            <section className="card" aria-labelledby="session-title">
               <h2 id="session-title">เซสชันอุปกรณ์</h2>
               <p className="muted">อุปกรณ์นี้จับคู่กับเครื่องโฮสต์แล้ว</p>
-              {error && <p role="alert" className="feedback">{error}</p>}
-              <button className="secondary-button" disabled={pending} onClick={() => void onLogout()}>
-                {pending ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ'}
-              </button>
+              {error && <Note tone="bad" role="alert">{error}</Note>}
+              <div className="toolbar" style={{ marginTop: 14 }}>
+                <button className="btn" disabled={pending} onClick={() => void onLogout()}>
+                  {pending ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ'}
+                </button>
+              </div>
             </section>
-          </>
+          </div>
         ) : api ? (
           <WorkspacePages section={section} api={api} tasksView={tasksView} taskId={taskId}
             onOpenTask={openTask} onTasksView={openTasks} />
         ) : (
-          <div className="panel workspace-panel">
-            <p className="muted">ยังไม่เปิดใช้งานส่วนนี้</p>
-          </div>
+          <div className="state"><b>ยังไม่เปิดใช้งานส่วนนี้</b></div>
         )}
       </main>
-      <nav className="bottom-navigation" aria-label="เมนูหลัก">
-        <div className="nav-inner">
-          {sections.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              aria-current={section === item.id ? 'page' : undefined}
-              onClick={() => item.id === 'tasks' ? openTasks('list') : onSection(item.id)}
-            >
-              {item.label}
-              <span lang="en">{item.english}</span>
-            </button>
-          ))}
-        </div>
+      <nav className="tabs" aria-label="เมนูหลัก" style={{ '--i': index } as React.CSSProperties}>
+        {sections.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            aria-current={section === item.id ? 'page' : undefined}
+            onClick={() => item.id === 'tasks' ? openTasks('list') : onSection(item.id)}
+          >
+            {item.label}
+            <span lang="en">{item.english}</span>
+            <Icon name={item.icon} />
+          </button>
+        ))}
       </nav>
     </>
   )
@@ -150,10 +158,15 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    try { window.localStorage.setItem(THEME_KEY, theme) } catch {
+  }, [theme])
+
+  function toggleTheme() {
+    const next = theme === 'light' ? 'dark' : 'light'
+    setTheme(next)
+    try { window.localStorage.setItem(THEME_KEY, next) } catch {
       // Keeping the current theme in memory is sufficient.
     }
-  }, [theme])
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -215,22 +228,20 @@ export default function App() {
   }
 
   return (
-    <div className="app-frame" data-theme={theme}>
+    <div className={`app-frame${session === 'paired' ? '' : ' solo'}`} data-theme={theme}>
       <a className="skip-link" href="#main-content">ข้ามไปยังเนื้อหา</a>
-      <header className="app-header">
-        <div className="header-inner">
-          <div className="brand" aria-label="AURA"><span aria-hidden="true" />AURA</div>
-          <button
-            type="button"
-            className="theme-button"
-            aria-label="โหมดมืด"
-            aria-pressed={theme === 'dark'}
-            onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-          >
-            <span className="theme-symbol" aria-hidden="true" />
-            โหมดมืด
-          </button>
-        </div>
+      <header className="top">
+        <div className="logo" aria-label="AURA"><Rings />AURA</div>
+        <button
+          type="button"
+          className="theme-btn"
+          aria-label="โหมดมืด"
+          aria-pressed={theme === 'dark'}
+          onClick={toggleTheme}
+        >
+          <Icon name={theme === 'dark' ? 'moon' : 'sun'} />
+          โหมดมืด
+        </button>
       </header>
       {session === 'paired' ? (
         <WorkspaceShell
@@ -242,13 +253,13 @@ export default function App() {
           api={api}
         />
       ) : (
-        <main className="auth-layout" id="main-content">
-          {session === 'checking' && <p className="muted" role="status">กำลังตรวจสอบเซสชัน…</p>}
+        <main className="main" id="main-content">
+          {session === 'checking' && <p className="ld" role="status"><Rings />กำลังตรวจสอบเซสชัน…</p>}
           {session === 'unavailable' && (
-            <section className="panel pairing-panel">
+            <section className="pair-card" style={{ margin: '0 auto' }}>
               <h1>เชื่อมต่อเครื่องโฮสต์ไม่ได้</h1>
               <p className="muted">ตรวจสอบว่า AURA บนเครื่องโฮสต์ทำงานอยู่ แล้วลองใหม่</p>
-              <button className="primary-button" onClick={() => {
+              <button className="btn fill" onClick={() => {
                 setSession('checking')
                 setCheckAttempt(checkAttempt + 1)
               }}>ลองใหม่</button>

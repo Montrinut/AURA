@@ -30,6 +30,9 @@ async def test_shell_and_api_routes_remain_separate(
     (tmp_path / "assets" / "unversioned.js").write_text(
         "// private fixture", encoding="utf-8"
     )
+    (tmp_path / "assets" / "anuphan-thai-400-normal-AbcDeFg8.woff2").write_bytes(
+        b"synthetic font"
+    )
     (tmp_path / "icons" / "aura-192.png").write_bytes(b"synthetic png")
     async with AsyncClient(
         transport=ASGITransport(app=create_app()), base_url="https://aura.test"
@@ -40,6 +43,7 @@ async def test_shell_and_api_routes_remain_separate(
             ("/sw.js", "text/javascript"),
             ("/icons/aura-192.png", "image/png"),
             ("/assets/index-AbcDeFg8.js", "text/javascript"),
+            ("/assets/anuphan-thai-400-normal-AbcDeFg8.woff2", "font/woff2"),
         ):
             result = await client.get(path)
             assert result.status_code == 200

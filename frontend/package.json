@@ -16,6 +16,8 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@fontsource/anuphan": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.0",
     "@types/react": "^19.2.0",

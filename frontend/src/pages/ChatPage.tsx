@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type AuraApi } from '../api'
 import { formatTime } from '../components/task-data'
+import { Icon } from '../components/icons'
+import { Note, Skeleton, useMediaQuery } from '../components/ui'
 
 interface Conversation { id: string; title: string }
 interface Message { id: string; role: string; content: string; created_at: string }
@@ -22,6 +24,8 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
   const [retry, setRetry] = useState(0)
   const [taskId, setTaskId] = useState<string | null>(null)
   const inFlight = useRef(false)
+  const wide = useMediaQuery('(min-width: 1100px)')
+  const bottom = useRef<HTMLDivElement>(null)
   const unsent = useRef<{ conversation: string; text: string; worker: Worker; key: string } | null>(null)
 
   useEffect(() => {
@@ -47,6 +51,10 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
     }).finally(() => { if (!controller.signal.aborted) setHistoryLoading(false) })
     return () => controller.abort()
   }, [api, selected, refresh])
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ block: 'end', behavior: 'auto' })
+  }, [messages.length, pending])
 
   async function create() {
     if (inFlight.current) return
@@ -104,57 +112,76 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
     }
   }
 
-  return <div className="screen-stack">
-    <div className="screen-toolbar">
-      <label className="field-label">บทสนทนา
+  const picker = wide
+    ? <aside className="convs card" aria-label="รายการบทสนทนา">
+      <button className="btn fill" disabled={pending || loading} onClick={() => void create()}>
+        <Icon name="plus" />สร้างบทสนทนา
+      </button>
+      {conversations.map(item => <button key={item.id} type="button" aria-current={item.id === selected}
+        disabled={pending} onClick={() => select(item.id)}>{item.title}</button>)}
+    </aside>
+    : <div className="toolbar">
+      <label className="field-label grow">บทสนทนา
         <select value={selected} disabled={pending || !conversations.length}
           onChange={event => select(event.target.value)}>
           <option value="" disabled>เลือกบทสนทนา</option>
           {conversations.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
       </label>
-      <button className="secondary-button" disabled={pending || loading} onClick={() => void create()}>สร้างบทสนทนา</button>
+      <button className="btn" disabled={pending || loading} onClick={() => void create()}>
+        <Icon name="plus" />สร้างบทสนทนา
+      </button>
     </div>
-    <section className="panel workspace-panel message-panel" aria-label="ข้อความ">
-      {(loading || historyLoading) && <p className="muted" role="status">กำลังโหลดบทสนทนา…</p>}
-      {loadError && <div role="alert" className="feedback">
-        {loadError}
-        <button className="secondary-button" onClick={() => {
+  return <div className="chat in">
+    {picker}
+    <div className="stack">
+      <section className="log" aria-label="ข้อความ">
+        {(loading || historyLoading) && <div role="status" className="stack">
+          <span className="sr">กำลังโหลดบทสนทนา…</span>
+          <Skeleton lines={2} /><Skeleton lines={1} />
+        </div>}
+        {loadError && <Note tone="bad" role="alert" action={<button className="btn" onClick={() => {
           setLoadError('')
           if (selected) setRefresh(n => n + 1)
           else { setLoading(true); setRetry(n => n + 1) }
-        }}>ลองใหม่</button>
-      </div>}
-      {!loading && !historyLoading && !messages.length && !loadError &&
-        <p className="muted">{selected ? 'พิมพ์ข้อความเพื่อเริ่มคุย' : 'สร้างบทสนทนาเพื่อเริ่มคุย'}</p>}
-      <ol className="message-list">
-        {messages.map(message => <li key={message.id} data-role={message.role}>
-          <div className="message-meta"><strong>{message.role === 'user' ? 'คุณ' : 'AURA'}</strong>
-            <time dateTime={message.created_at}>{formatTime(message.created_at)}</time></div>
-          <p>{message.content}</p>
-        </li>)}
-      </ol>
-      {taskId && <button className="secondary-button" onClick={() => onOpenTask(taskId)}>ดูงานที่สร้าง</button>}
-    </section>
-    <form className="panel workspace-panel composer" onSubmit={event => void send(event)}>
-      <label className="field-label">ข้อความ
-        <textarea rows={3} value={draft} disabled={!selected || pending} maxLength={8000}
-          onChange={event => setDraft(event.target.value)} />
-      </label>
-      {notice && <p className="feedback" role="alert">{notice}</p>}
-      <div className="screen-toolbar">
-        <label className="field-label">ตัวประมวลผล
-          <select value={worker} disabled={pending} onChange={event => setWorker(event.target.value as Worker)}>
+        }}>ลองใหม่</button>}>{loadError}</Note>}
+        {!loading && !historyLoading && !messages.length && !loadError &&
+          <div className="state"><Icon name="chat" /><b>{selected ? 'พิมพ์ข้อความเพื่อเริ่มคุย' : 'สร้างบทสนทนาเพื่อเริ่มคุย'}</b></div>}
+        <ol>
+          {messages.map(message => <li key={message.id} className={`msg${message.role === 'user' ? ' me' : ''}`}
+            data-role={message.role}>
+            <header><strong>{message.role === 'user' ? 'คุณ' : 'AURA'}</strong>
+              <time dateTime={message.created_at}>{formatTime(message.created_at)}</time></header>
+            <p>{message.content}</p>
+          </li>)}
+          {pending && <li className="msg" aria-hidden="true"><span className="dots"><i /><i /><i /></span></li>}
+        </ol>
+        {taskId && <div className="toolbar" style={{ marginTop: 14, justifyContent: 'center' }}>
+          <button className="btn fill" onClick={() => onOpenTask(taskId)}>ดูงานที่สร้าง</button>
+        </div>}
+        <div ref={bottom} className="end" />
+      </section>
+      <form className="comp" onSubmit={event => void send(event)}>
+        {notice && <Note tone="bad" role="alert">{notice}</Note>}
+        <label className="field-label">
+          <span className="sr">ข้อความ</span>
+          <textarea rows={2} value={draft} disabled={!selected || pending} maxLength={8000}
+            placeholder="พิมพ์ข้อความถึง AURA" onChange={event => setDraft(event.target.value)} />
+        </label>
+        <div className="seg">
+          <label htmlFor="chat-worker">ตัวประมวลผล</label>
+          <select id="chat-worker" value={worker} disabled={pending} onChange={event => setWorker(event.target.value as Worker)}>
             <option value="auto">อัตโนมัติ</option>
             <option value="local">ในเครื่อง</option>
             <option disabled>Codex (ยังไม่เปิดใช้)</option>
             <option disabled>Claude Code (ยังไม่เปิดใช้)</option>
           </select>
-        </label>
-        <button className="primary-button" disabled={!selected || pending || !draft.trim()}>
-          {pending ? 'กำลังส่ง…' : 'ส่งข้อความ'}
-        </button>
-      </div>
-    </form>
+          <span className={`count${draft.length > 7600 ? ' hot' : ''}`}>{draft.length}/8000</span>
+          <button className="btn fill" disabled={!selected || pending || !draft.trim()}>
+            <Icon name="send" />{pending ? 'กำลังส่ง…' : 'ส่งข้อความ'}
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 }

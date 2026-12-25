@@ -10,6 +10,32 @@ export const terminalStates = new Set([
   'SUCCEEDED', 'FAILED', 'TIMED_OUT', 'DENIED', 'EXPIRED', 'CANCELLED', 'INTERRUPTED',
 ])
 
+export type StateTone = 'need' | 'run' | 'ok' | 'bad' | 'off'
+export type StateGroup = 'need' | 'active' | 'done'
+export type StateIcon = 'clock' | 'spinner' | 'check' | 'alert' | 'ban'
+
+const stateMeta: Record<string, { tone: StateTone; icon: StateIcon; group: StateGroup }> = {
+  WAITING_APPROVAL: { tone: 'need', icon: 'clock', group: 'need' },
+  QUEUED: { tone: 'run', icon: 'clock', group: 'active' },
+  PLANNING: { tone: 'run', icon: 'spinner', group: 'active' },
+  READY: { tone: 'run', icon: 'clock', group: 'active' },
+  RUNNING: { tone: 'run', icon: 'spinner', group: 'active' },
+  VERIFYING: { tone: 'run', icon: 'spinner', group: 'active' },
+  CANCEL_REQUESTED: { tone: 'run', icon: 'spinner', group: 'active' },
+  SUCCEEDED: { tone: 'ok', icon: 'check', group: 'done' },
+  FAILED: { tone: 'bad', icon: 'alert', group: 'done' },
+  TIMED_OUT: { tone: 'bad', icon: 'alert', group: 'done' },
+  DENIED: { tone: 'bad', icon: 'ban', group: 'done' },
+  EXPIRED: { tone: 'bad', icon: 'clock', group: 'done' },
+  INTERRUPTED: { tone: 'bad', icon: 'alert', group: 'done' },
+  CANCELLED: { tone: 'off', icon: 'ban', group: 'done' },
+}
+
+/** Unknown states are shown neutrally and never grouped as finished. */
+export function stateStyle(state: string) {
+  return stateMeta[state] ?? { tone: 'off' as StateTone, icon: 'alert' as StateIcon, group: 'active' as StateGroup }
+}
+
 export interface TaskSummary {
   id: string
   goal: string
