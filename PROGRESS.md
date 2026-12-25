@@ -1,7 +1,7 @@
 # PROGRESS
 
-Current phase: 5
-Next task: P5-03
+Current phase: 6
+Next task: P6-01
 
 ## Status summary
 
@@ -46,6 +46,7 @@ Next task: P5-03
 - Phase 4 is complete. Desktop and iPhone-size Playwright scenarios cover pairing, PWA submission of an approval-required mock task, approval of its scope, SSE resume, and results after reload (P4-06, P4-08).
 - Phase 5 has started. The backend periodically samples hardware and battery status and shares the latest worker observations with paired dashboard clients (P5-01).
 - The pure router excludes ineligible workers before deterministic scoring and returns a reason for each candidate. Unknown quota remains explicit and contributes neutrally to the rank (P5-02).
+- Phase 5 is complete. The evaluation harness compares four strategies on the same bilingual fixtures and records routing, verification, coverage, and harness latency (P5-03).
 
 ## Known limitations / open questions
 
@@ -56,6 +57,13 @@ Next task: P5-03
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-24 — codex — P5-03
+- Changed: Pushed P5-02 to `Montrinut/AURA` and verified local HEAD and remote `main` at `5661434`. Added the offline evaluation CLI, bilingual corpus, report tests, and measured results in `evals/README.md`.
+- Evaluation: From the repository root, `python evals/run_eval.py --help` passed. `backend\.venv\Scripts\python.exe evals/run_eval.py --repeat 5 --output <temporary-report.json>` completed 960 fixture trials. Verified results out of 240 per strategy were 110 local-only, 50 fixed cloud, 110 fixed rules, and 150 adaptive. All routes matched their fixture eligibility expectations. The run made zero live provider calls. Measured harness timings, environment, source hashes, and limitations are in the report.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 562 tests and skipped 2 (Windows symlink privilege and opt-in live Ollama evaluation). Ruff lint and format checks passed. Mypy passed for backend (52 source files) and the two evaluation modules.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 42 of 48 tasks done, P6-01 next, and no warnings.
+- Next: P6-01 (Multi-step DAG execution), pending owner approval.
 
 ### 2026-12-24 — codex — P5-02
 - Changed: Pushed P5-01 to `Montrinut/AURA` and verified local HEAD and remote `main` at `6d9e8cc`. Added the pure router with §10 weights, fail-closed constraints, explicit-worker handling, account-group rate-limit rules, and explainable assessments (ADR-022). The existing Chat and dispatcher entry points do not call this selector.

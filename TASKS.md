@@ -521,14 +521,15 @@ their phase with the next free number.
 - notes: The pure selector filters hard constraints, blocks rate-limited account aliases, and ranks eligible candidates with the §10 weights. Unknown quota stays absent with an explicit flag and a neutral contribution. Existing Chat and dispatcher callers do not use the selector yet.
 
 ### P5-03 Evaluation harness
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P5-02
 - goal: 40–60 task benchmark comparing local-only, fixed cloud, fixed rules, adaptive.
-- files: evals/run_eval.py, evals/datasets/
+- files: evals/run_eval.py, evals/fixture_eval.py, evals/datasets/routing_benchmark.jsonl, evals/README.md, backend/tests/test_eval_harness.py
 - acceptance:
   - Report contains only measured results with versions and conditions.
 - verify: `python evals/run_eval.py --help`
+- notes: An offline replay compared four routing strategies on 48 Thai and English tasks across five repetitions. The report records measured harness timings, routing correctness, verified fixture outcomes, coverage, and environment and source versions. Live worker performance and quota usage were unmeasured.
 
 ## Phase 6 — Multi-agent verification & recovery
 
