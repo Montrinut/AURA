@@ -150,6 +150,17 @@ class TaskStep(UUIDPrimaryKey, Base):
     handoff_summary: Mapped[str | None] = mapped_column(Text)
 
 
+class ChangeCheckpoint(UUIDPrimaryKey, Base):
+    __tablename__ = "change_checkpoints"
+
+    task_id: Mapped[UUID] = mapped_column(ForeignKey("tasks.id"))
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"))
+    project_root: Mapped[str] = mapped_column(Text)
+    state: Mapped[str]
+    baseline: Mapped[dict[str, str]] = mapped_column(JSON)
+    proposal: Mapped[dict[str, str] | None] = mapped_column(JSON)
+
+
 class TaskEvent(Base):
     __tablename__ = "task_events"
     __table_args__ = (

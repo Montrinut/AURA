@@ -1,7 +1,7 @@
 # PROGRESS
 
-Current phase: 6
-Next task: P6-02
+Current phase: 7
+Next task: P7-01
 
 ## Status summary
 
@@ -48,6 +48,7 @@ Next task: P6-02
 - The pure router excludes ineligible workers before deterministic scoring and returns a reason for each candidate. Unknown quota remains explicit and contributes neutrally to the rank (P5-02).
 - Phase 5 is complete. The evaluation harness compares four strategies on the same bilingual fixtures and records routing, verification, coverage, and harness latency (P5-03).
 - Phase 6 has started. A leased review DAG passes bounded SQLite summaries and selected project facts through the Claude and Codex fixtures (P6-01).
+- Phase 6 is complete. The internal checkpoint service previews isolated edits and supports separately approved conflict-checked apply and rollback (P6-02).
 
 ## Known limitations / open questions
 
@@ -58,6 +59,13 @@ Next task: P6-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-25 — codex — P6-02
+- Changed: Pushed P6-01 to `Montrinut/AURA` and verified local HEAD and remote `main` at `f8c9f40`. Added SQLite checkpoints (migration `0005`), isolated edit scopes, unified previews, and separately approved apply and rollback. Windows handles protect the changed set while byte comparisons and writes run (ADR-024).
+- Review: Claude Code reviewed four scoped source files with tools disabled. Added lease validation before taking write handles, isolated per-attempt workspaces, a no-change state, and explicit recovery checks. Fresh same-project tasks can obtain their own operation approval after the original task ends.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest tests/test_checkpoints.py -q -ra --tb=short -W error` passed 9 tests. `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 579 tests and skipped 2 (Windows symlink privilege and opt-in live Ollama evaluation). The suite covered migration upgrade/downgrade and schema drift, conflict checks, held write handles, approval scope, and failed-write compensation. Ruff and mypy passed (54 source files).
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 44 of 48 tasks done, P7-01 next, and no warnings.
+- Next: P7-01 (Desktop helper process and IPC), pending owner approval.
 
 ### 2026-12-25 — codex — P6-01
 - Changed: Pushed P5-03 to `Montrinut/AURA` and verified local HEAD and remote `main` at `025c2b5`. Added trusted review submission, fixture dispatch, and migration `0004` for project facts and step handoff memory (ADR-023).

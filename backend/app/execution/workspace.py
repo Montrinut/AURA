@@ -52,11 +52,14 @@ class WorkspaceExport:
 
 
 @contextmanager
-def _open_verified_file(source: Path) -> Iterator[object]:
+def _open_verified_file(source: Path, *, writable: bool = False) -> Iterator[object]:
+    access = win32con.GENERIC_READ
+    if writable:
+        access |= win32con.GENERIC_WRITE
     try:
         handle = win32file.CreateFile(
             str(source),
-            win32con.GENERIC_READ,
+            access,
             win32con.FILE_SHARE_READ,
             None,
             win32con.OPEN_EXISTING,

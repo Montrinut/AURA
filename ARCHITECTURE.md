@@ -381,6 +381,33 @@ The current mock task path performs no protected I/O. A protected runner must
 recompute scope from its exact inputs and call the authorization gate before
 acting. The service does not provision a workspace or perform any action.
 
+### Isolated changes and rollback
+
+Trusted backend callers use `CheckpointService` to prepare a bounded
+snapshot of selected existing, regular UTF-8 files. An edit approval opens
+a digest-checked copy outside the project. The service stores the proposed
+contents and exposes a unified diff through its internal preview interface.
+Migration `0005` stores snapshots and operation state in SQLite.
+
+The edit, apply, and rollback approvals are separate and single-use. Apply
+and rollback bind the operation, active task, path list, and both exact
+versions of the change. A fresh task in the same project can obtain its own
+approval after the original task ends. The default application has no
+public checkpoint endpoint or live write-worker registration.
+
+Apply compares all changed files to their snapshot. Rollback compares
+those files to the applied version. Both acquire Windows file handles
+that prevent competing writes and deletion during the comparison and
+operation. A mismatch aborts before modifying any file. The service
+writes through the held handles and attempts to restore all touched
+files on a write error. [Win32 file share modes](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
+
+SQLite records an intent before file writes. Recovery can reconcile an
+interrupted operation when the entire set matches one known side. For
+mixed or changed content, the trusted caller can inspect the retained
+versions through `recovery_snapshot` and resolve the files manually.
+See ADR-024.
+
 The local tool registry exposes `get_system_status` and `list_project_files`
 to backend callers. Both require a current local task lease and a successful
 policy check. A directory listing is tied to the task's registered project and

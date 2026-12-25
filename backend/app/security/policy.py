@@ -41,7 +41,12 @@ _DISABLED_ACTIONS = frozenset(
 )
 _READS = frozenset({("list_project_files", "list"), ("read_project_file", "read")})
 WRITE_ACTIONS = frozenset(
-    {("source_editor", "edit"), ("git", "apply_diff"), ("git", "merge")}
+    {
+        ("source_editor", "edit"),
+        ("git", "apply_diff"),
+        ("git", "rollback_diff"),
+        ("git", "merge"),
+    }
 )
 CLOUD_ACTION = ("cloud_worker", "share")
 MOCK_ACTION = ("mock_worker", "run")

@@ -163,3 +163,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Dependent Claude and Codex review steps need task-scoped memory across worker calls, with cancellation and recovery governed by the existing queue.
 - Decision: A trusted backend entry point queues an immutable review graph and snapshots explicitly selected project facts. The dispatcher executes one leased graph with fixture workers. Each step receives only its instruction, direct dependencies' bounded SQLite summaries, and the frozen fact snapshot as structured data. Start and completion writes verify the current lease.
 - Consequences: Worker output cannot update project facts. Failed, cancelled, timed-out, and interrupted tasks follow the existing terminal-state propagation. The review workflow has no public submission route or live provider registration.
+
+## ADR-024: Apply approved file changes from an isolated export
+- Status: accepted
+- Date: 2026-12-25
+- Context: Applying a generated diff to a live checkout must preserve changes made by the owner and keep the rollback scope exact.
+- Decision: Reuse digest-bound workspace exports as the isolated editing tree. Persist exact UTF-8 snapshots and proposals in SQLite. Use separate single-use approvals for edit, apply, and rollback. Apply and rollback compare the expected bytes for every changed file before writing through Windows handles that deny concurrent writes and deletion.
+- Consequences: The internal workflow supports existing regular text files and leaves Git metadata outside the workspace. It preserves a durable operation intent before filesystem mutation. If restoration cannot be verified after interruption, the checkpoint remains available for recovery.

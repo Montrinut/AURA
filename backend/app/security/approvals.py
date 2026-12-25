@@ -220,6 +220,10 @@ class ApprovalService:
         self._engine = engine
         self._clock = clock
 
+    def now(self) -> datetime:
+        """Return the shared time for an approval-gated operation."""
+        return self._clock()
+
     def request(self, scope: ActionScope) -> Approval | None:
         """Record a proposal from the backend. Rejected scope is never stored."""
         with sqlite_write_session(self._engine) as session:

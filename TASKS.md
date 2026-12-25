@@ -545,14 +545,15 @@ their phase with the next free number.
 - notes: The trusted backend submission path and dispatcher support leased fixture review DAGs. Steps read selected project facts and bounded direct-dependency summaries from SQLite. Fixture tests cover Claude → Codex handoff, failure, cancellation, recovery, stale leases, and scope changes. Default startup leaves review workflows and live providers unregistered.
 
 ### P6-02 Worktree changes, diff preview, apply and rollback
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P6-01
 - goal: Write tasks produce diffs in isolation; separate approval to apply; rollback snapshots.
-- files: backend/app/execution/checkpoints.py
+- files: backend/app/execution/checkpoints.py, backend/app/execution/workspace.py, backend/app/security/approvals.py, backend/app/security/policy.py, backend/app/db/models.py, backend/alembic/versions/0005_change_checkpoints.py, backend/tests/test_checkpoints.py, backend/tests/test_db.py
 - acceptance:
   - User edits never overwritten; conflicts detected; rollback restores only snapshotted files.
 - verify: `cd backend; .venv\Scripts\python -m pytest`
+- notes: Existing UTF-8 files are edited in an isolated export. Edit, apply, and rollback approvals are separate. Apply and rollback compare the whole changed set before writing. Failed writes are compensated when possible. Interrupted mixed contents retain both snapshots for manual recovery. The checkpoint service has no public API.
 
 ## Phase 7 — Desktop understanding & shared control
 

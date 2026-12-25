@@ -19,6 +19,7 @@ TABLES = {
     "approvals",
     "artifacts",
     "audit_logs",
+    "change_checkpoints",
     "conversations",
     "messages",
     "project_facts",
