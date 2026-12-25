@@ -98,6 +98,16 @@ class Project(UUIDPrimaryKey, Base):
     )
 
 
+class ProjectFact(Base):
+    __tablename__ = "project_facts"
+
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+
+
 class Task(UUIDPrimaryKey, Base):
     __tablename__ = "tasks"
     __table_args__ = (
@@ -120,6 +130,7 @@ class Task(UUIDPrimaryKey, Base):
     lease_id: Mapped[UUID | None]
     lease_pool: Mapped[str | None] = mapped_column(String(5))
     lease_expires_at: Mapped[datetime | None]
+    review_facts: Mapped[dict[str, str] | None] = mapped_column(JSON)
 
 
 class TaskStep(UUIDPrimaryKey, Base):
@@ -136,6 +147,7 @@ class TaskStep(UUIDPrimaryKey, Base):
     depends_on: Mapped[list[int]] = mapped_column(JSON, default=list)
     state: Mapped[str]
     attempts: Mapped[int] = mapped_column(default=0)
+    handoff_summary: Mapped[str | None] = mapped_column(Text)
 
 
 class TaskEvent(Base):

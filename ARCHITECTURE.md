@@ -272,6 +272,24 @@ and scoped approval evidence come from trusted callers. The selector has no
 runtime side effects. The existing Chat and dispatcher entry points remain
 separate from this module.
 
+### Read-only review workflows
+
+Trusted backend callers can queue a validated review graph of up to three
+steps through `enqueue_review_workflow`. The task claim uses the existing
+local lease. An explicitly configured review worker can run named Claude
+and Codex fixtures in dependency order. The public task API has no
+review submission path, and default startup leaves the worker unregistered.
+
+Migration `0004` adds project facts, a task-level snapshot of explicitly
+selected facts, and step summaries. Fact writes come from trusted backend
+callers. Each step receives structured JSON with its instruction, the frozen
+fact snapshot, and summaries of successful direct dependencies. A summary
+has a limit of 768 UTF-8 bytes and the full packet has a 4096-byte limit.
+Step start and completion verify the task lease and project scope. On
+failure or interruption, the queue finalizes unfinished steps and keeps
+completed summaries for inspection. Recovery does not automatically rerun
+interrupted tasks. See ADR-023.
+
 ## 9. Windows-specific design
 
 - **Event loop**: asyncio subprocesses require the Proactor event loop (default

@@ -156,3 +156,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The Phase 5 router needs deterministic decisions with explainable exclusions. Worker readiness, policy, and quota observations have different sources and confidence.
 - Decision: Pass task requirements, host headroom, and trusted candidate observations into a pure function. Check policy, provider eligibility, connectivity, privacy, capabilities, resources, and slots before ranking. Use plan §10 weights, a neutral 0.5 for unknown quota, and worker ID for exact ties. Block aliases sharing a rate-limited provider account. A requested worker constrains the candidate set.
 - Consequences: Callers must supply scoped approval evidence and canonical non-secret account groups for cloud candidates. The router reports eligibility and ranking. Dispatch still owns queueing, reservation, approval verification and consumption, and execution.
+
+## ADR-023: Persist fixture review handoffs under a task lease
+- Status: accepted
+- Date: 2026-12-25
+- Context: Dependent Claude and Codex review steps need task-scoped memory across worker calls, with cancellation and recovery governed by the existing queue.
+- Decision: A trusted backend entry point queues an immutable review graph and snapshots explicitly selected project facts. The dispatcher executes one leased graph with fixture workers. Each step receives only its instruction, direct dependencies' bounded SQLite summaries, and the frozen fact snapshot as structured data. Start and completion writes verify the current lease.
+- Consequences: Worker output cannot update project facts. Failed, cancelled, timed-out, and interrupted tasks follow the existing terminal-state propagation. The review workflow has no public submission route or live provider registration.

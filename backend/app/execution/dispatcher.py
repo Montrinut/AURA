@@ -12,6 +12,7 @@ from app.execution.state_machine import TaskState, TransitionEvent
 from app.security.approvals import APPROVAL_MOCK_WORKER
 from app.workers.base import ResultStatus, Worker, WorkerRequest, WorkerResult
 from app.workers.local_tools import LOCAL_TOOL_WORKER, LocalToolWorker
+from app.workers.review import REVIEW_WORKER, ReviewWorkflowWorker
 
 _RESULT_EVENT = {
     ResultStatus.SUCCEEDED: TransitionEvent.SUCCEED,
@@ -28,6 +29,7 @@ class Dispatcher:
         worker: Worker,
         *,
         local_tools: LocalToolWorker | None = None,
+        review_workflow: ReviewWorkflowWorker | None = None,
         poll_interval: float = 0.1,
         default_timeout: float = 30.0,
     ) -> None:
@@ -38,11 +40,14 @@ class Dispatcher:
         if not worker.is_mock:
             raise ValueError("This dispatcher accepts mock workers only.")
         self._queue = queue
-        self._worker = worker
-        self._local_tools = local_tools
-        self._worker_names: tuple[str, ...] = ("auto", worker.name, APPROVAL_MOCK_WORKER)
+        self._workers: dict[str, Worker] = dict.fromkeys(
+            ("auto", worker.name, APPROVAL_MOCK_WORKER), worker
+        )
         if local_tools is not None:
-            self._worker_names += (LOCAL_TOOL_WORKER,)
+            self._workers[LOCAL_TOOL_WORKER] = local_tools
+        if review_workflow is not None:
+            self._workers[REVIEW_WORKER] = review_workflow
+        self._worker_names = tuple(self._workers)
         self._poll_interval = poll_interval
         self._default_timeout = default_timeout
 
@@ -60,11 +65,7 @@ class Dispatcher:
                     self._queue.claim, ready[0].id, WorkerPool.LOCAL
                 )
                 if task is not None:
-                    worker = (
-                        self._local_tools
-                        if task.requested_worker == LOCAL_TOOL_WORKER
-                        else self._worker
-                    )
+                    worker = self._workers.get(task.requested_worker)
                     if worker is not None:
                         await self._execute(task, stop, worker)
                     continue

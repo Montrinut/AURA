@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 6
-Next task: P6-01
+Next task: P6-02
 
 ## Status summary
 
@@ -47,6 +47,7 @@ Next task: P6-01
 - Phase 5 has started. The backend periodically samples hardware and battery status and shares the latest worker observations with paired dashboard clients (P5-01).
 - The pure router excludes ineligible workers before deterministic scoring and returns a reason for each candidate. Unknown quota remains explicit and contributes neutrally to the rank (P5-02).
 - Phase 5 is complete. The evaluation harness compares four strategies on the same bilingual fixtures and records routing, verification, coverage, and harness latency (P5-03).
+- Phase 6 has started. A leased review DAG passes bounded SQLite summaries and selected project facts through the Claude and Codex fixtures (P6-01).
 
 ## Known limitations / open questions
 
@@ -57,6 +58,13 @@ Next task: P6-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-25 — codex — P6-01
+- Changed: Pushed P5-03 to `Montrinut/AURA` and verified local HEAD and remote `main` at `025c2b5`. Added trusted review submission, fixture dispatch, and migration `0004` for project facts and step handoff memory (ADR-023).
+- Review: Claude Code reviewed three scoped source files with tools disabled. Checked its cancellation and recovery findings against the existing queue transitions. Added pre-start cancellation/deadline checks and revalidation of project scope and fact snapshots before step start and completion.
+- Tests: From `backend/`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 570 tests and skipped 2 (Windows symlink privilege and opt-in live Ollama evaluation). The suite covered migration upgrade/downgrade and schema drift, Claude-to-Codex fixture handoff, scope changes, failed dependencies, cancellation, and recovery. Ruff lint, format checks for changed Python files, and `.venv\Scripts\mypy.exe app` passed (53 source files).
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` → OK. Verified 43 of 48 tasks done, P6-02 next, and no warnings.
+- Next: P6-02 (Worktree changes, diff preview, apply and rollback), pending owner approval.
 
 ### 2026-12-24 — codex — P5-03
 - Changed: Pushed P5-02 to `Montrinut/AURA` and verified local HEAD and remote `main` at `5661434`. Added the offline evaluation CLI, bilingual corpus, report tests, and measured results in `evals/README.md`.

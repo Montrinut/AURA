@@ -21,6 +21,7 @@ TABLES = {
     "audit_logs",
     "conversations",
     "messages",
+    "project_facts",
     "projects",
     "sessions",
     "task_events",

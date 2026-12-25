@@ -16,7 +16,15 @@ from sqlalchemy.orm import Session
 
 from app.agents.planner import Planner
 from app.db.engine import sqlite_write_session
-from app.db.models import AuditLog, Conversation, Message, Project, Task, TaskStep
+from app.db.models import (
+    AuditLog,
+    Conversation,
+    Message,
+    Project,
+    ProjectFact,
+    Task,
+    TaskStep,
+)
 from app.execution.events import append_task_event, apply_task_event
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.schemas.plan import (
@@ -24,12 +32,20 @@ from app.schemas.plan import (
     PlanCatalog,
     PlanIntent,
     PlanStep,
+    PlanTool,
     WorkerHint,
 )
 from app.security.policy import PolicyDecision, evaluate
 from app.tools.registry import ToolNotRegisteredError, ToolRegistry
 from app.workers.local_tools import LOCAL_TOOL_WORKER
 from app.workers.ollama import ChatMessage
+from app.workers.review import (
+    MAX_FACTS,
+    MAX_INSTRUCTION_BYTES,
+    REVIEW_PROVIDERS,
+    REVIEW_WORKER,
+    valid_project_fact,
+)
 
 _RECENT_MESSAGES = 6
 _RECENT_CHARS = 350
@@ -413,3 +429,121 @@ class ChatOrchestrator:
             for step in outcome.steps
         )
         apply_task_event(session, task, TransitionEvent.PLAN_READY, now)
+
+
+def remember_project_fact(
+    engine: Engine, project_id: UUID, name: str, value: str
+) -> None:
+    """Record an explicit fact from a trusted backend caller."""
+    if not valid_project_fact(name, value):
+        raise ValueError("A project fact requires a bounded name and value.")
+    with sqlite_write_session(engine) as session:
+        project = session.get(Project, project_id)
+        if project is None or not project.active:
+            raise ValueError("The review project is unavailable.")
+        session.merge(ProjectFact(project_id=project_id, name=name, value=value))
+
+
+def enqueue_review_workflow(
+    engine: Engine,
+    *,
+    project_id: UUID,
+    goal: str,
+    plan: Plan,
+    idempotency_key: str,
+    fact_names: tuple[str, ...] = (),
+) -> UUID:
+    """Queue a trusted fixture review and snapshot its selected project facts."""
+    plan = Plan.model_validate(plan.model_dump())
+    if (
+        plan.intent != PlanIntent.CODE_REVIEW
+        or plan.requires_clarification
+        or not plan.steps
+        or any(
+            step.tool != PlanTool.WORKER_REVIEW
+            or step.worker_hint not in REVIEW_PROVIDERS
+            or step.project_id != str(project_id)
+            or len(step.instruction.encode("utf-8")) > MAX_INSTRUCTION_BYTES
+            for step in plan.steps
+        )
+        or not goal.strip()
+        or len(goal.encode("utf-8")) > MAX_INSTRUCTION_BYTES
+        or not 1 <= len(idempotency_key) <= 128
+        or not idempotency_key.strip()
+        or len(fact_names) > MAX_FACTS
+        or len(set(fact_names)) != len(fact_names)
+    ):
+        raise ValueError("The review workflow has an invalid goal, scope, or plan.")
+    proposed = {step.id: step for step in plan.steps}
+    graph = {step.id: step.depends_on for step in plan.steps}
+    order = tuple(TopologicalSorter(graph).static_order())
+    ordinals = {step_id: ordinal for ordinal, step_id in enumerate(order)}
+    definitions = [
+        (
+            proposed[step_id].worker_hint.value,
+            proposed[step_id].instruction,
+            sorted(ordinals[parent] for parent in graph[step_id]),
+        )
+        for step_id in order
+    ]
+
+    with sqlite_write_session(engine) as session:
+        existing = session.scalar(
+            select(Task).where(Task.idempotency_key == idempotency_key)
+        )
+        if existing is not None:
+            stored = list(
+                session.scalars(
+                    select(TaskStep)
+                    .where(TaskStep.task_id == existing.id)
+                    .order_by(TaskStep.ordinal)
+                )
+            )
+            if (
+                existing.requested_worker != REVIEW_WORKER
+                or existing.project_id != project_id
+                or existing.goal != goal
+                or set(existing.review_facts or {}) != set(fact_names)
+                or [(row.worker, row.instruction, row.depends_on) for row in stored]
+                != definitions
+            ):
+                raise ValueError("The review idempotency key is already in use.")
+            return existing.id
+
+        project = session.get(Project, project_id)
+        if project is None or not project.active:
+            raise ValueError("The review project is unavailable.")
+        facts = {}
+        for name in sorted(fact_names):
+            row = session.get(ProjectFact, (project_id, name))
+            if row is None:
+                raise ValueError("A selected review fact is unavailable.")
+            facts[name] = row.value
+        now = datetime.now(UTC)
+        task = Task(
+            goal=goal,
+            idempotency_key=idempotency_key,
+            project_id=project_id,
+            requested_worker=REVIEW_WORKER,
+            state=TaskState.QUEUED,
+            review_facts=facts,
+            created_at=now,
+        )
+        session.add(task)
+        session.flush()
+        append_task_event(session, task, now)
+        apply_task_event(session, task, TransitionEvent.START_PLANNING, now)
+        session.add_all(
+            TaskStep(
+                task_id=task.id,
+                ordinal=ordinal,
+                worker=worker,
+                tool=PlanTool.WORKER_REVIEW,
+                instruction=instruction,
+                depends_on=dependencies,
+                state=TaskState.QUEUED,
+            )
+            for ordinal, (worker, instruction, dependencies) in enumerate(definitions)
+        )
+        apply_task_event(session, task, TransitionEvent.PLAN_READY, now)
+        return task.id

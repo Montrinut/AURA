@@ -534,14 +534,15 @@ their phase with the next free number.
 ## Phase 6 — Multi-agent verification & recovery
 
 ### P6-01 Multi-step DAG execution
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P5-02
 - goal: Execute dependent steps with bounded handoff context and shared SQLite memory.
-- files: backend/app/agents/orchestrator.py
+- files: backend/app/agents/orchestrator.py, backend/app/workers/review.py, backend/app/execution/dispatcher.py, backend/app/db/models.py, backend/alembic/versions/0004_review_memory.py, backend/tests/test_review_workflow.py, backend/tests/test_db.py
 - acceptance:
   - Claude → Codex review workflow works with fixtures.
 - verify: `cd backend; .venv\Scripts\python -m pytest`
+- notes: The trusted backend submission path and dispatcher support leased fixture review DAGs. Steps read selected project facts and bounded direct-dependency summaries from SQLite. Fixture tests cover Claude → Codex handoff, failure, cancellation, recovery, stale leases, and scope changes. Default startup leaves review workflows and live providers unregistered.
 
 ### P6-02 Worktree changes, diff preview, apply and rollback
 - status: todo
