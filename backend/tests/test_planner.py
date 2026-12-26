@@ -170,6 +170,31 @@ class StubClient:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "prompt",
+    ["การใช้งานcpuคืออะไร", "หมายถึงอธิบายวิธีดูการใช้งานcpu", "ไม่ต้องดูการใช้งานcpu"],
+)
+async def test_monitoring_explanations_and_negations_do_not_read_the_host(prompt):
+    client = StubClient(['{"reply":"A conceptual answer."}'])
+    result = await Planner(client).plan_chat_turn(
+        prompt, catalog=CATALOG, selected_project=None
+    )
+    assert result.intent == PlanIntent.CHAT and client.calls == 1 and not result.steps
+
+
+@pytest.mark.anyio
+async def test_device_capability_reply_uses_only_registered_tools() -> None:
+    client = StubClient([])
+    result = await Planner(client).plan_chat_turn(
+        "สามารถทำอะไรกับเครื่องได้บ้างตอนนี้",
+        catalog=PlanCatalog(tools=frozenset({PlanTool.SYSTEM_STATUS})),
+        selected_project=None,
+    )
+    assert result.reply and "CPU" in result.reply and "รายชื่อไฟล์" not in result.reply
+    assert not result.steps and client.calls == 0
+
+
+@pytest.mark.anyio
 async def test_chat_followup_preserves_context_and_rejects_model_generated_actions() -> (
     None
 ):

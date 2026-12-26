@@ -132,6 +132,9 @@ class Planner:
         )
         if explicit is not None:
             return explicit
+        capabilities = chat_intent.capability_reply(user_message, catalog)
+        if capabilities is not None:
+            return capabilities
         if chat_intent.is_unspecified_request(user_message):
             return chat_intent.clarification(user_message)
 

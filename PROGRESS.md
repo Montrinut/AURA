@@ -66,6 +66,11 @@ Next task: - (all tasks done; owner acceptance review pending)
 
 ## Session log
 
+### 2026-12-26 — codex — P2-08
+- Changed: Recognize Thai hardware shorthand, including ASCII metric names adjacent to Thai text, and common follow-up prefixes. Capability questions describe the available read-only catalog.
+- Tests: `python -m pytest -q -ra --tb=short -W error` passed 620 backend tests with 2 skips. Ruff and mypy passed. Qwen3 1.7B matched 24/24 live routing fixtures. Chromium on an isolated AURA instance displayed CPU meters for both reported messages, returned an informational capability reply, and kept the CPU definition in chat.
+- Next: Owner retries on the restarted local instance. Commit pending owner approval.
+
 ### 2026-12-25 — codex — P2-07
 - Changed: Added deterministic routing for explicit status and project-list reads, with catalog validation and the existing policy gate. General conversation uses a text-only schema and the existing bounded context. Added regression tests for context, injected model action fields, ambiguous scope, and unavailable named workers (ADR-030).
 - Live routing: `AURA_TEST_LIVE_ROUTING=1 python -m pytest tests/test_routing_fixtures.py -k live_ollama_routing -q -s -W error` on Qwen3 1.7B and Ollama 0.40.25 reported 9/24 exact matches before and 24/24 after. Thai improved from 4/12 to 12/12 and English from 5/12 to 12/12. The dataset and exact-match criteria were kept.

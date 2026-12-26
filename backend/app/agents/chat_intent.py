@@ -25,10 +25,23 @@ _PREFIX = re.compile(
 _CLOUD_PREFIX = re.compile(
     r"^use\s+(?:codex|claude)\s+to\b|^(?:ใช้|ให้)\s*(?:codex|claude)\b"
 )
+_FOLLOWUP = re.compile(r"^(?:หมายถึง|ที่ถามคือ|คืออยาก|i mean\b)\s*[:：,]?\s*")
+_HARDWARE = r"cpu|ram|gpu|vram|ซีพียู|จีพียู|แรม|หน่วยความจำ"
 _METRICS = re.compile(
     r"\b(?:system status|(?:this |my )?(?:computer|machine)(?:'s)? status|"
-    r"(?:computer|machine)'s resources|cpu|ram|gpu|vram|system memory)\b"
-    r"|สถานะ(?:ระบบ|เครื่อง)|ทรัพยากร|ซีพียู|แรม|หน่วยความจำ"
+    r"(?:computer|machine)'s resources|system memory)\b"
+    rf"|(?<![a-z0-9_])(?:{_HARDWARE})(?![a-z0-9_])"
+    r"|สถานะ(?:ระบบ|เครื่อง)|ทรัพยากร"
+)
+_SHORT_METRICS = re.compile(
+    rf"(?:(?:การใช้งาน|อัตราการใช้งาน|โหลด|สถานะ)\s*(?:ของ\s*)?(?:{_HARDWARE})"
+    rf"|(?:{_HARDWARE})\s*(?:usage|utilization|load|ใช้อยู่เท่าไร|ใช้เท่าไหร่))"
+    r"\s*(?:ของเครื่อง(?:นี้|ตัวเอง|ผม|ฉัน)?)?\s*(?:ตอนนี้)?\s*(?:หน่อย)?\s*(?:ครับ|ค่ะ|คะ)?[?!.]*"
+)
+_CAPABILITIES = re.compile(
+    r"(?:สามารถ|ช่วย)?\s*ทำอะไรกับเครื่อง(?:นี้|ตัวเอง)?ได้บ้าง(?:ตอนนี้)?"
+    r"\s*(?:ครับ|ค่ะ|คะ)?[?!.]*"
+    r"|what can you (?:do with|see on|check on) (?:this|my) (?:computer|machine)[?!.]*"
 )
 _LIVE_QUESTION = re.compile(
     r"^how much\b.*\b(?:using|in use|available|right now)\b"
@@ -36,7 +49,7 @@ _LIVE_QUESTION = re.compile(
 )
 _FILES = re.compile(r"\b(?:files|project.*entries)\b|ไฟล์|รายการในโปรเจกต์")
 _SEQUENCE = re.compile(r"\s*(?:[,]?\s+then\s+|แล้ว(?:ค่อย|จึง))\s*")
-_NEGATION = re.compile(r"\b(?:don't|do not|never)\b|ห้าม|ไม่ต้อง")
+_NEGATION = re.compile(r"\b(?:don't|do not|never)\b|ห้าม|ไม่ต้อง|อย่า|ไม่ได้ขอให้")
 _UNSUPPORTED = re.compile(
     r"\b(?:close|kill|delete|install|restart|shutdown|reboot|upload|execute)\b"
     r"|ปิดโปรแกรม|ลบไฟล์|ติดตั้ง|รีสตาร์ต|อัปโหลด"
@@ -76,12 +89,40 @@ def clarification(text: str, *, project: bool = False) -> Plan:
 
 
 def explicitly_requests_cloud(message: str) -> bool:
-    return bool(_CLOUD_PREFIX.match(message.strip().casefold()))
+    return bool(_CLOUD_PREFIX.match(_FOLLOWUP.sub("", message.strip().casefold())))
+
+
+def capability_reply(message: str, catalog: PlanCatalog) -> Plan | None:
+    if not _CAPABILITIES.fullmatch(" ".join(message.casefold().split())):
+        return None
+    thai = bool(_THAI.search(message))
+    descriptions = []
+    if PlanTool.SYSTEM_STATUS in catalog.tools:
+        descriptions.append(
+            "ดูการใช้งาน CPU, RAM และข้อมูล GPU ที่เครื่องรายงาน"
+            if thai
+            else "read current CPU, RAM, and available GPU metrics"
+        )
+    if PlanTool.LIST_PROJECT_FILES in catalog.tools:
+        descriptions.append(
+            "ดูรายชื่อไฟล์ระดับแรกของโครงการที่ลงทะเบียนและระบุไว้"
+            if thai
+            else "list top-level files in a specified registered project"
+        )
+    if thai:
+        reply = "จากแชตนี้ผมช่วยตอบคำถามได้ครับ"
+        if descriptions:
+            reply += " งานบนเครื่องที่เรียกได้คือ " + " และ ".join(descriptions) + " ครับ"
+    else:
+        reply = "I can answer questions in this chat."
+        if descriptions:
+            reply += " I can also " + " and ".join(descriptions) + "."
+    return Plan(intent=PlanIntent.CHAT, requires_clarification=False, reply=reply)
 
 
 def _read_tool(clause: str) -> PlanTool | None:
     # The request may start by naming a worker, but that does not authorize it.
-    body = _PREFIX.sub("", clause)
+    body = _PREFIX.sub("", _FOLLOWUP.sub("", clause))
     if re.search(
         r"\b(?:difference between|definition of|how to)\b|ความต่าง|ความแตกต่าง|วิธี", body
     ):
@@ -96,6 +137,8 @@ def _read_tool(clause: str) -> PlanTool | None:
         if metrics:
             return PlanTool.SYSTEM_STATUS
     if _METRICS.search(body) and _LIVE_QUESTION.search(body):
+        return PlanTool.SYSTEM_STATUS
+    if _SHORT_METRICS.fullmatch(body):
         return PlanTool.SYSTEM_STATUS
     if body in {"system status", "gpu status", "สถานะเครื่อง", "สถานะระบบ"}:
         return PlanTool.SYSTEM_STATUS

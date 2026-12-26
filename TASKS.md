@@ -333,6 +333,18 @@ their phase with the next free number.
 - verify: `cd backend; .venv\Scripts\python -m pytest` plus live routing evaluation and Playwright.
 - notes: Qwen3 1.7B with Ollama 0.40.25 matched 9/24 exact routing cases before and 24/24 after. Supported read actions are recognized by deterministic rules. Live browser checks confirmed label recall and Thai questions within one conversation. The model's VRAM explanation remained imprecise.
 
+### P2-08 Recognize shorthand and follow-up requests for host metrics
+- status: done
+- owner: codex
+- depends_on: P2-07
+- goal: Route Thai shorthand and follow-up requests for current host metrics without requiring a particular phrasing.
+- files: backend/app/agents/chat_intent.py, backend/app/agents/planner.py, backend/tests/test_planner.py, backend/tests/test_chat.py
+- acceptance:
+  - The reported CPU shorthand and follow-up show real task results.
+  - Definitions and negated requests stay conversational. Capability questions describe the active read-only tools.
+- verify: `cd backend; .venv\Scripts\python -m pytest` and a local browser verification.
+- notes: Verified both reported Thai phrases in one browser conversation. The CPU meter rendered for both. A definition stayed conversational and the capability answer listed registered read-only operations.
+
 ## Phase 3 — Official CLI workers
 
 ### P3-01 Isolated workspace export

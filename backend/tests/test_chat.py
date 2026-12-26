@@ -257,16 +257,21 @@ async def test_duplicate_sync_turn_is_replayed_and_offline_ollama_is_clear(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "prompt",
+    ["system status", "การใช้งานcpu", "หมายถึงดูการใช้งานcpuของเครื่องตัวเองหน่อย"],
+)
 async def test_action_turn_queues_once_and_streams_actual_local_result(
     http: httpx.AsyncClient,
     app: FastAPI,
     model_calls: list[dict],
     settings: Settings,
+    prompt: str,
 ) -> None:
     headers = await pair(http, app)
     identifier = await conversation(http, headers)
     url = f"{URL}/{identifier}/messages"
-    payload = text_request("system status", "status")
+    payload = text_request(prompt, "status")
     response = await http.post(url, headers=headers, json=payload)
     assert response.status_code == 202 and response.json()["selected_worker"] == "local"
     task_id = response.json()["task_id"]
