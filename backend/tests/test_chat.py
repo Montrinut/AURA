@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -24,6 +25,7 @@ from app.security.policy import PolicyDecision
 from app.tools import registry
 from app.tools.downloads_controls import DownloadControl, DownloadsControls
 from app.tools.system_status import SystemStatus
+from app.workers import terminal
 from app.workers.ollama import OllamaClient
 
 URL = "/api/v1/conversations"
@@ -143,6 +145,117 @@ async def conversation(client: httpx.AsyncClient, csrf: dict[str, str]) -> str:
 
 def text_request(message: str, key: str, **options: object) -> dict[str, object]:
     return {"message": message, "idempotency_key": key, **options}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "case,state",
+    [
+        ("valid", "SUCCEEDED"),
+        ("syntax_error", "FAILED"),
+        ("changed", "FAILED"),
+        ("denied", "DENIED"),
+        ("expired", "EXPIRED"),
+        ("bounded", "SUCCEEDED"),
+        ("timeout", "TIMED_OUT"),
+        ("cancelled", "CANCELLED"),
+    ],
+)
+async def test_scoped_terminal_approval(
+    http, app, tmp_path, model_calls, monkeypatch, case, state
+):
+    root = tmp_path / "project"
+    source_dir = root / "src"
+    source_dir.mkdir(parents=True)
+    source = source_dir / "example.py"
+    source.write_text(
+        "print(\n"
+        if case == "syntax_error"
+        else "raise AssertionError('never run source')\n",
+        encoding="utf-8",
+    )
+    with Session(app.state.engine) as session, session.begin():
+        register_project(session, name="Example", allowed_root=root)
+        other = tmp_path / "another-project"
+        other.mkdir()
+        register_project(session, name="Otro", allowed_root=other)
+
+    launched = asyncio.Event()
+    launch = terminal.run_process
+
+    async def recording_runner(argv, **kwargs):
+        launched.set()
+        assert kwargs["max_output_bytes"] == 4096
+        assert kwargs["cwd"] != root and (kwargs["cwd"] / "src/example.py").is_file()
+        return await launch(argv, **kwargs)
+
+    monkeypatch.setattr(terminal, "run_process", recording_runner)
+    if case == "bounded":
+        monkeypatch.setattr(terminal, "_SYNTAX_CHECK", "print('A' * 15000)")
+    if case in {"timeout", "cancelled"}:
+        monkeypatch.setattr(terminal, "_SYNTAX_CHECK", "import time; time.sleep(60)")
+    if case == "timeout":
+        monkeypatch.setattr(terminal, "TIMEOUT_SECONDS", 1)
+
+    headers = await pair(http, app)
+    identifier = await conversation(http, headers)
+    messages = f"{URL}/{identifier}/messages"
+    approval_url = "/api/v1/approvals"
+    ambiguous = await http.post(
+        messages, headers=headers, json=text_request("check Python syntax", "ambiguous")
+    )
+    assert ambiguous.json()["status"] == "clarification"
+    request = text_request("ตรวจ syntax Python ของ Example", "terminal")
+    response = await http.post(messages, headers=headers, json=request)
+    assert response.status_code == 202
+    turn = response.json()
+    assert (await http.post(messages, headers=headers, json=request)).json() == turn
+    task_url = f"/api/v1/tasks/{turn['task_id']}"
+    assert (await http.get(task_url)).json()["state"] == "WAITING_APPROVAL"
+    (approval,) = (await http.get(approval_url)).json()
+    scope = approval["scope_json"]
+    workspace = Path(scope["terminal"]["cwd"])
+    assert scope["terminal"]["argv"][1:] == ["-I", "-S", "-X", "utf8", "-"]
+    assert json.dumps(scope["terminal"]["argv"], ensure_ascii=False) in turn["reply"]
+    assert str(workspace) in turn["reply"] and not workspace.exists()
+    assert scope["files"] == ["src/example.py"] and not launched.is_set()
+    endpoint = f"{approval_url}/{approval['id']}/decision"
+    decision = {
+        "decision": "deny" if case == "denied" else "approve",
+        "scope_hash": approval["scope_hash"],
+    }
+    response = await http.post(
+        endpoint, headers=headers, json={**decision, "scope_hash": "0" * 64}
+    )
+    assert response.status_code == 409 and not launched.is_set()
+    if case == "changed":
+        source.write_text("changed = True", encoding="utf-8")
+    if case == "expired":
+        future = app.state.approvals.now() + timedelta(minutes=11)
+        monkeypatch.setattr(app.state.approvals, "_clock", lambda: future)
+    response = await http.post(endpoint, headers=headers, json=decision)
+    assert response.status_code == (409 if case == "expired" else 200)
+    if case == "cancelled":
+        await asyncio.wait_for(launched.wait(), timeout=5)
+        assert (await http.post(f"{task_url}/cancel", headers=headers)).is_success
+    await asyncio.wait_for(http.get(f"{task_url}/events"), timeout=8)
+    detail = (await http.get(task_url)).json()
+    assert detail["state"] == state, detail
+    assert not model_calls and not workspace.exists()
+    assert launched.is_set() == (case not in {"denied", "changed", "expired"})
+    if case in {"valid", "syntax_error", "bounded"}:
+        (step,) = detail["result"]["details"]["steps"]
+        output = step["output"]
+        if case == "bounded":
+            assert output["truncated"] and len(output["stdout"].encode()) == 4096
+        elif case == "valid":
+            assert (
+                output["stdout"].strip()
+                == "Checked 1 Python file(s). Syntax failures: 0."
+            )
+        else:
+            assert "src/example.py:1: invalid Python syntax" in output["stdout"]
+        assert "AssertionError" not in output["stdout"]
 
 
 def test_chat_migration_preserves_existing_conversations_and_messages(

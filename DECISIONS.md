@@ -219,3 +219,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: A paired chat should observe a known Explorer window without gaining generic access to desktop content.
 - Decision: Reuse the task lease and local tool policy for a fixed Downloads read. A separate host opt-in enables one authenticated named-pipe operation. The helper verifies the Windows Downloads folder and returns a bounded list of known command labels from structural controls. The backend sends no target supplied by a user or model to the helper.
 - Consequences: The chat card shows tool status, recognized command labels, and truncation. This view does not expose file names or introduce an input action.
+
+## ADR-032: Run a fixed syntax check from a project Terminal approval
+- Status: accepted
+- Date: 2026-12-28
+- Context: Paired chat needs project-scoped Terminal tasks. A Windows Job Object contains process lifetime, but grants no filesystem sandbox for repository programs.
+- Decision: Accept a fixed Python syntax check from explicit chat text. Bind its argv, isolated working directory, registered root and exact source digests to one approval. Run a trusted parser with the existing Job Object runner and return bounded diagnostics.
+- Consequences: The first Terminal operation checks copied Python sources in supported project directories. Adding Git commands or executing project-authored tests requires a separate review of their execution boundary.

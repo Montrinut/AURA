@@ -12,6 +12,7 @@ type Worker = 'auto' | 'local'
 
 const POLL_MS = 1500
 const POLL_LIMIT = 40
+const APPROVAL_POLL_LIMIT = Math.ceil(11 * 60 * 1000 / POLL_MS)
 
 /** Shows a queued task's outcome inside the chat; it follows the task until it ends. */
 function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; onOpenTask: (id: string) => void }) {
@@ -27,14 +28,16 @@ function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; o
         if (controller.signal.aborted) return
         setTask(data)
         setFailed(false)
-        if (!terminalStates.has(data.state) && attempts < POLL_LIMIT) timer = setTimeout(load, POLL_MS)
+        const limit = data.requested_worker === 'project_terminal' ? APPROVAL_POLL_LIMIT : POLL_LIMIT
+        if (!terminalStates.has(data.state) && attempts < limit) timer = setTimeout(load, POLL_MS)
       }, () => { if (!controller.signal.aborted) setFailed(true) })
     }
     load()
     return () => { controller.abort(); if (timer) clearTimeout(timer) }
   }, [api, taskId])
 
-  const outputs = task?.state === 'SUCCEEDED' ? parseToolOutputs(task.result) : []
+  const outputs = task && (task.state === 'SUCCEEDED' || task.requested_worker === 'project_terminal')
+    ? parseToolOutputs(task.result) : []
   const style = task ? stateStyle(task.state) : null
   return <div className="res" aria-live="polite">
     {!task && !failed && <Loading>กำลังโหลดผลลัพธ์…</Loading>}
@@ -42,6 +45,8 @@ function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; o
     {task && style && !terminalStates.has(task.state) && <Loading>{stateLabels[task.state] ?? task.state}…</Loading>}
     {task && style && terminalStates.has(task.state) && task.state !== 'SUCCEEDED' &&
       <Badge tone={style.tone} icon={style.icon}>{stateLabels[task.state] ?? task.state}</Badge>}
+    {task?.result?.error_code === 'terminal_scope_unavailable' &&
+      <p>ขอบเขตงานเดิมใช้ไม่ได้แล้ว ตรวจไฟล์และส่งคำขอใหม่เพื่ออนุมัติอีกครั้ง</p>}
     {outputs.map((output, index) => <ToolOutputView key={index} output={output} />)}
     <button className="btn" onClick={() => onOpenTask(taskId)}>ดูรายละเอียดงาน</button>
   </div>

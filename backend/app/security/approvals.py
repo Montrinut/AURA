@@ -25,6 +25,8 @@ from app.security.paths import UnsafePathError
 from app.security.policy import (
     CLOUD_ACTION,
     MOCK_ACTION,
+    TERMINAL_ACTION,
+    TERMINAL_WORKER,
     WRITE_ACTIONS,
     ActionScope,
     PolicyDecision,
@@ -132,6 +134,26 @@ def prepare_mock_approval(session: Session, task: Task, now: datetime) -> None:
     scope = _mock_scope(task)
     if evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL:
         raise ValueError("The mock scope does not meet the approval policy.")
+    _prepare_task_approval(session, task, scope, now)
+
+
+def prepare_terminal_approval(
+    session: Session, task: Task, scope: ActionScope, now: datetime
+) -> None:
+    if (
+        task.id != scope.task_id
+        or task.requested_worker != TERMINAL_WORKER
+        or (scope.tool, scope.action) != TERMINAL_ACTION
+        or evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL
+        or task.project_id != scope.project_id
+    ):
+        raise ValueError("The Terminal scope does not meet the approval policy.")
+    _prepare_task_approval(session, task, scope, now)
+
+
+def _prepare_task_approval(
+    session: Session, task: Task, scope: ActionScope, now: datetime
+) -> None:
     _create_pending(session, scope, now)
     _audit(
         session,
@@ -196,6 +218,10 @@ def _check_paths(session: Session, task: Task, scope: ActionScope) -> bool:
     if task.project_id != scope.project_id:
         return False
     try:
+        if scope.terminal is not None and scope.terminal.root != str(
+            resolve_project_directory(session, project_id=scope.project_id, relative_path=".")
+        ):
+            return False
         for relative in scope.files:
             if scope.tool == "list_project_files":
                 resolve_project_directory(
@@ -232,7 +258,7 @@ class ApprovalService:
             if (
                 not _task_active(task)
                 or task is None
-                or (scope.tool, scope.action) == MOCK_ACTION
+                or (scope.tool, scope.action) in {MOCK_ACTION, TERMINAL_ACTION}
                 or (
                     ruling != PolicyDecision.DENY
                     and not _check_paths(session, task, scope)
@@ -281,9 +307,16 @@ class ApprovalService:
                 _expire(session, approval, now)
                 task = session.get(Task, approval.task_id)
                 demo = _is_mock_approval(approval)
+                terminal = (
+                    approval.scope_json.get("tool"), approval.scope_json.get("action")
+                ) == TERMINAL_ACTION
+                gated_worker = (
+                    APPROVAL_MOCK_WORKER if demo else TERMINAL_WORKER if terminal else None
+                )
                 if (
-                    demo
+                    gated_worker is not None
                     and task is not None
+                    and task.requested_worker == gated_worker
                     and task.state == TaskState.WAITING_APPROVAL
                     and approval.status == ApprovalStatus.EXPIRED
                 ):
@@ -292,9 +325,9 @@ class ApprovalService:
                     )
                 if approval.status != ApprovalStatus.PENDING or not _task_active(task):
                     outcome = DecisionOutcome.UNAVAILABLE
-                elif demo and (
+                elif gated_worker is not None and (
                     task is None
-                    or task.requested_worker != APPROVAL_MOCK_WORKER
+                    or task.requested_worker != gated_worker
                     or task.state != TaskState.WAITING_APPROVAL
                 ):
                     outcome = DecisionOutcome.UNAVAILABLE
@@ -316,7 +349,7 @@ class ApprovalService:
                     )
                     approval.status = outcome.value
                     approval.decided_at = now
-                    if demo and task is not None:
+                    if gated_worker is not None and task is not None:
                         apply_task_event(
                             session,
                             task,
@@ -356,6 +389,7 @@ class ApprovalService:
                 ruling != PolicyDecision.DENY
                 and pair != MOCK_ACTION
                 and task is not None
+                and (pair != TERMINAL_ACTION or task.requested_worker == TERMINAL_WORKER)
                 and _check_paths(session, task, scope)
             )
             now = self._clock()

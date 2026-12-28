@@ -92,12 +92,30 @@ def _open_verified_file(source: Path, *, writable: bool = False) -> Iterator[obj
         ) from None
 
 
-def _copy_verified(source: Path, destination: Path, expected: str) -> str:
+def snapshot_approved_file(source: Path, relative: str, max_bytes: int) -> ApprovedFile:
+    """Hash one regular source through the same guarded handle used for export."""
     with _open_verified_file(source) as handle:
-        digest = sha256()
-        for chunk in _read_chunks(handle):
-            digest.update(chunk)
-        actual = digest.hexdigest()
+        digest = _digest_file(handle, max_bytes)
+    return ApprovedFile(relative, digest)
+
+
+def _digest_file(handle: object, max_bytes: int | None) -> str:
+    digest = sha256()
+    read_size = _READ_SIZE if max_bytes is None else min(_READ_SIZE, max_bytes + 1)
+    for chunk in _read_chunks(handle, read_size):
+        if max_bytes is not None:
+            max_bytes -= len(chunk)
+            if max_bytes < 0:
+                raise WorkspaceExportError("An approved file exceeds the size limit.")
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _copy_verified(
+    source: Path, destination: Path, expected: str, max_bytes: int | None = None
+) -> str:
+    with _open_verified_file(source) as handle:
+        actual = _digest_file(handle, max_bytes)
         if actual != expected:
             raise WorkspaceExportError("An approved file has changed since approval.")
         win32file.SetFilePointer(handle, 0, win32file.FILE_BEGIN)
@@ -205,6 +223,7 @@ def isolated_workspace(
     project_id: UUID,
     approved_files: Sequence[ApprovedFile],
     retain: bool = False,
+    max_file_bytes: int | None = None,
 ) -> Iterator[WorkspaceExport]:
     """Export a backend-authorized list and release the copy when its caller exits.
 
@@ -227,7 +246,7 @@ def isolated_workspace(
         for entry, source in sources:
             target = payload / entry.relative_path
             target.parent.mkdir(parents=True, exist_ok=True)
-            actual = _copy_verified(source, target, entry.sha256)
+            actual = _copy_verified(source, target, entry.sha256, max_file_bytes)
             manifest.append(asdict(ApprovedFile(entry.relative_path, actual)))
         (staging / "manifest.json").write_text(
             json.dumps(

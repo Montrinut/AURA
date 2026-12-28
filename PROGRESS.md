@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: P7-06
+Next task: P7-07
 
 ## Status summary
 
@@ -54,6 +54,7 @@ Next task: P7-06
 - The owner can run bounded OCR on a selected PNG. Windows OCR read the English fixture and the opt-in Tesseract fallback read the Thai fixture. Internal Ollama vision is disabled by default and shares the GPU slot when enabled (P7-03).
 - Phase 7 is complete. The owner can approve one toggle of a named native checkbox with a NONE/HUMAN/AI lease. Human input always takes control, every dispatch is audited first, and a paired phone can latch an emergency stop (P7-04).
 - The PWA has the approved visual redesign: self-hosted Thai and Latin fonts, floating glass shell with a sliding menu lens, desktop sidebar and split task view, grouped task states with icons, unknown values as striped placeholders, and two-step dialogs for approvals and emergency stop (P4-09).
+- Paired chat can preview and approve a project-scoped Terminal syntax check. The Windows worker runs on a verified copy and sends bounded diagnostics back to chat (P7-06).
 
 ## Known limitations / open questions
 
@@ -65,6 +66,13 @@ Next task: P7-06
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-28 — codex — P7-06
+- Changed: Added the fixed Python syntax check from chat, including exact argv and workspace preview, task approval, source digest validation, Job Object timeout and cancellation, and bounded chat output (ADR-032). P7-05 was committed and pushed to GitHub `main` at `d1424f6`.
+- Tests: Backend `python -m pytest -q -ra --tb=short -W error` passed 631 and skipped 2 (Windows symlink privilege and opt-in Ollama evaluation). The first sandboxed run failed at the existing Windows hard-link fixture. The suite passed outside the sandbox. Ruff and mypy passed. Frontend `npm.cmd test` passed 30 and `npm.cmd run build` passed.
+- Smoke: A paired in-process HTTP run with a temporary database and the actual AURA project waited for approval, checked 88 Python files with zero syntax failures, and cleaned up the workspace. The frontend result renderer was tested in Vitest.
+- Devboard: `python tools/devboard/devboard.py --check` reported 55 of 58 tasks done with no warnings.
+- Next: P7-07 after owner approval. P7-06 commit pending owner approval.
 
 ### 2026-12-26 — codex — P7-05
 - Changed: Recorded the desktop, Terminal, CLI worker, and workflow follow-ups in TASKS.md. Added an opt-in Downloads read to the existing paired chat, leased tool registry, and authenticated helper pipe (ADR-031). The result card shows known Explorer button and menu labels without traversing the file list.

@@ -679,13 +679,15 @@ their phase with the next free number.
 - notes: Chromium submitted the paired chat request to a temporary AURA instance and rendered System, Minimize, Maximize, and Close from the real Desktop Helper. The opt-in helper checked the visible Explorer location against the owner's Downloads known folder.
 
 ### P7-06 Run scoped Terminal tasks from chat
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P7-05, P1-10, P6-02
 - goal: Run fixed project commands with preview, time limits, cancellation, and isolated test execution.
+- files: backend/app/workers/terminal.py, backend/app/agents/orchestrator.py, backend/app/security/approvals.py, backend/app/security/policy.py, backend/app/execution/dispatcher.py, backend/app/execution/workspace.py, backend/app/main.py, backend/tests/test_chat.py, frontend/src/pages/ChatPage.tsx, frontend/src/pages/ApprovalsPage.tsx, frontend/src/components/task-result.tsx, frontend/src/components/task-result.test.tsx, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Show the exact arguments, workspace, and approval requirement before execution. Return bounded output in chat.
-- verify: `-`
+- verify: `cd backend; .venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error; .venv\Scripts\ruff.exe check .; .venv\Scripts\mypy.exe app` and `cd frontend; npm.cmd test; npm.cmd run build`
+- notes: The first profile checks Python syntax on a verified copy with an explicit approval, a 10-second process deadline, cancellation and 4 KiB of output. Git commands and project-authored test execution require a separate execution boundary (ADR-032).
 
 ### P7-07 Dispatch approved Codex and Claude Code CLI jobs from chat
 - status: todo

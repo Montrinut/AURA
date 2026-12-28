@@ -5,6 +5,7 @@ export type ToolOutput =
   | { kind: 'status'; cpu: number | null; ramUsed: number | null; ramTotal: number | null; gpus: Gpu[] | null; battery: number | null; plugged: boolean | null }
   | { kind: 'files'; entries: { name: string; directory: boolean }[]; truncated: boolean }
   | { kind: 'downloads'; status: string; controls: { role: string; name: string }[]; truncated: boolean }
+  | { kind: 'terminal'; stdout: string; exitCode: number | null; truncated: boolean }
   | { kind: 'unknown'; tool: string }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -57,6 +58,12 @@ export function parseToolOutputs(result: Record<string, unknown> | null): ToolOu
         }),
       }]
     }
+    if (tool === 'project_terminal' && typeof output.stdout === 'string') {
+      return [{
+        kind: 'terminal', stdout: output.stdout.slice(0, 4096),
+        exitCode: num(output.exit_code), truncated: output.truncated === true,
+      }]
+    }
     return [{ kind: 'unknown', tool }]
   })
 }
@@ -73,6 +80,11 @@ function Meter({ label, value, detail }: { label: string; value: number | null; 
 
 export function ToolOutputView({ output }: { output: ToolOutput }) {
   if (output.kind === 'unknown') return <p>งานเสร็จแล้ว แต่ไม่รู้จักรูปแบบผลลัพธ์ ดูรายละเอียดในหน้างาน</p>
+  if (output.kind === 'terminal') return <div>
+    <p>ผลตรวจ syntax Python{output.exitCode !== null && ` · รหัสออก ${output.exitCode}`}</p>
+    {output.stdout && <pre>{output.stdout}</pre>}
+    {output.truncated && <p className="muted">ผลลัพธ์เกินขนาดที่แสดงได้</p>}
+  </div>
   if (output.kind === 'files') return <div>
     {output.entries.length === 0 ? <p>โฟลเดอร์ว่าง</p>
       : <ul className="files">{output.entries.map(entry => <li key={entry.name}>{entry.name}{entry.directory ? '/' : ''}</li>)}</ul>}

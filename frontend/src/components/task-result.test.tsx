@@ -11,6 +11,18 @@ const status = {
 }
 
 describe('task result view', () => {
+  it('renders bounded Terminal diagnostics as text, including a failed exit code', () => {
+    const [output] = parseToolOutputs({ details: { steps: [{
+      tool: 'project_terminal', output: {
+        stdout: '<script>alert(1)</script>\ninvalid Python syntax',
+        exit_code: 1, truncated: true,
+      },
+    }] } })
+    const html = renderToStaticMarkup(<ToolOutputView output={output!} />)
+    expect(html).toContain('&lt;script&gt;')
+    expect(html).toContain('รหัสออก 1')
+    expect(html).toContain('ผลลัพธ์เกินขนาดที่แสดงได้')
+  })
   it('shows Downloads commands and the host opt-in message', () => {
     const parse = (status: string) => parseToolOutputs({ details: { steps: [{
       tool: 'read_downloads_controls', output: { status, controls: [{ role: 'button', name: 'Sort' }], truncated: false },

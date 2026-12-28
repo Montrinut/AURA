@@ -13,6 +13,15 @@ class PolicyDecision(StrEnum):
 
 
 @dataclass(frozen=True)
+class TerminalScope:
+    argv: tuple[str, ...]
+    cwd: str
+    root: str
+    stdin_sha256: str
+    timeout_seconds: int
+
+
+@dataclass(frozen=True)
 class ActionScope:
     task_id: UUID
     tool: str
@@ -22,9 +31,10 @@ class ActionScope:
     files: tuple[str, ...] = ()
     data: tuple[str, ...] = ()  # SHA-256 digests of exact inputs, never their contents.
     sensitive: bool = False
+    terminal: TerminalScope | None = None
 
     def payload(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "task_id": str(self.task_id),
             "tool": self.tool,
             "action": self.action,
@@ -34,6 +44,15 @@ class ActionScope:
             "data": list(self.data),
             "sensitive": self.sensitive,
         }
+        if self.terminal is not None:
+            payload["terminal"] = {
+                "argv": list(self.terminal.argv),
+                "cwd": self.terminal.cwd,
+                "root": self.terminal.root,
+                "stdin_sha256": self.terminal.stdin_sha256,
+                "timeout_seconds": self.terminal.timeout_seconds,
+            }
+        return payload
 
 
 _DISABLED_ACTIONS = frozenset(
@@ -50,6 +69,8 @@ WRITE_ACTIONS = frozenset(
 )
 CLOUD_ACTION = ("cloud_worker", "share")
 MOCK_ACTION = ("mock_worker", "run")
+TERMINAL_ACTION = ("project_terminal", "python_syntax")
+TERMINAL_WORKER = "project_terminal"
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -68,6 +89,22 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
 
     pair = (scope.tool, scope.action)
+    if scope.terminal is not None:
+        if (
+            pair == TERMINAL_ACTION
+            and scope.worker == TERMINAL_WORKER
+            and scope.project_id is not None
+            and 0 < len(scope.files) == len(scope.data)
+            and all(part and len(part) <= 1024 for part in (
+                *scope.terminal.argv, scope.terminal.cwd, scope.terminal.root
+            ))
+            and len(scope.terminal.argv) == 6
+            and scope.terminal.argv[1:] == ("-I", "-S", "-X", "utf8", "-")
+            and _SHA256.fullmatch(scope.terminal.stdin_sha256)
+            and 0 < scope.terminal.timeout_seconds <= 10
+        ):
+            return PolicyDecision.REQUIRE_APPROVAL
+        return PolicyDecision.DENY
     if (
         pair == MOCK_ACTION
         and scope.worker == "mock"

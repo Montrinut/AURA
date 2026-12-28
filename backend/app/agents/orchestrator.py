@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from graphlib import TopologicalSorter
 from hashlib import sha256
+from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -28,6 +29,8 @@ from app.db.models import (
 )
 from app.execution.events import append_task_event, apply_task_event
 from app.execution.state_machine import TaskState, TransitionEvent
+from app.execution.workspace import WorkspaceExportError
+from app.projects import ProjectUnavailableError
 from app.schemas.plan import (
     Plan,
     PlanCatalog,
@@ -36,7 +39,9 @@ from app.schemas.plan import (
     PlanTool,
     WorkerHint,
 )
-from app.security.policy import PolicyDecision, evaluate
+from app.security.approvals import prepare_terminal_approval
+from app.security.paths import UnsafePathError
+from app.security.policy import TERMINAL_WORKER, ActionScope, PolicyDecision, evaluate
 from app.tools.registry import ToolNotRegisteredError, ToolRegistry
 from app.workers.local_tools import LOCAL_TOOL_WORKER
 from app.workers.ollama import ChatMessage
@@ -47,6 +52,7 @@ from app.workers.review import (
     REVIEW_WORKER,
     valid_project_fact,
 )
+from app.workers.terminal import TIMEOUT_SECONDS, syntax_request, syntax_scope
 
 _RECENT_MESSAGES = 6
 _RECENT_CHARS = 350
@@ -108,6 +114,7 @@ class _Outcome:
     task_id: UUID | None = None
     project_id: UUID | None = None
     steps: tuple[PlanStep, ...] = ()
+    terminal: ActionScope | None = None
 
 
 def _conversation(session: Session, conversation_id: UUID) -> Conversation:
@@ -153,10 +160,18 @@ def _localized(message: str, thai: str, english: str) -> str:
 
 
 class ChatOrchestrator:
-    def __init__(self, engine: Engine, planner: Planner, tools: ToolRegistry) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        planner: Planner,
+        tools: ToolRegistry,
+        *,
+        data_dir: Path | None = None,
+    ) -> None:
         self._engine = engine
         self._planner = planner
         self._tools = tools
+        self._data_dir = data_dir
         # Bound the number of locks while keeping distinct conversations independent in most cases.
         self._locks = tuple(asyncio.Lock() for _ in range(16))
 
@@ -198,16 +213,22 @@ class ChatOrchestrator:
             context = await asyncio.to_thread(self._context, conversation_id, request)
             if isinstance(context, TurnResult):
                 return context
-            plan = await self._planner.plan_chat_turn(
-                request.message,
-                catalog=PlanCatalog(
-                    tools=self._tools.tools, project_ids=context.projects
-                ),
-                selected_project=request.project_id,
-                history=context.recent,
-                summary=context.summary,
-            )
-            outcome = self._route(plan, request)
+            terminal = syntax_request(request.message)
+            if terminal is not None:
+                outcome = await asyncio.to_thread(
+                    self._terminal_outcome, request, terminal.group("project")
+                )
+            else:
+                plan = await self._planner.plan_chat_turn(
+                    request.message,
+                    catalog=PlanCatalog(
+                        tools=self._tools.tools, project_ids=context.projects
+                    ),
+                    selected_project=request.project_id,
+                    history=context.recent,
+                    summary=context.summary,
+                )
+                outcome = self._route(plan, request)
             commit = asyncio.create_task(
                 asyncio.to_thread(self._persist, conversation_id, request, outcome)
             )
@@ -313,6 +334,64 @@ class ChatOrchestrator:
             plan.steps,
         )
 
+    def _terminal_outcome(
+        self, request: TurnRequest, project_name: str | None
+    ) -> _Outcome:
+        unavailable = _Outcome(
+            "worker_unavailable",
+            _localized(
+                request.message,
+                "ตรวจ syntax ไม่ได้ โปรดตรวจว่าโครงการมีไฟล์ Python ใน "
+                "backend/app, backend/tests, src หรือ tests และอยู่ในขอบเขตที่รองรับครับ",
+                "Syntax check unavailable. Check for supported Python sources in "
+                "backend/app, backend/tests, src or tests.",
+            ),
+        )
+        if self._data_dir is None or request.worker not in {"auto", "local"}:
+            return unavailable
+        with Session(self._engine) as session:
+            query = select(Project).where(Project.active.is_(True))
+            if request.project_id is not None:
+                query = query.where(Project.id == request.project_id)
+            project_name = project_name.strip().casefold() if project_name else None
+            projects = [
+                project
+                for project in session.scalars(query)
+                if project_name is None
+                or project_name in {project.name.casefold(), str(project.id)}
+            ]
+            if len(projects) != 1:
+                return _Outcome(
+                    "clarification",
+                    _localized(
+                        request.message,
+                        "ระบุชื่อหรือรหัสโครงการที่ลงทะเบียน เช่น ตรวจ syntax Python ของ AURA",
+                        "Specify one registered project by name or ID, "
+                        "for example: check Python syntax for AURA.",
+                    ),
+                )
+            task_id, project_id = uuid4(), projects[0].id
+            try:
+                scope = syntax_scope(session, self._data_dir, task_id, project_id)
+            except (OSError, UnsafePathError, ProjectUnavailableError, WorkspaceExportError):
+                return unavailable
+        terminal = scope.terminal
+        if terminal is None or evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL:
+            return unavailable
+        approval_notice = _localized(
+            request.message,
+            f"รออนุมัติในหน้างานก่อนตรวจ syntax ของไฟล์ Python {len(scope.files)} ไฟล์ "
+            f"(สูงสุด {TIMEOUT_SECONDS:g} วินาที)",
+            f"Approve in Tasks before checking {len(scope.files)} Python files "
+            f"({TIMEOUT_SECONDS:g} seconds maximum).",
+        )
+        workspace_label = _localized(request.message, "โฟลเดอร์รันงาน", "Workspace")
+        reply = (
+            f"{approval_notice}\nargv {json.dumps(terminal.argv, ensure_ascii=False)}"
+            f"\n{workspace_label} {terminal.cwd}"
+        )
+        return _Outcome("accepted", reply, task_id, project_id, terminal=scope)
+
     def _persist(
         self, conversation_id: UUID, request: TurnRequest, outcome: _Outcome
     ) -> TurnResult:
@@ -407,7 +486,9 @@ class ChatOrchestrator:
             conversation_id=conversation_id,
             project_id=outcome.project_id,
             goal=request.message,
-            requested_worker=LOCAL_TOOL_WORKER,
+            requested_worker=(
+                TERMINAL_WORKER if outcome.terminal is not None else LOCAL_TOOL_WORKER
+            ),
             state=TaskState.QUEUED,
             created_at=now,
         )
@@ -415,6 +496,9 @@ class ChatOrchestrator:
         session.flush()
         append_task_event(session, task, now)
         apply_task_event(session, task, TransitionEvent.START_PLANNING, now)
+        if outcome.terminal is not None:
+            prepare_terminal_approval(session, task, outcome.terminal, now)
+            return
         graph = {step.id: step.depends_on for step in outcome.steps}
         ordinals = {
             step_id: index

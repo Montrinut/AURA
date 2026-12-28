@@ -255,6 +255,23 @@ class Worker(Protocol):
   workspace on exit unless retention was requested. Worker integration is separate.
 - No automatic fallback to paid APIs. No credential reuse outside official CLIs.
 
+### Project Terminal
+
+An explicit paired chat request such as `check Python syntax for AURA`
+selects a registered project by name or ID. If exactly one project is
+registered and active, its name can be omitted. Chat previews the actual
+argument list and generated workspace. The approval binds those values,
+the trusted stdin checker, the time limit, the project root and the exact
+file digests.
+
+The leased Windows worker rechecks scope, exports Python files from
+`backend/app`, `backend/tests`, `src` and `tests`, and consumes approval
+before starting the process. It runs the built-in syntax checker in the
+export using the Job Object runner with a 10-second deadline and 4 KiB
+output limit. The checker parses source bytes without importing the project
+or running its tests. The regular task cancellation and workspace cleanup
+paths apply. Chat renders the exit code and bounded diagnostics.
+
 ### Adaptive routing
 
 `app/routing/router.py` is a pure selector governed by ADR-022. Callers supply

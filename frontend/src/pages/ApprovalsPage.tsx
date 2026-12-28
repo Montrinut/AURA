@@ -13,7 +13,7 @@ export function decisionBody(approval: Approval, decision: Decision) {
 const scopeLabels: Record<string, string> = {
   tool: 'เครื่องมือ', action: 'การกระทำ', worker: 'ตัวประมวลผล', files: 'ไฟล์', paths: 'พาธ',
   path: 'พาธ', project: 'โปรเจกต์', project_id: 'โปรเจกต์', workspace: 'เวิร์กสเปซ', task: 'งาน',
-  goal: 'เป้าหมาย', mock: 'จำลอง',
+  goal: 'เป้าหมาย', mock: 'จำลอง', terminal: 'คำสั่ง Terminal และเวิร์กสเปซ',
 }
 
 function scopeValue(value: unknown): ReactNode {

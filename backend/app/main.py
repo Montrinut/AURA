@@ -36,6 +36,7 @@ from app.tools.registry import ToolRegistry
 from app.workers.local_tools import LocalToolWorker
 from app.workers.mock import MockWorker
 from app.workers.ollama import OllamaClient
+from app.workers.terminal import ProjectTerminalWorker
 
 
 def _require_auth_database(path: Path, engine: Engine) -> None:
@@ -85,14 +86,17 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
             application.state.ollama = ollama
             planner = Planner(ollama)
             application.state.planner = planner
-            application.state.chat = ChatOrchestrator(engine, planner, tools)
+            application.state.chat = ChatOrchestrator(
+                engine, planner, tools, data_dir=startup_settings.data_dir
+            )
             if show_pairing_code and sys.stdout.isatty():
                 _require_auth_database(database_path, engine)
                 code = application.state.auth.start_pairing()
                 print(f"AURA pairing code (expires in {PAIRING_SECONDS // 60} minutes): {code}", flush=True)
             if database_exists:
                 dispatcher = Dispatcher(
-                    queue, MockWorker(), local_tools=LocalToolWorker(engine, tools)
+                    queue, MockWorker(), local_tools=LocalToolWorker(engine, tools),
+                    project_terminal=ProjectTerminalWorker(engine, startup_settings.data_dir, approvals),
                 )
                 application.state.dispatcher = dispatcher
                 dispatch_task = asyncio.create_task(

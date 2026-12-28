@@ -10,9 +10,11 @@ from app.db.models import Task
 from app.execution.queue import LeaseLostError, TaskQueue, WorkerPool
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.security.approvals import APPROVAL_MOCK_WORKER
+from app.security.policy import TERMINAL_WORKER
 from app.workers.base import ResultStatus, Worker, WorkerRequest, WorkerResult
 from app.workers.local_tools import LOCAL_TOOL_WORKER, LocalToolWorker
 from app.workers.review import REVIEW_WORKER, ReviewWorkflowWorker
+from app.workers.terminal import ProjectTerminalWorker
 
 _RESULT_EVENT = {
     ResultStatus.SUCCEEDED: TransitionEvent.SUCCEED,
@@ -30,6 +32,7 @@ class Dispatcher:
         *,
         local_tools: LocalToolWorker | None = None,
         review_workflow: ReviewWorkflowWorker | None = None,
+        project_terminal: ProjectTerminalWorker | None = None,
         poll_interval: float = 0.1,
         default_timeout: float = 30.0,
     ) -> None:
@@ -47,6 +50,8 @@ class Dispatcher:
             self._workers[LOCAL_TOOL_WORKER] = local_tools
         if review_workflow is not None:
             self._workers[REVIEW_WORKER] = review_workflow
+        if project_terminal is not None:
+            self._workers[TERMINAL_WORKER] = project_terminal
         self._worker_names = tuple(self._workers)
         self._poll_interval = poll_interval
         self._default_timeout = default_timeout
