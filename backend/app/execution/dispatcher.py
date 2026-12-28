@@ -11,12 +11,18 @@ from app.db.models import Task
 from app.execution.queue import LeaseLostError, TaskQueue, WorkerPool
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.security.approvals import APPROVAL_MOCK_WORKER
-from app.security.policy import CLOUD_WORKERS, EXPLORER_WORKER, TERMINAL_WORKER
+from app.security.policy import (
+    CLOUD_WORKERS,
+    EXPLORER_WORKER,
+    TERMINAL_WORKER,
+    WORKFLOW_WORKER,
+)
 from app.workers.base import ResultStatus, Worker, WorkerRequest, WorkerResult
 from app.workers.explorer import ExplorerWorker
 from app.workers.local_tools import LOCAL_TOOL_WORKER, LocalToolWorker
 from app.workers.review import REVIEW_WORKER, ReviewWorkflowWorker
 from app.workers.terminal import ProjectTerminalWorker
+from app.workers.workflow import VerifiedWorkflowWorker
 
 _RESULT_EVENT = {
     ResultStatus.SUCCEEDED: TransitionEvent.SUCCEED,
@@ -37,6 +43,7 @@ class Dispatcher:
         project_terminal: ProjectTerminalWorker | None = None,
         cloud_workers: Sequence[Worker] = (),
         explorer: ExplorerWorker | None = None,
+        workflow: VerifiedWorkflowWorker | None = None,
         poll_interval: float = 0.1,
         default_timeout: float = 30.0,
     ) -> None:
@@ -58,6 +65,8 @@ class Dispatcher:
             self._workers[TERMINAL_WORKER] = project_terminal
         if explorer is not None:
             self._workers[EXPLORER_WORKER] = explorer
+        if workflow is not None:
+            self._workers[WORKFLOW_WORKER] = workflow
         for cloud_worker in cloud_workers:
             if (
                 cloud_worker.name not in CLOUD_WORKERS

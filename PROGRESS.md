@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: P7-09
+Next task: -
 
 ## Status summary
 
@@ -57,6 +57,7 @@ Next task: P7-09
 - Paired chat can preview and approve a project-scoped Terminal syntax check. The Windows worker runs on a verified copy and sends bounded diagnostics back to chat (P7-06).
 - Paired chat can request an approved read-only review from an independently configured Codex or Claude Code CLI, using exact text inputs and showing the answer or provider failure (P7-07).
 - Paired chat can approve opening Downloads or minimizing its uniquely identified foreground Explorer window through the opt-in Desktop Helper (P7-08).
+- The Downloads workflow verifies a registered project root and the pairing page in offline Edge before consuming its one-shot Explorer approval. A verified completion enables a fresh, separately approved replay (P7-09).
 
 ## Known limitations / open questions
 
@@ -68,6 +69,13 @@ Next task: P7-09
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-28 — codex — P7-09
+- Changed: Pushed P7-08 to GitHub `main` at `88b47b3` and verified the remote commit. Added the fixed Downloads workflow with intermediate checkpoints, durable step events, approval-gated Explorer dispatch, and a versioned replay receipt after verified success (ADR-035).
+- Tests: Backend `python -m pytest -q -ra --tb=short -W error` passed 653 and skipped 2 (Windows symbolic-link privilege and opt-in Ollama evaluation). Ruff and mypy passed. Frontend `npm.cmd test` passed 33 and `npm.cmd run build` passed.
+- Smoke: An in-process paired API run used a temporary database, the actual registered AURA repository and actual offline Edge. It verified the project listing and pairing form, then called the simulated Explorer action once and recorded the reusable workflow. The owner's Explorer was not operated.
+- Devboard: `python tools/devboard/devboard.py --check` reported 58 of 58 tasks done with no warnings.
+- Next: All planned tasks are complete. P7-09 commit pending owner approval.
 
 ### 2026-12-28 — codex — P7-08
 - Changed: Pushed P7-07 to GitHub `main` at `b6dd95b` and verified the remote commit. Added the exact action and target approval, one-shot Explorer IPC ticket, native verification and localized chat result for opening or minimizing Downloads (ADR-034).

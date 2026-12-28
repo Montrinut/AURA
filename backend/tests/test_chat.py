@@ -18,7 +18,7 @@ from app.agents import orchestrator
 from app.api.auth import CSRF_HEADER
 from app.config import CLIWorkerSettings, OllamaSettings, Settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
-from app.db.models import AuditLog, Conversation, Message, Task, TaskStep
+from app.db.models import AuditLog, Conversation, Message, Project, Task, TaskStep
 from app.main import create_app
 from app.monitoring.gpu_slot import GpuSlot
 from app.projects import register_project
@@ -26,7 +26,7 @@ from app.security.policy import PolicyDecision
 from app.tools import registry
 from app.tools.downloads_controls import DownloadControl, DownloadsControls
 from app.tools.system_status import SystemStatus
-from app.workers import explorer, terminal
+from app.workers import explorer, terminal, workflow
 from app.workers.claude import ClaudeWorker
 from app.workers.codex import CodexWorker
 from app.workers.ollama import OllamaClient
@@ -149,6 +149,139 @@ async def conversation(client: httpx.AsyncClient, csrf: dict[str, str]) -> str:
 
 def text_request(message: str, key: str, **options: object) -> dict[str, object]:
     return {"message": message, "idempotency_key": key, **options}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("verified", "SUCCEEDED"),
+        ("denied", "DENIED"),
+        ("project_changed", "FAILED"),
+        ("browser_failed", "FAILED"),
+        ("desktop_failed", "FAILED"),
+        ("cancelled", "CANCELLED"),
+    ],
+)
+async def test_verified_downloads_workflow(
+    http, app, tmp_path, model_calls, monkeypatch, case, expected
+):
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "README.md").write_text("Test project", encoding="utf-8")
+    with Session(app.state.engine) as session, session.begin():
+        project_id = register_project(session, name="Example", allowed_root=root).id
+
+    browser_started = asyncio.Event()
+    effects = []
+    previews = []
+
+    def helper(verb, task_id, operation):
+        assert operation == "open_downloads"
+        if verb == "preview":
+            previews.append(task_id)
+            return "ready", None
+        if verb == "run":
+            effects.append(task_id)
+            with Session(app.state.engine) as session:
+                steps = session.scalars(
+                    select(TaskStep)
+                    .where(
+                        TaskStep.task_id == task_id,
+                    )
+                    .order_by(TaskStep.ordinal)
+                ).all()
+                assert [step.state for step in steps] == [
+                    "SUCCEEDED",
+                    "SUCCEEDED",
+                    "RUNNING",
+                ]
+            return ("unconfirmed" if case == "desktop_failed" else "opened"), None
+        return "ready", None
+
+    async def browser(data_dir, timeout):
+        assert timeout > 0
+        browser_started.set()
+        if case == "cancelled":
+            await asyncio.Future()
+        return case != "browser_failed"
+
+    monkeypatch.setattr(explorer, "_helper", helper)
+    monkeypatch.setattr(workflow, "verify_browser", browser)
+    headers = await pair(http, app)
+    identifier = await conversation(http, headers)
+    url = f"{URL}/{identifier}/messages"
+    reuse = "รันเวิร์กโฟลว์ Downloads ที่ยืนยันแล้ว ของ Example"
+    first = await http.post(url, headers=headers, json=text_request(reuse, "too-early"))
+    assert first.json()["status"] == "clarification" and not previews
+    request = text_request("รันเวิร์กโฟลว์ Downloads ของ Example", "workflow")
+    response = await http.post(url, headers=headers, json=request)
+    assert response.status_code == 202
+    assert (
+        await http.post(url, headers=headers, json=request)
+    ).json() == response.json()
+    (task,) = previews
+    task_url = f"/api/v1/tasks/{task}"
+    assert (await http.get(task_url)).json()["state"] == "WAITING_APPROVAL"
+    (approval,) = (await http.get("/api/v1/approvals")).json()
+    scope = approval["scope_json"]
+    assert scope["project_id"] == str(project_id)
+    assert scope["workflow"]["root"] == str(root)
+    assert [step["operation"] for step in scope["workflow"]["steps"]] == [
+        "list_project_files",
+        "verify_browser_shell",
+        "open_downloads",
+    ]
+    assert scope["explorer"] == {"location": "Downloads", "window": None}
+    endpoint = f"/api/v1/approvals/{approval['id']}/decision"
+    assert (
+        await http.post(
+            endpoint,
+            headers=headers,
+            json={
+                "scope_hash": "0" * 64,
+                "decision": "approve",
+            },
+        )
+    ).status_code == 409
+    assert not browser_started.is_set() and not effects
+    if case == "project_changed":
+        replacement = tmp_path / "new-root"
+        replacement.mkdir()
+        with Session(app.state.engine) as session, session.begin():
+            session.get_one(Project, project_id).allowed_root = str(replacement)
+    assert (
+        await http.post(
+            endpoint,
+            headers=headers,
+            json={
+                "scope_hash": approval["scope_hash"],
+                "decision": "deny" if case == "denied" else "approve",
+            },
+        )
+    ).status_code == 200
+    if case == "cancelled":
+        await asyncio.wait_for(browser_started.wait(), timeout=6)
+        assert (await http.post(f"{task_url}/cancel", headers=headers)).is_success
+    stream = await asyncio.wait_for(http.get(f"{task_url}/events"), timeout=10)
+    detail = (await http.get(task_url)).json()
+    assert detail["state"] == expected, detail
+    assert not model_calls
+    assert browser_started.is_set() == (case not in {"denied", "project_changed"})
+    assert effects == ([task] if case in {"verified", "desktop_failed"} else [])
+    if case == "verified":
+        assert detail["result"]["details"]["skill"] == "downloads-workflow-v1"
+        assert stream.text.count("event: workflow.step") == 6
+    elif detail["result"] is not None:
+        assert "skill" not in (detail["result"].get("details") or {})
+    replay = await http.post(url, headers=headers, json=text_request(reuse, "reuse"))
+    if case == "verified":
+        assert replay.json()["status"] == "accepted" and len(previews) == 2
+        (next_approval,) = (await http.get("/api/v1/approvals")).json()
+        assert next_approval["scope_hash"] != approval["scope_hash"]
+        assert effects == [task]
+    else:
+        assert replay.json()["status"] == "clarification"
 
 
 @pytest.mark.anyio

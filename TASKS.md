@@ -712,10 +712,12 @@ their phase with the next free number.
 - notes: ADR-034 limits the first actions to opening the Downloads known folder and minimizing one verified foreground Downloads window. The helper requires a dedicated host opt-in. Tests use a synthetic Windows window and fixture Explorer discovery.
 
 ### P7-09 Link desktop and project tools into verified workflows
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P7-07, P7-08, P6-02
 - goal: Run bounded desktop, browser, and project workflows with intermediate checks and reusable skills.
+- files: backend/app/workers/workflow.py, backend/app/workers/workflow_browser.py, backend/app/workers/explorer.py, backend/app/agents/orchestrator.py, backend/app/execution/dispatcher.py, backend/app/main.py, backend/app/security/approvals.py, backend/app/security/policy.py, backend/app/tools/registry.py, backend/app/tools/project_files.py, backend/tests/test_chat.py, frontend/scripts/verify-workflow-browser.mjs, frontend/src/pages/ChatPage.tsx, frontend/src/pages/ApprovalsPage.tsx, frontend/src/pages/TasksPage.tsx, frontend/src/components/task-result.tsx, frontend/src/components/task-result.test.tsx, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Each action has a declared scope. Save a reusable skill only after verification and ask for approval before external effects.
-- verify: `-`
+- verify: Backend pytest, Ruff and mypy, frontend `npm.cmd test; npm.cmd run build`, and an offline Windows Edge smoke through the browser worker.
+- notes: ADR-035 implements a fixed project root check, an offline AURA pairing-screen check, and an approval-gated Downloads open. The helper must be opted in and the frontend built. Successful verified runs enable replay with a fresh approval.

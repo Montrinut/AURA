@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type AuraApi } from '../api'
 import { formatTime, stateLabels, stateStyle, terminalStates, type TaskDetail } from '../components/task-data'
-import { CloudReviewResult, ToolOutputView, parseToolOutputs } from '../components/task-result'
+import { CloudReviewResult, ToolOutputView, VerifiedWorkflowResult, parseToolOutputs } from '../components/task-result'
 import { Icon } from '../components/icons'
 import { Badge, Loading, Note, Skeleton, useMediaQuery } from '../components/ui'
 import { useSnapshot, type SettingsSnapshot } from './dashboard-data'
@@ -31,7 +31,7 @@ function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; o
         if (controller.signal.aborted) return
         setTask(data)
         setFailed(false)
-        const limit = ['project_terminal', 'explorer'].includes(data.requested_worker) || isCloudWorker(data.requested_worker)
+        const limit = ['project_terminal', 'explorer', 'verified_workflow'].includes(data.requested_worker) || isCloudWorker(data.requested_worker)
           ? APPROVAL_POLL_LIMIT : POLL_LIMIT
         if (!terminalStates.has(data.state) && attempts < limit) timer = setTimeout(load, POLL_MS)
       }, () => { if (!controller.signal.aborted) setFailed(true) })
@@ -54,6 +54,8 @@ function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; o
     {outputs.map((output, index) => <ToolOutputView key={index} output={output} />)}
     {task?.result && isCloudWorker(task.requested_worker) &&
       <CloudReviewResult worker={task.requested_worker} result={task.result} />}
+    {task?.result && task.requested_worker === 'verified_workflow' &&
+      <VerifiedWorkflowResult result={task.result} />}
     <button className="btn" onClick={() => onOpenTask(taskId)}>ดูรายละเอียดงาน</button>
   </div>
 }

@@ -342,6 +342,29 @@ failure or interruption, the queue finalizes unfinished steps and keeps
 completed summaries for inspection. Recovery does not automatically rerun
 interrupted tasks. See ADR-023.
 
+### Verified Downloads workflow
+
+Use `run Downloads workflow for AURA` with a registered project name. The
+workflow previews the project root, the fixed offline AURA browser check,
+and the one-shot Downloads ticket in one approval. It runs these checks
+in order under the existing local task lease:
+
+1. List direct children of the approved root through the scoped project
+   tool. Record a count, with file names omitted from the workflow result.
+2. Use the installed Microsoft Edge and the frontend's Playwright package
+   to render the trusted built AURA shell in a temporary profile. Fulfill
+   only fixed public assets and a synthetic unauthenticated session
+   response. Network connections and downloads are disabled.
+3. Consume the approved Explorer ticket after both earlier checks have
+   succeeded. Verify the Downloads result through the existing helper.
+
+Step events and bounded evidence are persisted. A checked success records
+the versioned workflow for that project. `rerun verified Downloads workflow
+for AURA` requires an earlier verified receipt and requests a fresh
+approval with a fresh Explorer ticket. Start the helper in its dedicated
+Explorer mode before requesting the workflow. A failed check stops the
+workflow. No automatic retry or external browser URL is accepted.
+
 ## 9. Windows-specific design
 
 - **Event loop**: asyncio subprocesses require the Proactor event loop (default

@@ -42,6 +42,7 @@ from app.workers.local_tools import LocalToolWorker
 from app.workers.mock import MockWorker
 from app.workers.ollama import OllamaClient
 from app.workers.terminal import ProjectTerminalWorker
+from app.workers.workflow import VerifiedWorkflowWorker
 
 
 def _require_auth_database(path: Path, engine: Engine) -> None:
@@ -116,11 +117,15 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                 code = application.state.auth.start_pairing()
                 print(f"AURA pairing code (expires in {PAIRING_SECONDS // 60} minutes): {code}", flush=True)
             if database_exists:
+                explorer = ExplorerWorker(engine, approvals)
                 dispatcher = Dispatcher(
                     queue, MockWorker(), local_tools=LocalToolWorker(engine, tools),
                     project_terminal=ProjectTerminalWorker(engine, startup_settings.data_dir, approvals),
                     cloud_workers=cloud_workers,
-                    explorer=ExplorerWorker(engine, approvals),
+                    explorer=explorer,
+                    workflow=VerifiedWorkflowWorker(
+                        engine, startup_settings.data_dir, tools, approvals, explorer
+                    ),
                 )
                 application.state.dispatcher = dispatcher
                 dispatch_task = asyncio.create_task(

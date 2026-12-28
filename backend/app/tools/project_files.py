@@ -2,6 +2,7 @@
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
@@ -26,11 +27,14 @@ class ProjectFiles:
 
 
 def list_project_files(
-    session: Session, project_id: UUID, relative_path: str
+    session: Session, project_id: UUID, relative_path: str, *,
+    expected_directory: Path | None = None,
 ) -> ProjectFiles:
     directory = resolve_project_directory(
         session, project_id=project_id, relative_path=relative_path
     )
+    if expected_directory is not None and directory != expected_directory:
+        raise UnsafePathError("The approved project directory changed.")
     entries: list[ProjectEntry] = []
     truncated = False
     with os.scandir(directory) as children:

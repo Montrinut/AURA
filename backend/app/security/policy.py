@@ -33,6 +33,11 @@ class ExplorerScope:
 
 
 @dataclass(frozen=True)
+class WorkflowScope:
+    root: str
+
+
+@dataclass(frozen=True)
 class ActionScope:
     task_id: UUID
     tool: str
@@ -45,6 +50,7 @@ class ActionScope:
     terminal: TerminalScope | None = None
     chat_review: ChatReviewScope | None = None
     explorer: ExplorerScope | None = None
+    workflow: WorkflowScope | None = None
 
     def payload(self) -> dict[str, object]:
         payload: dict[str, object] = {
@@ -72,6 +78,16 @@ class ActionScope:
             }
         if self.explorer is not None:
             payload["explorer"] = {"location": "Downloads", "window": self.explorer.window}
+        if self.workflow is not None:
+            payload["workflow"] = {
+                "id": WORKFLOW_PROFILE,
+                "root": self.workflow.root,
+                "steps": [
+                    {"operation": WORKFLOW_STEPS[0], "target": "."},
+                    {"operation": WORKFLOW_STEPS[1], "target": "Offline AURA pairing page"},
+                    {"operation": WORKFLOW_STEPS[2], "target": "Downloads"},
+                ],
+            }
         return payload
 
 
@@ -95,6 +111,9 @@ TERMINAL_ACTION = ("project_terminal", "python_syntax")
 TERMINAL_WORKER = "project_terminal"
 EXPLORER_WORKER = "explorer"
 EXPLORER_ACTIONS = frozenset({"open_downloads", "minimize_downloads"})
+WORKFLOW_WORKER = "verified_workflow"
+WORKFLOW_PROFILE = "downloads-workflow-v1"
+WORKFLOW_STEPS = ("list_project_files", "verify_browser_shell", "open_downloads")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -113,6 +132,18 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
 
     pair = (scope.tool, scope.action)
+    if scope.workflow is not None:
+        if (
+            scope.worker == WORKFLOW_WORKER
+            and pair == (EXPLORER_WORKER, "open_downloads")
+            and scope.project_id is not None
+            and scope.explorer == ExplorerScope(None)
+            and scope.terminal is None and scope.chat_review is None
+            and not scope.files and not scope.data
+            and 0 < len(scope.workflow.root) <= 1024
+        ):
+            return PolicyDecision.REQUIRE_APPROVAL
+        return PolicyDecision.DENY
     if scope.explorer is not None:
         window = scope.explorer.window
         if (

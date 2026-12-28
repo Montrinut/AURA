@@ -30,7 +30,7 @@ from app.db.models import (
 from app.execution.events import append_task_event, apply_task_event
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.execution.workspace import WorkspaceExportError
-from app.projects import ProjectUnavailableError
+from app.projects import ProjectUnavailableError, resolve_project_directory
 from app.schemas.plan import (
     Plan,
     PlanCatalog,
@@ -45,7 +45,13 @@ from app.security.approvals import (
     prepare_terminal_approval,
 )
 from app.security.paths import UnsafePathError
-from app.security.policy import ActionScope, PolicyDecision, evaluate
+from app.security.policy import (
+    WORKFLOW_PROFILE,
+    WORKFLOW_STEPS,
+    ActionScope,
+    PolicyDecision,
+    evaluate,
+)
 from app.tools.registry import ToolNotRegisteredError, ToolRegistry
 from app.workers.chat_review import review_scope
 from app.workers.explorer import explorer_request, propose
@@ -59,6 +65,7 @@ from app.workers.review import (
     valid_project_fact,
 )
 from app.workers.terminal import TIMEOUT_SECONDS, syntax_request, syntax_scope
+from app.workers.workflow import has_verified_skill, workflow_request, workflow_scope
 
 _RECENT_MESSAGES = 6
 _RECENT_CHARS = 350
@@ -225,10 +232,17 @@ class ChatOrchestrator:
                 return context
             terminal = syntax_request(request.message)
             explorer = explorer_request(request.message)
+            workflow = workflow_request(request.message)
             if request.worker in self._cloud_workers or request.review_files:
                 outcome = await asyncio.to_thread(self._review_outcome, request)
             elif explorer is not None and request.worker in {"auto", "local"}:
                 outcome = await asyncio.to_thread(self._explorer_outcome, request, explorer)
+            elif workflow is not None and request.worker in {"auto", "local"}:
+                command = workflow.group("command").casefold()
+                outcome = await asyncio.to_thread(
+                    self._workflow_outcome, request, workflow.group("project"),
+                    command.startswith("rerun") or command.endswith("ที่ยืนยันแล้ว"),
+                )
             elif terminal is not None:
                 outcome = await asyncio.to_thread(
                     self._terminal_outcome, request, terminal.group("project")
@@ -483,6 +497,62 @@ class ChatOrchestrator:
             )
         return _Outcome("accepted", f"{instruction}\n{notice}", task_id, approval=scope)
 
+    def _workflow_outcome(
+        self, request: TurnRequest, name: str | None, reuse: bool
+    ) -> _Outcome:
+        with Session(self._engine) as session:
+            query = select(Project).where(Project.active.is_(True))
+            if request.project_id is not None:
+                query = query.where(Project.id == request.project_id)
+            key = name.strip().casefold() if name else None
+            projects = [
+                row for row in session.scalars(query)
+                if key is None or key in {row.name.casefold(), str(row.id)}
+            ]
+            if len(projects) != 1:
+                return _Outcome("clarification", _localized(
+                    request.message, "ระบุชื่อโครงการสำหรับเวิร์กโฟลว์ Downloads ครับ",
+                    "Choose a registered project for the Downloads workflow.",
+                ))
+            project = projects[0]
+            if reuse and not has_verified_skill(session, project.id):
+                return _Outcome("clarification", _localized(
+                    request.message, "โครงการนี้ยังไม่มีเวิร์กโฟลว์ Downloads ที่ตรวจผ่านครบทุกขั้นครับ",
+                    "This project does not have a verified Downloads workflow yet.",
+                ))
+            try:
+                root = resolve_project_directory(session, project_id=project.id, relative_path=".")
+            except (OSError, ProjectUnavailableError, UnsafePathError):
+                return _Outcome("denied", _localized(
+                    request.message, "เปิดโครงการที่ลงทะเบียนไว้ไม่ได้ครับ",
+                    "The registered project is unavailable.",
+                ))
+            task_id, project_id, project_name = uuid4(), project.id, project.name
+
+        preview, _ = propose(task_id, "open_downloads")
+        if preview is None:
+            return _Outcome("worker_unavailable", _localized(
+                request.message, "เปิด Desktop Helper ด้วย --enable-chat-explorer แล้วลองใหม่ครับ",
+                "Start the Desktop Helper with --enable-chat-explorer and retry.",
+            ))
+        scope = workflow_scope(task_id, project_id, str(root))
+        if evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL:
+            return _Outcome("denied", _localized(
+                request.message, "ขอบเขตโครงการนี้ใช้กับเวิร์กโฟลว์ไม่ได้ครับ",
+                "This project scope cannot be used for the workflow.",
+            ))
+        return _Outcome(
+            "accepted",
+            _localized(
+                request.message,
+                f"ตรวจรายการไฟล์ระดับแรกของ {project_name} แล้วตรวจหน้าจับคู่ AURA "
+                "ในเบราว์เซอร์ออฟไลน์ หากทั้งสองขั้นผ่านจึงเปิด Downloads ครับ โปรดอนุมัติในหน้างาน",
+                f"Check the project root of {project_name}, verify the AURA pairing page in an "
+                "offline browser, then open Downloads only if both checks pass. Approve in Tasks.",
+            ),
+            task_id, project_id, approval=scope,
+        )
+
     def _persist(
         self, conversation_id: UUID, request: TurnRequest, outcome: _Outcome
     ) -> TurnResult:
@@ -593,6 +663,12 @@ class ChatOrchestrator:
         append_task_event(session, task, now)
         apply_task_event(session, task, TransitionEvent.START_PLANNING, now)
         if outcome.approval is not None:
+            if outcome.approval.workflow is not None:
+                session.add_all(TaskStep(
+                    task_id=task.id, ordinal=i, worker=outcome.approval.worker,
+                    tool=tool, instruction=WORKFLOW_PROFILE,
+                    depends_on=[i - 1] if i else [], state=TaskState.QUEUED,
+                ) for i, tool in enumerate(WORKFLOW_STEPS))
             if outcome.approval.chat_review is not None:
                 prepare_chat_review_approval(session, task, outcome.approval, now)
             elif outcome.approval.explorer is not None:

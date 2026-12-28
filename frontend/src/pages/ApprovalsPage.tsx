@@ -16,6 +16,7 @@ const scopeLabels: Record<string, string> = {
   goal: 'เป้าหมาย', mock: 'จำลอง', terminal: 'คำสั่ง Terminal และเวิร์กสเปซ',
   chat_review: 'โครงการและข้อความที่จะส่งให้ผู้ให้บริการ',
   explorer: 'โฟลเดอร์และหน้าต่าง File Explorer',
+  workflow: 'โครงการและขั้นตอนเวิร์กโฟลว์',
 }
 
 function scopeValue(value: unknown): ReactNode {

@@ -33,6 +33,35 @@ export function CloudReviewResult({ worker, result }: { worker: string; result: 
   return <p>{provider} · {message ?? 'ทำงานไม่สำเร็จ'}</p>
 }
 
+const workflowLabels = new Map([
+  ['list_project_files', 'ตรวจรายการไฟล์ที่รากโครงการ'],
+  ['verify_browser_shell', 'ตรวจหน้าจับคู่ AURA ในเบราว์เซอร์ออฟไลน์'],
+  ['open_downloads', 'เปิด Downloads'],
+])
+
+export const workflowStepLabel = (operation: unknown) =>
+  typeof operation === 'string' ? workflowLabels.get(operation) : undefined
+
+export function VerifiedWorkflowResult({ result }: { result: Record<string, unknown> }) {
+  const details = record(result.details)
+  const steps = details?.workflow_steps
+  if (!Array.isArray(steps)) return null
+  return <div>
+    {steps.length > 0 && <ol>{steps.slice(0, 3).map((raw, index) => {
+      const step = record(raw)
+      const label = workflowStepLabel(step?.operation)
+      if (!label) return null
+      const status = step?.error === 'explorer_unconfirmed'
+        ? 'ยืนยันผลไม่ได้ ตรวจที่เครื่องโฮสต์ก่อนลองอีกครั้ง'
+        : step?.verified === true ? 'ผ่าน' : 'ตรวจไม่ผ่าน'
+      return <li key={index}>{label} · {status}</li>
+    })}</ol>}
+    {details?.skill === 'downloads-workflow-v1' && result.status === 'succeeded' &&
+      <p>บันทึกเวิร์กโฟลว์ที่ตรวจผ่านแล้ว ใช้ “รันเวิร์กโฟลว์ Downloads ที่ยืนยันแล้ว” เพื่อขออนุมัติรอบใหม่</p>}
+    {result.error_code === 'workflow_scope_unavailable' && <p>ขอบเขตหรือการอนุมัติเดิมใช้ไม่ได้</p>}
+  </div>
+}
+
 /** Read tool outputs defensively; anything unrecognised is reported, never guessed. */
 export function parseToolOutputs(result: Record<string, unknown> | null): ToolOutput[] {
   const steps = record(result?.details)?.steps

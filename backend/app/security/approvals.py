@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.db.engine import sqlite_write_session
-from app.db.models import Approval, AuditLog, Task
+from app.db.models import Approval, AuditLog, Task, TaskStep
 from app.execution.events import apply_task_event
 from app.execution.state_machine import TERMINAL_STATES, TaskState, TransitionEvent
 from app.projects import (
@@ -30,6 +30,9 @@ from app.security.policy import (
     MOCK_ACTION,
     TERMINAL_ACTION,
     TERMINAL_WORKER,
+    WORKFLOW_PROFILE,
+    WORKFLOW_STEPS,
+    WORKFLOW_WORKER,
     WRITE_ACTIONS,
     ActionScope,
     PolicyDecision,
@@ -175,8 +178,8 @@ def prepare_explorer_approval(
     session: Session, task: Task, scope: ActionScope, now: datetime
 ) -> None:
     if (
-        scope.explorer is None or task.id != scope.task_id or task.project_id is not None
-        or task.requested_worker != EXPLORER_WORKER
+        scope.explorer is None or task.id != scope.task_id or task.project_id != scope.project_id
+        or task.requested_worker != scope.worker
         or evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL
     ):
         raise ValueError("The Explorer proposal does not meet the approval policy.")
@@ -250,7 +253,7 @@ def _check_paths(session: Session, task: Task, scope: ActionScope) -> bool:
     if task.project_id != scope.project_id:
         return False
     try:
-        project_scope = scope.terminal or scope.chat_review
+        project_scope = scope.terminal or scope.chat_review or scope.workflow
         if project_scope is not None and project_scope.root != str(
             resolve_project_directory(session, project_id=scope.project_id, relative_path=".")
         ):
@@ -267,6 +270,20 @@ def _check_paths(session: Session, task: Task, scope: ActionScope) -> bool:
     except (ProjectUnavailableError, UnsafePathError, OSError):
         return False
     return True
+
+
+def _workflow_ready(session: Session, task: Task) -> bool:
+    steps = list(session.scalars(
+        select(TaskStep).where(TaskStep.task_id == task.id).order_by(TaskStep.ordinal)
+    ))
+    return (
+        [(step.ordinal, step.tool, step.instruction, step.depends_on) for step in steps]
+        == [(i, tool, WORKFLOW_PROFILE, [i - 1] if i else [])
+            for i, tool in enumerate(WORKFLOW_STEPS)]
+        and [step.state for step in steps]
+        == [TaskState.SUCCEEDED, TaskState.SUCCEEDED, TaskState.RUNNING]
+        and all(step.handoff_summary for step in steps[:2])
+    )
 
 
 class ApprovalService:
@@ -351,7 +368,7 @@ class ApprovalService:
                 elif pair == TERMINAL_ACTION:
                     gated_worker = TERMINAL_WORKER
                 elif pair[0] == EXPLORER_WORKER and isinstance(pair[1], str) and pair[1] in EXPLORER_ACTIONS:
-                    gated_worker = EXPLORER_WORKER
+                    gated_worker = WORKFLOW_WORKER if "workflow" in approval.scope_json else EXPLORER_WORKER
                 worker = approval.scope_json.get("worker")
                 if (
                     pair == CLOUD_ACTION and "chat_review" in approval.scope_json
@@ -435,7 +452,8 @@ class ApprovalService:
                 and pair != MOCK_ACTION
                 and task is not None
                 and (pair != TERMINAL_ACTION or task.requested_worker == TERMINAL_WORKER)
-                and (scope.explorer is None or task.requested_worker == EXPLORER_WORKER)
+                and (scope.explorer is None or task.requested_worker == scope.worker)
+                and (scope.workflow is None or _workflow_ready(session, task))
                 and (
                     scope.chat_review is None
                     or (

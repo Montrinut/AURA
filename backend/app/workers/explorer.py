@@ -177,9 +177,14 @@ class ExplorerWorker:
         approved = await asyncio.to_thread(self._approved, request.task_id)
         if approved is None or request.lease_id is None:
             return _result("revoked")
-        approval, scope = approved
+        return await self.dispatch_approved(request, *approved)
+
+    async def dispatch_approved(
+        self, request: WorkerRequest, approval: UUID, scope: ActionScope
+    ) -> WorkerResult:
         target = scope.explorer
-        assert target is not None
+        if target is None or request.lease_id is None:
+            return _result("revoked")
         self._active[request.task_id] = scope.action
         try:
             status, window = await asyncio.to_thread(

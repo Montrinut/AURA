@@ -1,5 +1,6 @@
 """Dispatch registered local tools only after checking the exact scope."""
 
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy.engine import Engine
@@ -74,6 +75,7 @@ class ToolRegistry:
         lease_id: UUID,
         project_id: UUID | None = None,
         relative_path: str | None = None,
+        expected_directory: Path | None = None,
     ) -> SystemStatus | ProjectFiles | DownloadsControls:
         """Run a read-only local tool using the current task lease."""
         scope = self.scope_for(
@@ -90,7 +92,9 @@ class ToolRegistry:
             raise ToolDeniedError("A project directory is required for listing files.")
         with Session(self._engine) as session:
             try:
-                return list_project_files(session, scope.project_id, scope.files[0])
+                return list_project_files(
+                    session, scope.project_id, scope.files[0], expected_directory=expected_directory
+                )
             except (ProjectUnavailableError, UnsafePathError, OSError):
                 raise ToolDeniedError(
                     "The requested project directory is unavailable."

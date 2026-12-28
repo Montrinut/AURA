@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type AuraApi } from '../api'
 import { formatTime, stateLabels, stateStyle, terminalStates, uniqueTasks, workerName, type StateGroup, type TaskDetail, type TaskSummary } from '../components/task-data'
 import { followTaskEvents, type Connection, type TaskEvent } from '../components/task-stream'
+import { VerifiedWorkflowResult, workflowStepLabel } from '../components/task-result'
 import { Icon } from '../components/icons'
 import { Badge, Bar, Note, Skeleton } from '../components/ui'
 
@@ -208,6 +209,7 @@ export function DetailPage({ api, taskId, onBack }: { api: AuraApi; taskId: stri
       {detail.result && <section className="card">
         <h3>ผลลัพธ์ {detail.result.mock === true && '(จำลอง)'}</h3>
         {typeof summary === 'string' && <p>{summary}</p>}
+        {detail.requested_worker === 'verified_workflow' && <VerifiedWorkflowResult result={detail.result} />}
         <details><summary>ข้อมูลผลลัพธ์</summary><pre>{JSON.stringify(detail.result, null, 2)}</pre></details>
       </section>}
       {!terminalStates.has(detail.state) && detail.state !== 'CANCEL_REQUESTED' &&
@@ -222,7 +224,9 @@ export function DetailPage({ api, taskId, onBack }: { api: AuraApi; taskId: stri
       <ol className="tl" style={{ marginTop: 14 }}>{events.map(event => <li key={event.id}>
         <div>{event.type === 'task.progress'
           ? `ความคืบหน้า ${String(event.data.percent ?? '—')}% ${event.data.mock === true ? '(จำลอง)' : ''}`
-          : stateLabels[String(event.data.state)] ?? event.type}
+          : event.type === 'workflow.step'
+            ? `${workflowStepLabel(event.data.operation) ?? 'ตรวจขั้นตอน'} · ${stateLabels[String(event.data.step_state)] ?? 'รอตรวจ'}`
+            : stateLabels[String(event.data.state)] ?? event.type}
           {typeof event.data.reason === 'string' && <small>{event.data.reason}</small>}
         </div>
         <small className="mono">#{event.id}</small>

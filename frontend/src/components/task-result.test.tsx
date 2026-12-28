@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { CloudReviewResult, ToolOutputView, parseToolOutputs } from './task-result'
+import { CloudReviewResult, ToolOutputView, VerifiedWorkflowResult, parseToolOutputs } from './task-result'
 
 const status = {
   details: { steps: [{ tool: 'get_system_status', output: {
@@ -11,6 +11,24 @@ const status = {
 }
 
 describe('task result view', () => {
+  it('shows workflow checks and exposes reuse only on verified success', () => {
+    const details = {
+      skill: 'downloads-workflow-v1',
+      workflow_steps: [{ operation: 'verify_browser_shell', verified: false }],
+    }
+    const failed = renderToStaticMarkup(<VerifiedWorkflowResult result={{ status: 'failed', details }} />)
+    expect(failed).toContain('ตรวจหน้าจับคู่ AURA ในเบราว์เซอร์ออฟไลน์')
+    expect(failed).toContain('ตรวจไม่ผ่าน')
+    expect(failed).not.toContain('บันทึกเวิร์กโฟลว์')
+    const unconfirmed = renderToStaticMarkup(<VerifiedWorkflowResult result={{ status: 'failed', details: {
+      workflow_steps: [{ operation: 'open_downloads', verified: false, error: 'explorer_unconfirmed' }],
+    } }} />)
+    expect(unconfirmed).toContain('ยืนยันผลไม่ได้ ตรวจที่เครื่องโฮสต์')
+    const succeeded = renderToStaticMarkup(<VerifiedWorkflowResult result={{ status: 'succeeded', details: {
+      ...details, workflow_steps: [{ operation: 'open_downloads', verified: true }],
+    } }} />)
+    expect(succeeded).toContain('บันทึกเวิร์กโฟลว์')
+  })
   it('distinguishes a verified Explorer action from an unconfirmed result', () => {
     const render = (status: string) => renderToStaticMarkup(<ToolOutputView output={parseToolOutputs({
       details: { steps: [{ tool: 'explorer', output: { status } }] },

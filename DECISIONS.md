@@ -240,3 +240,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Paired chat needs a small Explorer action surface that retains the foreground host's ability to take over or stop.
 - Decision: An explicitly enabled helper prepares one-shot targets for opening the Windows Downloads known folder or minimizing one uniquely identified foreground Downloads window. Bind the operation and helper target to a task approval before dispatch. Revalidate location, native window identity and input ownership at dispatch. Verify that Downloads is open or that the selected window is minimized. Keep the existing authenticated stop channel available during native calls.
 - Consequences: Chat has no arbitrary location, process, keyboard, or pointer action. An expired, changed or already used target requires a fresh proposal. A stop after the native dispatch boundary can leave an unconfirmed side effect.
+
+## ADR-035: Verify fixed workflow steps before using a desktop approval
+- Status: accepted
+- Date: 2026-12-28
+- Context: Paired chat needs to link project, browser, and desktop tools with explicit scopes, verification, and repeatable execution.
+- Decision: Use a versioned, fixed workflow on the local task lease. Check the registered project through the scoped file-list tool and render the built AURA shell in an offline, disposable browser. Only then consume the task's approved Explorer ticket to open Downloads. Persist step states and bounded evidence. A successful task receipt records an eligible reusable workflow for that project.
+- Consequences: A failed or cancelled check prevents downstream effects. Reusing the workflow builds a fresh plan and requires a fresh approval. The browser uses the installed Playwright package and trusted Microsoft Edge with an isolated profile.
