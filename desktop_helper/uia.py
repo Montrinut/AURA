@@ -9,10 +9,10 @@ from pathlib import Path
 from time import monotonic
 from typing import Any, Literal, Protocol, cast
 
-type View = Literal["windows", "focused", "tree"]
+type View = Literal["windows", "focused", "tree", "downloads"]
 type Bounds = tuple[int, int, int, int]
 
-VIEWS: tuple[View, ...] = ("windows", "focused", "tree")
+VIEWS: tuple[View, ...] = ("windows", "focused", "tree", "downloads")
 MAX_REPLY_BYTES = 8192
 MAX_NODES = 48
 MAX_DEPTH = 4
@@ -204,7 +204,7 @@ class _Reader:
                 focused = self._call(self.provider.focused)
                 if focused is not None:
                     self._visit(focused, desktop, 0)
-            else:
+            elif view == "tree":
                 foreground = self._call(self.provider.foreground)
                 if foreground is not None:
                     self._tree(foreground, desktop, 0)
@@ -219,6 +219,163 @@ def capture(provider: Provider, view: View) -> bytes:
     return _Reader(provider, view).capture(view)
 
 
+_EXPLORER_COMMAND_ROLES = {
+    50000: "button",
+    50009: "menu",
+    50010: "menu_bar",
+    50011: "menu_item",
+    50031: "button",
+}
+_EXPLORER_CONTAINERS = {
+    50009,
+    50010,
+    50011,
+    50021,
+    50025,
+    50026,
+    50032,
+    50033,
+    50037,
+}
+# Only fixed command captions. Explorer can put user data in dynamic UIA labels.
+_EXPLORER_CAPTIONS = frozenset(
+    {
+        "system",
+        "minimize",
+        "maximize",
+        "restore",
+        "close",
+        "back",
+        "forward",
+        "up",
+        "refresh",
+        "new",
+        "sort",
+        "view",
+        "see more",
+        "cut",
+        "copy",
+        "paste",
+        "rename",
+        "share",
+        "delete",
+        "properties",
+        "options",
+        "ย่อ",
+        "ขยาย",
+        "ปิด",
+        "ย้อนกลับ",
+        "ไปข้างหน้า",
+        "ขึ้น",
+        "รีเฟรช",
+        "ใหม่",
+        "เรียงลำดับ",
+        "มุมมอง",
+        "ดูเพิ่มเติม",
+        "ตัด",
+        "คัดลอก",
+        "วาง",
+        "เปลี่ยนชื่อ",
+        "แชร์",
+        "ลบ",
+        "คุณสมบัติ",
+        "ตัวเลือก",
+    }
+)
+
+
+class _DownloadsReader(_Reader):
+    def _commands(self, node: object, desktop: object, depth: int) -> None:
+        if self.visits >= MAX_NODES:
+            raise _BudgetReached
+        self.visits += 1
+        role = self._call(self.provider.role, node)
+        if role in _EXPLORER_COMMAND_ROLES and self._safe(node, desktop):
+            label = self._call(self.provider.name, node).strip()
+            if label.rstrip(".…").casefold() in _EXPLORER_CAPTIONS:
+                item: dict[str, object] = {
+                    "role": _EXPLORER_COMMAND_ROLES[role],
+                    "name": label[:MAX_LABEL],
+                }
+                if item not in self.elements:
+                    self.elements.append(item)
+        if role not in _EXPLORER_CONTAINERS:
+            return
+        child = self._call(self.provider.first_child, node)
+        if depth >= 8:
+            if child is not None:
+                self.result["truncated"] = True
+            return
+        while child is not None:
+            try:
+                self._commands(child, desktop, depth + 1)
+            except UiaUnavailable:
+                pass
+            child = self._call(self.provider.next_sibling, child)
+
+    def read_commands(self, root: object) -> bytes:
+        try:
+            desktop = self._call(self.provider.desktop)
+            self._commands(root, desktop, 0)
+        except _BudgetReached:
+            self.result["truncated"] = True
+        except UiaUnavailable:
+            return error_reply("uia_unavailable")
+        return _encode(self.result)
+
+
+def downloads_commands(
+    provider: "WindowsProvider", identify: Callable[[], int | None]
+) -> bytes:
+    handle = identify()
+    if handle is None:
+        return error_reply("downloads_not_found")
+    root = provider.from_handle(handle)
+    if root is None:
+        return error_reply("downloads_not_found")
+    result = _DownloadsReader(provider, "downloads").read_commands(root)
+    return result if identify() == handle else error_reply("downloads_not_found")
+
+
+def _downloads_window() -> int | None:
+    """Find the one visible Explorer window whose active location is Downloads."""
+    import pywintypes  # type: ignore[import-untyped]
+    import win32com.client  # type: ignore[import-untyped]
+    import win32gui  # type: ignore[import-untyped]
+    from win32com.shell import shell  # type: ignore[import-untyped]
+
+    downloads = Path(shell.SHGetKnownFolderPath(shell.FOLDERID_Downloads))
+    windows = win32com.client.Dispatch("Shell.Application").Windows()
+    matches: set[int] = set()
+    for index in range(min(windows.Count, MAX_NODES)):
+        try:
+            item = windows.Item(index)
+            handle = int(item.HWND)
+            if (
+                not handle
+                or not win32gui.IsWindowVisible(handle)
+                or win32gui.IsIconic(handle)
+                or win32gui.GetClassName(handle) != "CabinetWClass"
+                or Path(item.FullName)
+                != Path(os.environ["SystemRoot"]) / "explorer.exe"
+            ):
+                continue
+            if Path(item.Document.Folder.Self.Path) != downloads:
+                continue
+            title, label = win32gui.GetWindowText(handle), str(item.LocationName)
+            if label and (title == label or title.startswith(label + " - ")):
+                matches.add(handle)
+        except (
+            pywintypes.com_error,
+            pywintypes.error,
+            AttributeError,
+            TypeError,
+            ValueError,
+        ):
+            continue
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
 class WindowsProvider:
     """Small UIA COM surface with no control patterns or value methods."""
 
@@ -228,7 +385,7 @@ class WindowsProvider:
         try:
             from _ctypes import COMError
 
-            import win32gui  # type: ignore[import-untyped]
+            import win32gui
             from comtypes.client import CreateObject, GetModule
         except ImportError as error:
             raise UiaUnavailable("Windows UI Automation is unavailable.") from error
@@ -331,7 +488,11 @@ if __name__ == "__main__":
         raise SystemExit(2)
     sys.coinit_flags = 0  # type: ignore[attr-defined]  # COINIT_MULTITHREADED
     try:
-        payload = capture(WindowsProvider(), sys.argv[1])
+        provider = WindowsProvider()
+        if sys.argv[1] == "downloads":
+            payload = downloads_commands(provider, _downloads_window)
+        else:
+            payload = capture(provider, sys.argv[1])
     except UiaUnavailable:
         payload = error_reply("uia_unavailable")
     sys.stdout.buffer.write(payload)

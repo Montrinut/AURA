@@ -60,7 +60,11 @@ def test_unregistered_tools_and_invalid_leases_never_invoke_handlers(
 
     monkeypatch.setattr(registry, "get_system_status", never_sample)
     task_id, lease_id = running_task(engine)
-    assert tools.tools == {PlanTool.SYSTEM_STATUS, PlanTool.LIST_PROJECT_FILES}
+    assert tools.tools == {
+        PlanTool.SYSTEM_STATUS,
+        PlanTool.LIST_PROJECT_FILES,
+        PlanTool.DOWNLOADS_CONTROLS,
+    }
     for tool in ("shell", "worker.review"):
         with pytest.raises(ToolNotRegisteredError):
             tools.run(tool, task_id=task_id, lease_id=lease_id)

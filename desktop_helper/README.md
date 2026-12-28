@@ -62,6 +62,21 @@ Native UIA verification targets a hidden synthetic Win32 window.
 Run them under the regular Windows logon token. A sandbox token with
 restricted identities can be denied by the logon-scoped DACL.
 
+## Read Downloads commands from chat
+
+Stop the earlier helper if one is running. Start it from the owner's console:
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m desktop_helper --start --enable-chat-downloads
+```
+
+Open one Downloads window in File Explorer and keep it unminimized. In a
+paired AURA chat, send `ช่วยดูว่าหน้าต่าง Downloads มีปุ่มอะไรบ้าง`. The
+result card lists recognized button and menu captions Windows exposes to
+the helper. The helper checks the active Explorer location against the
+Windows Downloads known folder, including when Explorer is in the
+background. This read skips the folder's file list.
+
 ## On-demand OCR
 
 From the repository root, install the optional Windows bindings into the

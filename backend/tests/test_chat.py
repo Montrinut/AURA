@@ -22,10 +22,44 @@ from app.monitoring.gpu_slot import GpuSlot
 from app.projects import register_project
 from app.security.policy import PolicyDecision
 from app.tools import registry
+from app.tools.downloads_controls import DownloadControl, DownloadsControls
 from app.tools.system_status import SystemStatus
 from app.workers.ollama import OllamaClient
 
 URL = "/api/v1/conversations"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("status", ["ok", "not_found", "not_enabled"])
+async def test_downloads_chat_returns_fixed_helper_status(
+    http, app, monkeypatch, model_calls, status
+):
+    scope_calls = []
+
+    def read():
+        scope_calls.append(True)
+        controls = (DownloadControl("button", "Sort"),) if status == "ok" else ()
+        return DownloadsControls(status, controls)
+
+    monkeypatch.setattr(registry, "read_downloads_controls", read)
+    headers = await pair(http, app)
+    identifier = await conversation(http, headers)
+    response = await http.post(
+        f"{URL}/{identifier}/messages",
+        headers=headers,
+        json=text_request("ช่วยดูว่าหน้าต่าง Downloads มีปุ่มอะไรบ้าง", "downloads"),
+    )
+    assert response.status_code == 202
+    task_id = response.json()["task_id"]
+    await asyncio.wait_for(http.get(f"/api/v1/tasks/{task_id}/events"), timeout=5)
+    detail = (await http.get(f"/api/v1/tasks/{task_id}")).json()
+    steps = detail["result"]["details"]["steps"]
+    assert steps[0]["tool"] == "read_downloads_controls"
+    assert steps[0]["output"]["status"] == status
+    assert steps[0]["output"]["controls"] == (
+        [{"role": "button", "name": "Sort"}] if status == "ok" else []
+    )
+    assert scope_calls == [True] and not model_calls
 
 
 @pytest.fixture

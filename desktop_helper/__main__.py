@@ -53,13 +53,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Allow UIA reads for this foreground run.",
     )
     parser.add_argument(
+        "--enable-chat-downloads",
+        action="store_true",
+        help="Allow AURA chat to read controls in the open Downloads window.",
+    )
+    parser.add_argument(
         "--approve-toggle", type=_window_handle, nargs=2, metavar=("WINDOW", "CHECKBOX")
     )
     parser.add_argument("--allow-checkbox-click-fallback", action="store_true")
     args = parser.parse_args(argv)
-    if args.enable_uia and not args.start:
-        parser.error("--enable-uia requires --start.")
-    if args.approve_toggle and (not args.start or args.enable_uia):
+    if (args.enable_uia or args.enable_chat_downloads) and not args.start:
+        parser.error("--enable-uia and --enable-chat-downloads require --start.")
+    if args.approve_toggle and (
+        not args.start or args.enable_uia or args.enable_chat_downloads
+    ):
         parser.error(
             "--approve-toggle requires a dedicated --start without --enable-uia."
         )
@@ -76,6 +83,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 "On-demand UI Automation reads are enabled for this logon.", flush=True
             )
+        if args.enable_chat_downloads:
+            print("AURA chat can read known Downloads commands.", flush=True)
 
     try:
         if args.status:
@@ -136,7 +145,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             _serve_control(controller, show_active)
         else:
-            ipc.serve_status(show_active, enable_uia=args.enable_uia)
+            ipc.serve_status(
+                show_active,
+                enable_uia=args.enable_uia,
+                enable_chat_downloads=args.enable_chat_downloads,
+            )
     except (ipc.DesktopIpcError, control.ControlError) as error:
         print(str(error), file=sys.stderr)
         return 2

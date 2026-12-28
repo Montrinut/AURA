@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: - (all tasks done; owner acceptance review pending)
+Next task: P7-06
 
 ## Status summary
 
@@ -65,6 +65,13 @@ Next task: - (all tasks done; owner acceptance review pending)
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-26 — codex — P7-05
+- Changed: Recorded the desktop, Terminal, CLI worker, and workflow follow-ups in TASKS.md. Added an opt-in Downloads read to the existing paired chat, leased tool registry, and authenticated helper pipe (ADR-031). The result card shows known Explorer button and menu labels without traversing the file list.
+- Tests: On Windows, backend `python -m pytest -q -ra --tb=short -W error` passed 623 tests and skipped 2. Desktop helper pytest passed 57 tests. Frontend `npm test` passed 29, `npm run build` passed, and Playwright passed 10/10. Ruff and mypy passed for the affected Python code.
+- Live browser: A paired Chromium chat against a temporary AURA server requested the real Downloads window through the opt-in Desktop Helper and rendered System, Minimize, Maximize, and Close. The test used an isolated database.
+- Devboard: `python tools/devboard/devboard.py --check` reported 54 of 58 tasks done with no warnings.
+- Next: P7-06 (scoped Terminal tasks), pending owner approval.
 
 ### 2026-12-26 — codex — P2-08
 - Changed: Recognize Thai hardware shorthand, including ASCII metric names adjacent to Thai text, and common follow-up prefixes. Capability questions describe the available read-only catalog.

@@ -11,6 +11,13 @@ const status = {
 }
 
 describe('task result view', () => {
+  it('shows Downloads commands and the host opt-in message', () => {
+    const parse = (status: string) => parseToolOutputs({ details: { steps: [{
+      tool: 'read_downloads_controls', output: { status, controls: [{ role: 'button', name: 'Sort' }], truncated: false },
+    }] } })[0]!
+    expect(renderToStaticMarkup(<ToolOutputView output={parse('ok')} />)).toContain('ปุ่ม · Sort')
+    expect(renderToStaticMarkup(<ToolOutputView output={parse('not_enabled')} />)).toContain('--enable-chat-downloads')
+  })
   it('shows CPU, RAM and GPU as meters with real values', () => {
     const html = ToolOutputView({ output: parseToolOutputs(status)[0]! })
     const text = renderToStaticMarkup(html)

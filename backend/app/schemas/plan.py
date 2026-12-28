@@ -21,6 +21,7 @@ class PlanIntent(StrEnum):
     CHAT = "chat"
     CLARIFICATION = "clarification"
     SYSTEM_STATUS = "system_status"
+    DOWNLOADS_CONTROLS = "downloads_controls"
     LIST_PROJECT_FILES = "list_project_files"
     CODE_REVIEW = "code_review"
 
@@ -35,6 +36,7 @@ class WorkerHint(StrEnum):
 
 class PlanTool(StrEnum):
     SYSTEM_STATUS = "get_system_status"
+    DOWNLOADS_CONTROLS = "read_downloads_controls"
     LIST_PROJECT_FILES = "list_project_files"
     WORKER_REVIEW = "worker.review"
 
@@ -51,9 +53,9 @@ class PlanStep(BaseModel):
 
     @model_validator(mode="after")
     def check_step(self) -> Self:
-        if self.tool == PlanTool.SYSTEM_STATUS:
+        if self.tool in {PlanTool.SYSTEM_STATUS, PlanTool.DOWNLOADS_CONTROLS}:
             if self.project_id is not None:
-                raise ValueError("System status does not use a project ID.")
+                raise ValueError("This local read does not use a project ID.")
         elif self.project_id is None:
             raise ValueError("Project tools need a project ID.")
         if len(set(self.depends_on)) != len(self.depends_on):

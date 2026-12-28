@@ -4,6 +4,7 @@ interface Gpu { index: number; utilization: number | null; memoryUsedMib: number
 export type ToolOutput =
   | { kind: 'status'; cpu: number | null; ramUsed: number | null; ramTotal: number | null; gpus: Gpu[] | null; battery: number | null; plugged: boolean | null }
   | { kind: 'files'; entries: { name: string; directory: boolean }[]; truncated: boolean }
+  | { kind: 'downloads'; status: string; controls: { role: string; name: string }[]; truncated: boolean }
   | { kind: 'unknown'; tool: string }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -46,6 +47,16 @@ export function parseToolOutputs(result: Record<string, unknown> | null): ToolOu
         }),
       }]
     }
+    if (tool === 'read_downloads_controls' && typeof output.status === 'string' && Array.isArray(output.controls)) {
+      return [{
+        kind: 'downloads', status: output.status, truncated: output.truncated === true,
+        controls: output.controls.slice(0, 48).flatMap(control => {
+          const row = record(control)
+          return row && typeof row.role === 'string' && typeof row.name === 'string'
+            ? [{ role: row.role, name: row.name }] : []
+        }),
+      }]
+    }
     return [{ kind: 'unknown', tool }]
   })
 }
@@ -67,6 +78,18 @@ export function ToolOutputView({ output }: { output: ToolOutput }) {
       : <ul className="files">{output.entries.map(entry => <li key={entry.name}>{entry.name}{entry.directory ? '/' : ''}</li>)}</ul>}
     {output.truncated && <p className="muted">แสดงเฉพาะส่วนแรกของรายการ</p>}
   </div>
+  if (output.kind === 'downloads') {
+    if (output.status === 'not_found') return <p>เปิดหน้าต่าง Downloads ใน File Explorer หนึ่งหน้าต่าง แล้วลองอีกครั้ง</p>
+    if (output.status === 'not_enabled') return <p>เปิด Desktop Helper พร้อมตัวเลือก <code>--enable-chat-downloads</code> ที่เครื่องโฮสต์</p>
+    if (output.status !== 'ok') return <p>ติดต่อ Desktop Helper เพื่ออ่าน Downloads ไม่ได้ ลองตรวจว่าตัวช่วยเปิดอยู่</p>
+    return <div>
+      <p>ปุ่มและเมนูใน Downloads</p>
+      {output.controls.length === 0 ? <p>ตัวช่วยไม่พบปุ่มหรือเมนูที่รายงานได้</p>
+        : <ul className="files">{output.controls.map(control =>
+          <li key={control.role + ':' + control.name}>{control.role === 'button' ? 'ปุ่ม' : 'เมนู'} · {control.name}</li>)}</ul>}
+      {output.truncated && <p className="muted">แสดงเฉพาะส่วนที่อ่านได้ในขอบเขตที่กำหนด</p>}
+    </div>
+  }
   const ram = output.ramTotal !== null && output.ramUsed !== null
     ? { value: output.ramUsed / output.ramTotal * 100, detail: `${gib(output.ramUsed)}/${gib(output.ramTotal)} GB` } : null
   return <div className="rms">

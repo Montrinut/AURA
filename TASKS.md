@@ -665,3 +665,51 @@ their phase with the next free number.
   - Human input always wins; every action approved and audit-logged; stale lease releases control.
 - verify: `python -m pytest desktop_helper/tests -q`, then `cd backend; .venv\Scripts\python -m pytest`, then `cd frontend; npm test; npm run build`
 - notes: ADR-027 scopes control to one approved native checkbox toggle per helper run. ADR-029 replaces the global keyboard fallback with a targeted native click and distinguishes lease revocation from an unconfirmed Windows action. Native tests use a hidden synthetic checkbox. The owner-run phone stop procedure is pending acceptance. No new dependencies.
+
+### P7-05 Read Downloads buttons and menus from chat
+- status: done
+- owner: codex
+- depends_on: P7-02, P2-08
+- goal: Show the commands exposed by the open Downloads window in a paired chat.
+- files: desktop_helper/, backend/app/agents/chat_intent.py, backend/app/schemas/plan.py, backend/app/security/policy.py, backend/app/tools/, frontend/src/components/task-result.tsx
+- acceptance:
+  - A paired chat request uses a fixed, host-enabled Downloads read and displays the result in chat.
+  - An unavailable helper or target has an explicit result. Only bounded structural command labels are emitted.
+- verify: `python -m pytest desktop_helper/tests -q`, backend pytest, frontend tests and build, then real browser smoke.
+- notes: Chromium submitted the paired chat request to a temporary AURA instance and rendered System, Minimize, Maximize, and Close from the real Desktop Helper. The opt-in helper checked the visible Explorer location against the owner's Downloads known folder.
+
+### P7-06 Run scoped Terminal tasks from chat
+- status: todo
+- owner: -
+- depends_on: P7-05, P1-10, P6-02
+- goal: Run fixed project commands with preview, time limits, cancellation, and isolated test execution.
+- acceptance:
+  - Show the exact arguments, workspace, and approval requirement before execution. Return bounded output in chat.
+- verify: `-`
+
+### P7-07 Dispatch approved Codex and Claude Code CLI jobs from chat
+- status: todo
+- owner: -
+- depends_on: P7-06, P3-04, P3-08
+- goal: Select a CLI worker, review the exact project scope and inputs, and surface results and provider failures in chat.
+- acceptance:
+  - Each worker uses its existing adapter and separate scope approval. Local fixtures verify read-only dispatch and cancellation.
+- verify: `-`
+
+### P7-08 Execute approved Explorer actions from chat
+- status: todo
+- owner: -
+- depends_on: P7-05, P7-04
+- goal: Open known locations, choose a supported window, and invoke a verified UI control.
+- acceptance:
+  - Show the exact operation and target before approval. Verify the result and preserve emergency stop and human takeover.
+- verify: `-`
+
+### P7-09 Link desktop and project tools into verified workflows
+- status: todo
+- owner: -
+- depends_on: P7-07, P7-08, P6-02
+- goal: Run bounded desktop, browser, and project workflows with intermediate checks and reusable skills.
+- acceptance:
+  - Each action has a declared scope. Save a reusable skill only after verification and ask for approval before external effects.
+- verify: `-`

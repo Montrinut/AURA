@@ -72,6 +72,22 @@ class Fixture:
         return (0, 1, 20, 30)
 
 
+def test_downloads_view_reads_only_known_structural_commands():
+    button = Node(50000, "Sort")
+    secret = Node(50000, "Synthetic private item")
+    file_control = Node(50000, "Delete")
+    file_list = Node(50008).add(file_control)
+    protected = Node(50000, "Copy", True)
+    window = Node(50032).add(Node(50021).add(button, secret, protected), file_list)
+    provider = Fixture(Node(50033).add(window), window)
+    result = json.loads(
+        uia._DownloadsReader(provider, "downloads").read_commands(window)
+    )
+    assert result["elements"] == [{"role": "button", "name": "Sort"}]
+    assert ("children", file_list) not in provider.calls
+    assert ("name", protected) not in provider.calls
+
+
 def test_three_views_omit_input_names_and_prune_password_and_unknown_branches():
     open_button = Node(50000, "Open")
     input_box = Node(50004, "Unsafe to use as a label")

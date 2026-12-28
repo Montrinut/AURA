@@ -212,3 +212,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The small local model confuses tool proposals with ordinary follow-ups and sometimes copies an earlier turn's intent. The chat API exposes only a small read-only tool catalog.
 - Decision: Route explicit status and project-list requests from the current turn using trusted project selection and the existing catalog. Continue to send every action through the existing policy gate. All other conversation turns use a text-only reply schema and bounded history without tool definitions.
 - Consequences: Conversational model output cannot enqueue work. Unclear or unsupported action requests require clarification. The general structured planner and its replay tests remain available independently.
+
+## ADR-031: Expose a fixed Downloads command-bar read to paired chat
+- Status: accepted
+- Date: 2026-12-26
+- Context: A paired chat should observe a known Explorer window without gaining generic access to desktop content.
+- Decision: Reuse the task lease and local tool policy for a fixed Downloads read. A separate host opt-in enables one authenticated named-pipe operation. The helper verifies the Windows Downloads folder and returns a bounded list of known command labels from structural controls. The backend sends no target supplied by a user or model to the helper.
+- Consequences: The chat card shows tool status, recognized command labels, and truncation. This view does not expose file names or introduce an input action.

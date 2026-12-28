@@ -82,7 +82,7 @@ class LocalToolWorker:
                 step.tool or "",
                 task_id=request.task_id,
                 lease_id=lease_id,
-                project_id=None if step.tool == PlanTool.SYSTEM_STATUS else project_id,
+                project_id=project_id if step.tool == PlanTool.LIST_PROJECT_FILES else None,
             )
         except Exception:
             self._record_step(request.task_id, lease_id, step, TaskState.FAILED)

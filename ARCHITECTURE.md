@@ -431,7 +431,9 @@ with a local named pipe scoped to the Windows logon SID (ADR-025). The owner
 starts it manually in a foreground console, which displays its active status.
 The importable IPC client queries the existing helper. Status is enabled by
 default. UIA reads require a separate foreground opt-in and the backend has
-no HTTP route for the helper.
+no generic HTTP route for helper actions. Paired chat can queue a fixed
+Downloads command read when the host enables `--enable-chat-downloads`
+(ADR-031). The read uses the local task lease and the same-logon pipe.
 [Windows named pipe access control](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)
 
 - **7a — read-only**

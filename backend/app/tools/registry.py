@@ -10,10 +10,15 @@ from app.schemas.plan import PlanTool
 from app.security.approvals import ApprovalService
 from app.security.paths import UnsafePathError
 from app.security.policy import ActionScope
+from app.tools.downloads_controls import DownloadsControls, read_downloads_controls
 from app.tools.project_files import ProjectFiles, list_project_files
 from app.tools.system_status import SystemStatus, get_system_status
 
-_ACTIONS = {PlanTool.SYSTEM_STATUS: "read", PlanTool.LIST_PROJECT_FILES: "list"}
+_ACTIONS = {
+    PlanTool.SYSTEM_STATUS: "read",
+    PlanTool.DOWNLOADS_CONTROLS: "read",
+    PlanTool.LIST_PROJECT_FILES: "list",
+}
 
 
 class ToolNotRegisteredError(LookupError):
@@ -69,7 +74,7 @@ class ToolRegistry:
         lease_id: UUID,
         project_id: UUID | None = None,
         relative_path: str | None = None,
-    ) -> SystemStatus | ProjectFiles:
+    ) -> SystemStatus | ProjectFiles | DownloadsControls:
         """Run a read-only local tool using the current task lease."""
         scope = self.scope_for(
             name, task_id=task_id, project_id=project_id, relative_path=relative_path
@@ -78,6 +83,8 @@ class ToolRegistry:
             raise ToolDeniedError("The requested local tool scope is not authorized.")
         if scope.tool == PlanTool.SYSTEM_STATUS:
             return get_system_status()
+        if scope.tool == PlanTool.DOWNLOADS_CONTROLS:
+            return read_downloads_controls()
 
         if scope.project_id is None or not scope.files:
             raise ToolDeniedError("A project directory is required for listing files.")

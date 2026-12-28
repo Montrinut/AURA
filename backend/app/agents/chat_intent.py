@@ -63,6 +63,11 @@ _VAGUE = re.compile(
     r"(?:please )?(?:do (?:it|that) for me|help me(?: with (?:it|this))?)"
     r"|(?:ช่วย)?(?:ทำให้หน่อย|จัดการให้หน่อย|ช่วยหน่อย)(?:ครับ|ค่ะ)?"
 )
+_DOWNLOADS_NAME = re.compile(r"\bdownloads\b|ดาวน์โหลด")
+_DESKTOP_COMMANDS = re.compile(r"\b(?:buttons?|menus?|controls?)\b|ปุ่ม|เมนู")
+_DOWNLOADS_QUESTION = re.compile(
+    r"^what (?:buttons|menus|controls)\b|^หน้าต่าง.*(?:มีปุ่ม|มีเมนู)"
+)
 
 
 def is_unspecified_request(message: str) -> bool:
@@ -149,6 +154,32 @@ def explicit_read_plan(
     message: str, catalog: PlanCatalog, selected_project: UUID | None
 ) -> Plan | None:
     text = " ".join(message.casefold().split())
+    if (
+        _DOWNLOADS_NAME.search(text)
+        and _DESKTOP_COMMANDS.search(text)
+        and (_ACTION.search(text) or _DOWNLOADS_QUESTION.search(text))
+        and not _NEGATION.search(text)
+        and not _UNSUPPORTED.search(text)
+        and not _SEQUENCE.search(text)
+    ):
+        if (
+            PlanTool.DOWNLOADS_CONTROLS not in catalog.tools
+            or WorkerHint.LOCAL not in catalog.workers
+        ):
+            return clarification(message)
+        plan = Plan(
+            intent=PlanIntent.DOWNLOADS_CONTROLS,
+            requires_clarification=False,
+            steps=(
+                PlanStep(
+                    id="downloads",
+                    tool=PlanTool.DOWNLOADS_CONTROLS,
+                    worker_hint=WorkerHint.LOCAL,
+                    instruction="Read known buttons and menus in the open Downloads window.",
+                ),
+            ),
+        )
+        return parse_plan(plan.model_dump_json(), catalog)
     clauses = _SEQUENCE.split(text, maxsplit=1)
     tools = [
         _read_tool(clause.removesuffix(" first").removesuffix("ก่อน").strip())

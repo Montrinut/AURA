@@ -298,6 +298,7 @@ def serve_status(
     on_active: Callable[[], None],
     *,
     enable_uia: bool = False,
+    enable_chat_downloads: bool = False,
     operate: Callable[[control.Command], dict[str, str | bool]] | None = None,
     tick: Callable[[], None] | None = None,
 ) -> None:
@@ -307,6 +308,8 @@ def serve_status(
 
     def inspect(view: uia.View) -> bytes:
         nonlocal next_read
+        if not (enable_chat_downloads if view == "downloads" else enable_uia):
+            return uia.error_reply("uia_disabled")
         if monotonic() < next_read:
             return uia.error_reply("uia_busy")
         print(f"AURA UI Automation read ({view}).", flush=True)
@@ -320,7 +323,7 @@ def serve_status(
         sid,
         on_active,
         lambda: False,
-        inspect if enable_uia else None,
+        inspect if enable_uia or enable_chat_downloads else None,
         operate,
         tick,
     )

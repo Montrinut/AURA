@@ -75,7 +75,10 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         and len(scope.data) == 1
     ):
         return PolicyDecision.REQUIRE_APPROVAL
-    if pair == ("get_system_status", "read") and scope.worker == "local":
+    if (
+        pair in {("get_system_status", "read"), ("read_downloads_controls", "read")}
+        and scope.worker == "local"
+    ):
         if scope.project_id is None and not scope.files and not scope.data:
             return PolicyDecision.ALLOW
     if pair in _READS and scope.worker == "local" and scope.files and not scope.data:

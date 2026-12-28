@@ -225,8 +225,8 @@ def test_foreground_indicator_reports_start_and_stop(monkeypatch):
     monkeypatch.setattr(sys, "stdout", terminal)
     monkeypatch.setattr(ipc, "in_interactive_session", lambda: True)
 
-    def serve(show, *, enable_uia):
-        assert not enable_uia
+    def serve(show, *, enable_uia, enable_chat_downloads):
+        assert not enable_uia and not enable_chat_downloads
         assert not terminal.getvalue()
         show()
         assert "Desktop Helper ACTIVE" in terminal.getvalue()
