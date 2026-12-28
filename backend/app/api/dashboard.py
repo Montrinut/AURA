@@ -28,6 +28,7 @@ class SettingsSnapshot(BaseModel):
     model: str
     workspaces: list[WorkspaceSnapshot]
     cli_health: dict[str, WorkerHealth]
+    chat_cli_workers: list[str]
 
 
 @router.get("/system/metrics")
@@ -62,4 +63,5 @@ def dashboard_settings(request: Request, response: Response) -> SettingsSnapshot
         model=settings.ollama.model,
         workspaces=workspaces,
         cli_health={"codex": WorkerHealth.UNKNOWN, "claude": WorkerHealth.UNKNOWN},
+        chat_cli_workers=sorted(request.app.state.chat_cli_workers),
     )

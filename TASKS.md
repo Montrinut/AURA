@@ -690,13 +690,15 @@ their phase with the next free number.
 - notes: The first profile checks Python syntax on a verified copy with an explicit approval, a 10-second process deadline, cancellation and 4 KiB of output. Git commands and project-authored test execution require a separate execution boundary (ADR-032).
 
 ### P7-07 Dispatch approved Codex and Claude Code CLI jobs from chat
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P7-06, P3-04, P3-08
 - goal: Select a CLI worker, review the exact project scope and inputs, and surface results and provider failures in chat.
+- files: backend/app/workers/chat_review.py, backend/app/workers/codex.py, backend/app/workers/claude.py, backend/app/agents/orchestrator.py, backend/app/api/chat.py, backend/app/api/dashboard.py, backend/app/config.py, backend/app/main.py, backend/app/execution/dispatcher.py, backend/app/security/approvals.py, backend/app/security/policy.py, backend/tests/test_chat.py, backend/tests/test_config.py, frontend/src/pages/ChatPage.tsx, frontend/src/pages/ApprovalsPage.tsx, frontend/src/pages/dashboard-data.ts, frontend/src/components/task-result.tsx, frontend/src/components/task-result.test.tsx, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Each worker uses its existing adapter and separate scope approval. Local fixtures verify read-only dispatch and cancellation.
-- verify: `-`
+- verify: `cd backend; .venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error; .venv\Scripts\ruff.exe check .; .venv\Scripts\mypy.exe app` and `cd frontend; npm.cmd test; npm.cmd run build`
+- notes: Providers are disabled until configured by the host operator. The paired user must approve one provider, one project and explicitly selected UTF-8 files. Fixture runners make no provider calls (ADR-033).
 
 ### P7-08 Execute approved Explorer actions from chat
 - status: todo

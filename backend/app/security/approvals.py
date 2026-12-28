@@ -24,6 +24,7 @@ from app.projects import (
 from app.security.paths import UnsafePathError
 from app.security.policy import (
     CLOUD_ACTION,
+    CLOUD_WORKERS,
     MOCK_ACTION,
     TERMINAL_ACTION,
     TERMINAL_WORKER,
@@ -151,6 +152,22 @@ def prepare_terminal_approval(
     _prepare_task_approval(session, task, scope, now)
 
 
+def prepare_chat_review_approval(
+    session: Session, task: Task, scope: ActionScope, now: datetime
+) -> None:
+    if (
+        scope.chat_review is None
+        or (scope.tool, scope.action) != CLOUD_ACTION
+        or task.id != scope.task_id
+        or task.requested_worker != scope.worker
+        or task.project_id != scope.project_id
+        or task.goal != scope.chat_review.prompt
+        or evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL
+    ):
+        raise ValueError("The chat review scope does not meet the approval policy.")
+    _prepare_task_approval(session, task, scope, now)
+
+
 def _prepare_task_approval(
     session: Session, task: Task, scope: ActionScope, now: datetime
 ) -> None:
@@ -218,7 +235,8 @@ def _check_paths(session: Session, task: Task, scope: ActionScope) -> bool:
     if task.project_id != scope.project_id:
         return False
     try:
-        if scope.terminal is not None and scope.terminal.root != str(
+        project_scope = scope.terminal or scope.chat_review
+        if project_scope is not None and project_scope.root != str(
             resolve_project_directory(session, project_id=scope.project_id, relative_path=".")
         ):
             return False
@@ -259,6 +277,7 @@ class ApprovalService:
                 not _task_active(task)
                 or task is None
                 or (scope.tool, scope.action) in {MOCK_ACTION, TERMINAL_ACTION}
+                or scope.chat_review is not None
                 or (
                     ruling != PolicyDecision.DENY
                     and not _check_paths(session, task, scope)
@@ -307,12 +326,20 @@ class ApprovalService:
                 _expire(session, approval, now)
                 task = session.get(Task, approval.task_id)
                 demo = _is_mock_approval(approval)
-                terminal = (
+                pair = (
                     approval.scope_json.get("tool"), approval.scope_json.get("action")
-                ) == TERMINAL_ACTION
-                gated_worker = (
-                    APPROVAL_MOCK_WORKER if demo else TERMINAL_WORKER if terminal else None
                 )
+                gated_worker = None
+                if demo:
+                    gated_worker = APPROVAL_MOCK_WORKER
+                elif pair == TERMINAL_ACTION:
+                    gated_worker = TERMINAL_WORKER
+                worker = approval.scope_json.get("worker")
+                if (
+                    pair == CLOUD_ACTION and "chat_review" in approval.scope_json
+                    and isinstance(worker, str) and worker in CLOUD_WORKERS
+                ):
+                    gated_worker = worker
                 if (
                     gated_worker is not None
                     and task is not None
@@ -390,6 +417,13 @@ class ApprovalService:
                 and pair != MOCK_ACTION
                 and task is not None
                 and (pair != TERMINAL_ACTION or task.requested_worker == TERMINAL_WORKER)
+                and (
+                    scope.chat_review is None
+                    or (
+                        task.requested_worker == scope.worker
+                        and task.goal == scope.chat_review.prompt
+                    )
+                )
                 and _check_paths(session, task, scope)
             )
             now = self._clock()

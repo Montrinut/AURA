@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: P7-07
+Next task: P7-08
 
 ## Status summary
 
@@ -55,6 +55,7 @@ Next task: P7-07
 - Phase 7 is complete. The owner can approve one toggle of a named native checkbox with a NONE/HUMAN/AI lease. Human input always takes control, every dispatch is audited first, and a paired phone can latch an emergency stop (P7-04).
 - The PWA has the approved visual redesign: self-hosted Thai and Latin fonts, floating glass shell with a sliding menu lens, desktop sidebar and split task view, grouped task states with icons, unknown values as striped placeholders, and two-step dialogs for approvals and emergency stop (P4-09).
 - Paired chat can preview and approve a project-scoped Terminal syntax check. The Windows worker runs on a verified copy and sends bounded diagnostics back to chat (P7-06).
+- Paired chat can request an approved read-only review from an independently configured Codex or Claude Code CLI, using exact text inputs and showing the answer or provider failure (P7-07).
 
 ## Known limitations / open questions
 
@@ -66,6 +67,13 @@ Next task: P7-07
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-28 — codex — P7-07
+- Changed: Pushed P7-06 to GitHub `main` at `c0c7942` and verified the remote commit. Added provider and project selection, explicit file lists, expiring per-task approval, digest-verified stdin delivery over the cloud lease, and bounded CLI results in chat (ADR-033).
+- Tests: Backend `python -m pytest -q -ra --tb=short -W error` passed 641 and skipped 2 (Windows symbolic-link privilege and opt-in Ollama evaluation). Ruff and mypy passed. Frontend `npm.cmd test` passed 31 and `npm.cmd run build` passed.
+- Verification: Eight paired-chat fixture cases checked the two real adapter code paths with stubbed runners, including approval and hash mismatch, cancel for both providers, denial, changed source, authentication failure, rate limit and success. Provider network calls and Playwright were not run for this task.
+- Devboard: `python tools/devboard/devboard.py --check` reported 56 of 58 tasks done with no warnings.
+- Next: P7-08 after owner approval. P7-07 commit pending owner approval.
 
 ### 2026-12-28 — codex — P7-06
 - Changed: Added the fixed Python syntax check from chat, including exact argv and workspace preview, task approval, source digest validation, Job Object timeout and cancellation, and bounded chat output (ADR-032). P7-05 was committed and pushed to GitHub `main` at `d1424f6`.

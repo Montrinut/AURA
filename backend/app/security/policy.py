@@ -22,6 +22,12 @@ class TerminalScope:
 
 
 @dataclass(frozen=True)
+class ChatReviewScope:
+    root: str
+    prompt: str
+
+
+@dataclass(frozen=True)
 class ActionScope:
     task_id: UUID
     tool: str
@@ -32,6 +38,7 @@ class ActionScope:
     data: tuple[str, ...] = ()  # SHA-256 digests of exact inputs, never their contents.
     sensitive: bool = False
     terminal: TerminalScope | None = None
+    chat_review: ChatReviewScope | None = None
 
     def payload(self) -> dict[str, object]:
         payload: dict[str, object] = {
@@ -52,6 +59,11 @@ class ActionScope:
                 "stdin_sha256": self.terminal.stdin_sha256,
                 "timeout_seconds": self.terminal.timeout_seconds,
             }
+        if self.chat_review is not None:
+            payload["chat_review"] = {
+                "root": self.chat_review.root,
+                "prompt": self.chat_review.prompt,
+            }
         return payload
 
 
@@ -68,6 +80,8 @@ WRITE_ACTIONS = frozenset(
     }
 )
 CLOUD_ACTION = ("cloud_worker", "share")
+CLOUD_WORKERS = frozenset({"codex", "claude"})
+MAX_REVIEW_FILES = 8
 MOCK_ACTION = ("mock_worker", "run")
 TERMINAL_ACTION = ("project_terminal", "python_syntax")
 TERMINAL_WORKER = "project_terminal"
@@ -89,6 +103,20 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
 
     pair = (scope.tool, scope.action)
+    if scope.chat_review is not None:
+        if (
+            pair == CLOUD_ACTION
+            and scope.terminal is None
+            and scope.worker in CLOUD_WORKERS
+            and scope.project_id is not None
+            and 1 <= len(scope.files) <= MAX_REVIEW_FILES
+            and len(scope.data) == len(scope.files) + 1
+            and 0 < len(scope.chat_review.root) <= 1024
+            and 0 < len(scope.chat_review.prompt.encode("utf-8")) <= 8000
+            and "\x00" not in scope.chat_review.prompt
+        ):
+            return PolicyDecision.REQUIRE_APPROVAL
+        return PolicyDecision.DENY
     if scope.terminal is not None:
         if (
             pair == TERMINAL_ACTION
@@ -120,7 +148,7 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
             return PolicyDecision.ALLOW
     if pair in _READS and scope.worker == "local" and scope.files and not scope.data:
         return PolicyDecision.ALLOW
-    if pair == CLOUD_ACTION and scope.worker in {"codex", "claude"} and scope.data:
+    if pair == CLOUD_ACTION and scope.worker in CLOUD_WORKERS and scope.data:
         return PolicyDecision.REQUIRE_APPROVAL
     if pair in WRITE_ACTIONS and scope.worker == "local" and scope.files and scope.data:
         return PolicyDecision.REQUIRE_APPROVAL

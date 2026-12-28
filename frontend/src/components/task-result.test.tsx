@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ToolOutputView, parseToolOutputs } from './task-result'
+import { CloudReviewResult, ToolOutputView, parseToolOutputs } from './task-result'
 
 const status = {
   details: { steps: [{ tool: 'get_system_status', output: {
@@ -11,6 +11,19 @@ const status = {
 }
 
 describe('task result view', () => {
+  it('shows the selected CLI result as text and localizes provider failures', () => {
+    const answer = renderToStaticMarkup(<CloudReviewResult worker="codex" result={{
+      status: 'succeeded', details: { answer: '<img src=x onerror=alert(1)>' },
+    }} />)
+    expect(answer).toContain('Codex')
+    expect(answer).toContain('&lt;img')
+    const failure = renderToStaticMarkup(<CloudReviewResult worker="claude" result={{
+      status: 'failed', error_code: 'rate_limited', summary: 'raw provider response',
+    }} />)
+    expect(failure).toContain('Claude Code')
+    expect(failure).toContain('ผู้ให้บริการจำกัดอัตราการใช้งาน')
+    expect(failure).not.toContain('raw provider response')
+  })
   it('renders bounded Terminal diagnostics as text, including a failed exit code', () => {
     const [output] = parseToolOutputs({ details: { steps: [{
       tool: 'project_terminal', output: {

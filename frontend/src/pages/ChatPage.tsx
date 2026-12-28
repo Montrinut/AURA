@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type AuraApi } from '../api'
 import { formatTime, stateLabels, stateStyle, terminalStates, type TaskDetail } from '../components/task-data'
-import { ToolOutputView, parseToolOutputs } from '../components/task-result'
+import { CloudReviewResult, ToolOutputView, parseToolOutputs } from '../components/task-result'
 import { Icon } from '../components/icons'
 import { Badge, Loading, Note, Skeleton, useMediaQuery } from '../components/ui'
+import { useSnapshot, type SettingsSnapshot } from './dashboard-data'
 
 interface Conversation { id: string; title: string }
 interface Message { id: string; role: string; content: string; created_at: string; task_id?: string | null }
 interface Turn { task_id: string | null }
-type Worker = 'auto' | 'local'
+type Worker = 'auto' | 'local' | 'codex' | 'claude'
+
+const isCloudWorker = (worker: string) => worker === 'codex' || worker === 'claude'
 
 const POLL_MS = 1500
 const POLL_LIMIT = 40
@@ -28,7 +31,8 @@ function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; o
         if (controller.signal.aborted) return
         setTask(data)
         setFailed(false)
-        const limit = data.requested_worker === 'project_terminal' ? APPROVAL_POLL_LIMIT : POLL_LIMIT
+        const limit = data.requested_worker === 'project_terminal' || isCloudWorker(data.requested_worker)
+          ? APPROVAL_POLL_LIMIT : POLL_LIMIT
         if (!terminalStates.has(data.state) && attempts < limit) timer = setTimeout(load, POLL_MS)
       }, () => { if (!controller.signal.aborted) setFailed(true) })
     }
@@ -48,6 +52,8 @@ function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; o
     {task?.result?.error_code === 'terminal_scope_unavailable' &&
       <p>ขอบเขตงานเดิมใช้ไม่ได้แล้ว ตรวจไฟล์และส่งคำขอใหม่เพื่ออนุมัติอีกครั้ง</p>}
     {outputs.map((output, index) => <ToolOutputView key={index} output={output} />)}
+    {task?.result && isCloudWorker(task.requested_worker) &&
+      <CloudReviewResult worker={task.requested_worker} result={task.result} />}
     <button className="btn" onClick={() => onOpenTask(taskId)}>ดูรายละเอียดงาน</button>
   </div>
 }
@@ -58,6 +64,13 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [worker, setWorker] = useState<Worker>('auto')
+  const [reviewProject, setReviewProject] = useState('')
+  const [reviewPaths, setReviewPaths] = useState('')
+  const { data: settings } = useSnapshot<SettingsSnapshot>(api, '/settings')
+  const cloudReview = isCloudWorker(worker)
+  const reviewFiles = reviewPaths.split('\n').map(path => path.trim()).filter(Boolean)
+  const validReview = Boolean(reviewProject && reviewFiles.length && reviewFiles.length <= 8
+    && reviewFiles.every(path => path.length <= 512))
   const [notice, setNotice] = useState('')
   const [loadError, setLoadError] = useState('')
   const [pending, setPending] = useState(false)
@@ -68,7 +81,7 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
   const inFlight = useRef(false)
   const wide = useMediaQuery('(min-width: 1100px)')
   const bottom = useRef<HTMLDivElement>(null)
-  const unsent = useRef<{ conversation: string; text: string; worker: Worker; key: string } | null>(null)
+  const unsent = useRef<{ fingerprint: string; key: string } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -126,16 +139,21 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
-    if (!selected || !text || inFlight.current) return
+    if (!selected || !text || inFlight.current || (cloudReview && !validReview)) return
     inFlight.current = true
     setPending(true)
     setNotice('')
-    if (unsent.current?.conversation !== selected || unsent.current.text !== text || unsent.current.worker !== worker) {
-      unsent.current = { conversation: selected, text, worker, key: crypto.randomUUID() }
+    const payload = {
+      message: text, worker,
+      ...(cloudReview && { project_id: reviewProject, review_files: reviewFiles }),
+    }
+    const fingerprint = JSON.stringify([selected, payload])
+    if (unsent.current?.fingerprint !== fingerprint) {
+      unsent.current = { fingerprint, key: crypto.randomUUID() }
     }
     try {
       await api.mutate<Turn>('POST', `/conversations/${encodeURIComponent(selected)}/messages`, {
-        message: text, worker, idempotency_key: unsent.current.key,
+        ...payload, idempotency_key: unsent.current.key,
       })
       unsent.current = null
       setDraft('')
@@ -206,16 +224,29 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
           <textarea rows={2} value={draft} disabled={!selected || pending} maxLength={8000}
             placeholder="พิมพ์ข้อความถึง AURA" onChange={event => setDraft(event.target.value)} />
         </label>
+        {cloudReview && <div className="stack">
+          <label className="field-label">โครงการ
+            <select value={reviewProject} disabled={pending} required
+              onChange={event => { setReviewProject(event.target.value); setReviewPaths('') }}>
+              <option value="" disabled>เลือกโครงการที่ลงทะเบียน</option>
+              {settings?.workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <label className="field-label">ไฟล์โครงการที่จะส่งให้ผู้ให้บริการ (พาธสัมพัทธ์ 1 ไฟล์ต่อบรรทัด สูงสุด 8 ไฟล์ ไฟล์ละ 16 KiB)
+            <textarea rows={2} value={reviewPaths} disabled={pending} required
+              placeholder="backend/app/main.py" onChange={event => setReviewPaths(event.target.value)} />
+          </label>
+        </div>}
         <div className="seg">
           <label htmlFor="chat-worker">ตัวประมวลผล</label>
           <select id="chat-worker" value={worker} disabled={pending} onChange={event => setWorker(event.target.value as Worker)}>
             <option value="auto">อัตโนมัติ</option>
             <option value="local">ในเครื่อง</option>
-            <option disabled>Codex (ยังไม่เปิดใช้)</option>
-            <option disabled>Claude Code (ยังไม่เปิดใช้)</option>
+            <option value="codex" disabled={!settings?.chat_cli_workers?.includes('codex')}>Codex</option>
+            <option value="claude" disabled={!settings?.chat_cli_workers?.includes('claude')}>Claude Code</option>
           </select>
           <span className={`count${draft.length > 7600 ? ' hot' : ''}`}>{draft.length}/8000</span>
-          <button className="btn fill" disabled={!selected || pending || !draft.trim()}>
+          <button className="btn fill" disabled={!selected || pending || !draft.trim() || (cloudReview && !validReview)}>
             <Icon name="send" />{pending ? 'กำลังส่ง…' : 'ส่งข้อความ'}
           </button>
         </div>

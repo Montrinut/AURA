@@ -64,6 +64,20 @@ class MonitoringSettings(BaseModel):
     interval_seconds: StrictInt = Field(default=15, ge=5, le=3600)
 
 
+class CLIWorkerSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    codex_roots: tuple[Path, ...] = ()
+    claude_roots: tuple[Path, ...] = ()
+
+    @field_validator("codex_roots", "claude_roots")
+    @classmethod
+    def validate_roots(cls, roots: tuple[Path, ...]) -> tuple[Path, ...]:
+        if any(not path.is_absolute() for path in roots):
+            raise ValueError("CLI installation roots must be absolute")
+        return roots
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -73,6 +87,7 @@ class Settings(BaseModel):
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     maintenance: MaintenanceSettings = Field(default_factory=MaintenanceSettings)
     monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
+    cli_workers: CLIWorkerSettings = Field(default_factory=CLIWorkerSettings)
 
     @field_validator("data_dir")
     @classmethod

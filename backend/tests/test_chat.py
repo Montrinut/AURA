@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.agents import orchestrator
 from app.api.auth import CSRF_HEADER
-from app.config import OllamaSettings, Settings
+from app.config import CLIWorkerSettings, OllamaSettings, Settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
 from app.db.models import AuditLog, Conversation, Message, Task, TaskStep
 from app.main import create_app
@@ -26,7 +26,10 @@ from app.tools import registry
 from app.tools.downloads_controls import DownloadControl, DownloadsControls
 from app.tools.system_status import SystemStatus
 from app.workers import terminal
+from app.workers.claude import ClaudeWorker
+from app.workers.codex import CodexWorker
 from app.workers.ollama import OllamaClient
+from app.workers.process_runner import ProcessResult, ProcessStatus
 
 URL = "/api/v1/conversations"
 
@@ -145,6 +148,184 @@ async def conversation(client: httpx.AsyncClient, csrf: dict[str, str]) -> str:
 
 def text_request(message: str, key: str, **options: object) -> dict[str, object]:
     return {"message": message, "idempotency_key": key, **options}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "provider,case,expected",
+    [
+        ("codex", "success", "SUCCEEDED"),
+        ("claude", "success", "SUCCEEDED"),
+        ("codex", "auth_failure", "FAILED"),
+        ("claude", "rate_limit", "FAILED"),
+        ("codex", "cancel", "CANCELLED"),
+        ("claude", "cancel", "CANCELLED"),
+        ("codex", "changed", "FAILED"),
+        ("claude", "denied", "DENIED"),
+    ],
+)
+async def test_cli_review_from_chat(
+    settings, tmp_path, monkeypatch, model_calls, provider, case, expected
+):
+    root = tmp_path / "registered"
+    install = tmp_path / "install"
+    install.mkdir()
+    root.mkdir()
+    source = root / "README.md"
+    source.write_text("Approved example", encoding="utf-8")
+    (root / "private.txt").write_text("Unselected example", encoding="utf-8")
+    (root / ".env").write_text("SYNTHETIC_FIXTURE=example", encoding="utf-8")
+    exe = install / f"{provider}.exe"
+    exe.touch()
+    settings = settings.model_copy(
+        update={"cli_workers": CLIWorkerSettings(**{f"{provider}_roots": (install,)})}
+    )
+    started, stopped = asyncio.Event(), asyncio.Event()
+    workspaces = []
+    adapter = CodexWorker if provider == "codex" else ClaudeWorker
+    fixture_root = Path(__file__).with_name("fixtures")
+    prompt = "Summarize the documentation"
+    answer = "Read-only fixture review"
+
+    async def runner(argv, *, cwd, timeout, max_output_bytes, cancel, stdin_text):
+        workspaces.append(cwd.parent)
+        assert argv[0] == str(exe) and prompt not in argv
+        assert cwd.name == "cli" and not list(cwd.iterdir())
+        assert [path.name for path in (cwd.parent / "files").iterdir()] == ["README.md"]
+        assert json.loads(stdin_text.split("\n", 1)[1]) == {
+            "instruction": prompt,
+            "files": [{"path": "README.md", "text": "Approved example"}],
+        }
+        if provider == "codex":
+            assert "read-only" in argv and "features.shell_tool=false" in argv
+            assert 'web_search="disabled"' in argv and argv[-2:] == ("--", "-")
+        else:
+            assert argv[argv.index("--tools") + 1] == ""
+            assert argv[argv.index("--disallowedTools") + 1] == "*"
+            assert "--strict-mcp-config" in argv
+        started.set()
+        if case == "cancel":
+            try:
+                await cancel.wait()
+            finally:
+                assert cancel.is_set()
+                stopped.set()
+            return ProcessResult(ProcessStatus.CANCELLED, None, b"", b"", False)
+        if case == "success":
+            events = (
+                [
+                    {
+                        "type": "item.completed",
+                        "item": {"type": "agent_message", "text": answer},
+                    },
+                    {"type": "turn.completed"},
+                ]
+                if provider == "codex"
+                else [
+                    {
+                        "type": "result",
+                        "subtype": "success",
+                        "is_error": False,
+                        "result": answer,
+                    }
+                ]
+            )
+            output = "\n".join(json.dumps(event) for event in events).encode()
+        else:
+            output = (fixture_root / provider / f"{case}.jsonl").read_bytes()
+        return ProcessResult(
+            ProcessStatus.EXITED, int(case != "success"), output, b"", False
+        )
+
+    monkeypatch.setattr(
+        f"app.main.{adapter.__name__}",
+        lambda *args, **kwargs: adapter(*args, **kwargs, runner=runner),
+    )
+    application = create_app(settings)
+    async with application.router.lifespan_context(application):
+        with Session(application.state.engine) as session, session.begin():
+            project_id = str(
+                register_project(session, name="Review", allowed_root=root).id
+            )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=application), base_url="http://aura.test"
+        ) as client:
+            headers = await pair(client, application)
+            assert (await client.get("/api/v1/settings")).json()[
+                "chat_cli_workers"
+            ] == [provider]
+            identifier = await conversation(client, headers)
+            url = f"{URL}/{identifier}/messages"
+            approval_url = "/api/v1/approvals"
+            base = {"worker": provider, "project_id": project_id}
+            blocked = await client.post(
+                url,
+                headers=headers,
+                json=text_request(
+                    prompt,
+                    "excluded",
+                    **base,
+                    review_files=[".env"],
+                ),
+            )
+            assert blocked.json()["status"] == "denied"
+            assert (await client.get(approval_url)).json() == []
+            request = text_request(prompt, "review", **base, review_files=["README.md"])
+            turn = (await client.post(url, headers=headers, json=request)).json()
+            assert turn["selected_worker"] == provider
+            assert (
+                await client.post(url, headers=headers, json=request)
+            ).json() == turn
+            different = dict(request, review_files=["private.txt"])
+            assert (
+                await client.post(url, headers=headers, json=different)
+            ).status_code == 409
+            task_url = f"/api/v1/tasks/{turn['task_id']}"
+            assert (await client.get(task_url)).json()["state"] == "WAITING_APPROVAL"
+            (approval,) = (await client.get(approval_url)).json()
+            scope = approval["scope_json"]
+            assert scope["worker"] == provider and scope["files"] == ["README.md"]
+            assert scope["chat_review"] == {"root": str(root), "prompt": prompt}
+            assert not started.is_set() and not model_calls
+            endpoint = f"{approval_url}/{approval['id']}/decision"
+            decision = {"decision": "deny" if case == "denied" else "approve"}
+            wrong = await client.post(
+                endpoint, headers=headers, json={**decision, "scope_hash": "0" * 64}
+            )
+            assert wrong.status_code == 409 and not started.is_set()
+            if case == "changed":
+                source.write_text("Changed after preview", encoding="utf-8")
+            assert (
+                await client.post(
+                    endpoint,
+                    headers=headers,
+                    json={**decision, "scope_hash": approval["scope_hash"]},
+                )
+            ).status_code == 200
+            if case == "cancel":
+                await asyncio.wait_for(started.wait(), timeout=5)
+                task_id = UUID(turn["task_id"])
+                with Session(application.state.engine) as session:
+                    assert session.get_one(Task, task_id).lease_pool == "cloud"
+                assert (
+                    await client.post(f"{task_url}/cancel", headers=headers)
+                ).is_success
+            await asyncio.wait_for(client.get(f"{task_url}/events"), timeout=8)
+            task = (await client.get(task_url)).json()
+            assert task["state"] == expected, task
+            assert started.is_set() == (case not in {"changed", "denied"})
+            assert not any(path.exists() for path in workspaces)
+            if case == "cancel":
+                assert stopped.is_set()
+            if case == "success":
+                assert task["result"]["details"]["answer"] == answer
+            if case in {"changed", "auth_failure", "rate_limit"}:
+                errors = {
+                    "changed": "workspace_denied",
+                    "auth_failure": "auth_required",
+                    "rate_limit": "rate_limited",
+                }
+                assert task["result"]["error_code"] == errors[case]
 
 
 @pytest.mark.anyio

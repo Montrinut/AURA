@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, TypedDict
 from uuid import UUID
 
 from app.execution.workspace import WorkspaceExport, WorkspaceExportError
@@ -17,6 +17,7 @@ from app.workers.base import (
     WorkerRequest,
     WorkerResult,
 )
+from app.workers.chat_review import review_input
 from app.workers.process_runner import ProcessResult, ProcessStatus, run_process
 from app.workers.resolve import CLIProvider, check_cli_health, resolve_cli
 
@@ -36,6 +37,10 @@ _RATE = re.compile(
 _KNOWN_EVENTS = {"assistant", "user", "system", "stream_event", "rate_limit_event"}
 
 
+class _InputOptions(TypedDict, total=False):
+    stdin_text: str
+
+
 class ClaudeRunner(Protocol):
     async def __call__(
         self,
@@ -45,6 +50,7 @@ class ClaudeRunner(Protocol):
         timeout: float,
         max_output_bytes: int,
         cancel: asyncio.Event | None = None,
+        stdin_text: str | None = None,
     ) -> ProcessResult: ...
 
 
@@ -182,10 +188,12 @@ class ClaudeWorker:
         ],
         *,
         runner: ClaudeRunner = run_process,
+        input_only: bool = False,
     ) -> None:
         self._roots = tuple(trusted_roots)
         self._open_approved_workspace = open_approved_workspace
         self._runner = runner
+        self._input_only = input_only
         self._active: dict[UUID, asyncio.Event] = {}
 
     async def health(self) -> WorkerHealth:
@@ -218,6 +226,21 @@ class ClaudeWorker:
         self._active[request.task_id] = cancel
         try:
             with self._open_approved_workspace(request) as export:
+                cwd = export.directory
+                prompt: tuple[str, ...] = ("--", request.prompt)
+                input_options: _InputOptions = {}
+                tools = _READ_TOOLS
+                denied_tools = "mcp__*"
+                setting_options: tuple[str, ...] = ()
+                if self._input_only:
+                    cwd = export.directory.parent / "cli"
+                    prompt = ()
+                    tools, denied_tools = "", "*"
+                    setting_options = (
+                        "--setting-sources", "",
+                        "--settings", '{"disableAllHooks":true}',
+                    )
+                    input_options["stdin_text"] = review_input(export, request.prompt)
                 process = await self._runner(
                     (
                         *cli,
@@ -233,20 +256,21 @@ class ClaudeWorker:
                         "--permission-prompts",
                         "none",
                         "--tools",
-                        _READ_TOOLS,
+                        tools,
                         "--allowedTools",
-                        _READ_TOOLS,
+                        tools,
                         "--strict-mcp-config",
                         "--disallowedTools",
-                        "mcp__*",
+                        denied_tools,
                         "--no-session-persistence",
-                        "--",
-                        request.prompt,
+                        *setting_options,
+                        *prompt,
                     ),
-                    cwd=export.directory,
+                    cwd=cwd,
                     timeout=request.timeout_seconds,
                     max_output_bytes=_OUTPUT_BYTES,
                     cancel=cancel,
+                    **input_options,
                 )
         except (PermissionError, WorkspaceExportError):
             return _failure(

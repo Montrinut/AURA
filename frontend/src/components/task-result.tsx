@@ -12,6 +12,26 @@ const record = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null
 const num = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null
 
+const cloudErrors: Record<string, string> = {
+  auth_required: 'ต้องลงชื่อเข้าใช้ CLI บนเครื่องโฮสต์',
+  rate_limited: 'ผู้ให้บริการจำกัดอัตราการใช้งาน',
+  unavailable: 'ไม่พบ CLI ที่กำหนดบนเครื่องโฮสต์',
+  workspace_denied: 'ขอบเขตที่อนุมัติใช้ไม่ได้แล้ว ตรวจไฟล์และส่งคำขอใหม่',
+  timeout: 'หมดเวลารอคำตอบจากผู้ให้บริการ',
+  invalid_output: 'ผู้ให้บริการส่งผลลัพธ์ไม่สมบูรณ์',
+}
+
+export function CloudReviewResult({ worker, result }: { worker: string; result: Record<string, unknown> }) {
+  const provider = worker === 'codex' ? 'Codex' : 'Claude Code'
+  const answer = record(result.details)?.answer
+  if (result.status === 'succeeded' && typeof answer === 'string') {
+    return <div><p>{provider}</p><pre>{answer.slice(0, 16_384)}</pre></div>
+  }
+  if (result.status === 'cancelled') return null
+  const message = typeof result.error_code === 'string' ? cloudErrors[result.error_code] : undefined
+  return <p>{provider} · {message ?? 'ทำงานไม่สำเร็จ'}</p>
+}
+
 /** Read tool outputs defensively; anything unrecognised is reported, never guessed. */
 export function parseToolOutputs(result: Record<string, unknown> | null): ToolOutput[] {
   const steps = record(result?.details)?.steps

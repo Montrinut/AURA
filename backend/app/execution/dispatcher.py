@@ -1,6 +1,7 @@
 """Dispatch ready tasks to the configured local workers in the backend process."""
 
 import asyncio
+from collections.abc import Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from math import isfinite
@@ -10,7 +11,7 @@ from app.db.models import Task
 from app.execution.queue import LeaseLostError, TaskQueue, WorkerPool
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.security.approvals import APPROVAL_MOCK_WORKER
-from app.security.policy import TERMINAL_WORKER
+from app.security.policy import CLOUD_WORKERS, TERMINAL_WORKER
 from app.workers.base import ResultStatus, Worker, WorkerRequest, WorkerResult
 from app.workers.local_tools import LOCAL_TOOL_WORKER, LocalToolWorker
 from app.workers.review import REVIEW_WORKER, ReviewWorkflowWorker
@@ -33,6 +34,7 @@ class Dispatcher:
         local_tools: LocalToolWorker | None = None,
         review_workflow: ReviewWorkflowWorker | None = None,
         project_terminal: ProjectTerminalWorker | None = None,
+        cloud_workers: Sequence[Worker] = (),
         poll_interval: float = 0.1,
         default_timeout: float = 30.0,
     ) -> None:
@@ -52,12 +54,19 @@ class Dispatcher:
             self._workers[REVIEW_WORKER] = review_workflow
         if project_terminal is not None:
             self._workers[TERMINAL_WORKER] = project_terminal
+        for cloud_worker in cloud_workers:
+            if (
+                cloud_worker.name not in CLOUD_WORKERS
+                or cloud_worker.name in self._workers
+            ):
+                raise ValueError("The dispatcher requires distinct, known cloud adapters.")
+            self._workers[cloud_worker.name] = cloud_worker
         self._worker_names = tuple(self._workers)
         self._poll_interval = poll_interval
         self._default_timeout = default_timeout
 
     async def run(self, stop: asyncio.Event) -> None:
-        """Poll and execute one leased local job at a time until stopped."""
+        """Poll and execute one leased job at a time until stopped."""
         await asyncio.to_thread(self._queue.expire_leases)
         while not stop.is_set():
             ready = await asyncio.to_thread(
@@ -66,8 +75,13 @@ class Dispatcher:
                 requested_workers=self._worker_names,
             )
             if ready and not stop.is_set():
+                pool = (
+                    WorkerPool.CLOUD
+                    if ready[0].requested_worker in CLOUD_WORKERS
+                    else WorkerPool.LOCAL
+                )
                 task = await asyncio.to_thread(
-                    self._queue.claim, ready[0].id, WorkerPool.LOCAL
+                    self._queue.claim, ready[0].id, pool
                 )
                 if task is not None:
                     worker = self._workers.get(task.requested_worker)

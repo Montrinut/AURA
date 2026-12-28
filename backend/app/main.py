@@ -33,6 +33,10 @@ from app.monitoring.monitor import Monitor
 from app.security.approvals import ApprovalService
 from app.security.auth import PAIRING_SECONDS, AuthService
 from app.tools.registry import ToolRegistry
+from app.workers.base import Worker
+from app.workers.chat_review import ChatReviewWorkspace
+from app.workers.claude import ClaudeWorker
+from app.workers.codex import CodexWorker
 from app.workers.local_tools import LocalToolWorker
 from app.workers.mock import MockWorker
 from app.workers.ollama import OllamaClient
@@ -86,8 +90,25 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
             application.state.ollama = ollama
             planner = Planner(ollama)
             application.state.planner = planner
+            cloud_workers: list[Worker] = []
+            cli = startup_settings.cli_workers
+            for roots, adapter, provider in (
+                (cli.codex_roots, CodexWorker, "codex"),
+                (cli.claude_roots, ClaudeWorker, "claude"),
+            ):
+                if roots and database_exists:
+                    workspace = ChatReviewWorkspace(
+                        engine, startup_settings.data_dir, approvals, provider
+                    )
+                    cloud_workers.append(adapter(roots, workspace, input_only=True))
+            enabled_workers = frozenset(worker.name for worker in cloud_workers)
+            application.state.chat_cli_workers = enabled_workers
             application.state.chat = ChatOrchestrator(
-                engine, planner, tools, data_dir=startup_settings.data_dir
+                engine,
+                planner,
+                tools,
+                data_dir=startup_settings.data_dir,
+                cloud_workers=enabled_workers,
             )
             if show_pairing_code and sys.stdout.isatty():
                 _require_auth_database(database_path, engine)
@@ -97,6 +118,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                 dispatcher = Dispatcher(
                     queue, MockWorker(), local_tools=LocalToolWorker(engine, tools),
                     project_terminal=ProjectTerminalWorker(engine, startup_settings.data_dir, approvals),
+                    cloud_workers=cloud_workers,
                 )
                 application.state.dispatcher = dispatcher
                 dispatch_task = asyncio.create_task(

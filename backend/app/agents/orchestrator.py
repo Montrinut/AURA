@@ -39,10 +39,14 @@ from app.schemas.plan import (
     PlanTool,
     WorkerHint,
 )
-from app.security.approvals import prepare_terminal_approval
+from app.security.approvals import (
+    prepare_chat_review_approval,
+    prepare_terminal_approval,
+)
 from app.security.paths import UnsafePathError
-from app.security.policy import TERMINAL_WORKER, ActionScope, PolicyDecision, evaluate
+from app.security.policy import ActionScope, PolicyDecision, evaluate
 from app.tools.registry import ToolNotRegisteredError, ToolRegistry
+from app.workers.chat_review import review_scope
 from app.workers.local_tools import LOCAL_TOOL_WORKER
 from app.workers.ollama import ChatMessage
 from app.workers.review import (
@@ -82,12 +86,14 @@ class TurnRequest:
     idempotency_key: str
     worker: ChatWorker
     project_id: UUID | None
+    review_files: tuple[str, ...] = ()
 
     def fingerprint(self) -> str:
+        fields: list[object] = [self.message, self.worker, str(self.project_id)]
+        if self.review_files:
+            fields.append(self.review_files)
         return sha256(
-            json.dumps([self.message, self.worker, str(self.project_id)]).encode(
-                "utf-8"
-            )
+            json.dumps(fields).encode("utf-8")
         ).hexdigest()
 
 
@@ -96,7 +102,7 @@ class TurnResult(BaseModel):
     status: TurnStatus
     reply: str
     requested_worker: ChatWorker
-    selected_worker: Literal["local"] | None = None
+    selected_worker: Literal["local", "codex", "claude"] | None = None
     task_id: UUID | None = None
 
 
@@ -114,7 +120,7 @@ class _Outcome:
     task_id: UUID | None = None
     project_id: UUID | None = None
     steps: tuple[PlanStep, ...] = ()
-    terminal: ActionScope | None = None
+    approval: ActionScope | None = None
 
 
 def _conversation(session: Session, conversation_id: UUID) -> Conversation:
@@ -167,11 +173,13 @@ class ChatOrchestrator:
         tools: ToolRegistry,
         *,
         data_dir: Path | None = None,
+        cloud_workers: frozenset[str] = frozenset(),
     ) -> None:
         self._engine = engine
         self._planner = planner
         self._tools = tools
         self._data_dir = data_dir
+        self._cloud_workers = cloud_workers
         # Bound the number of locks while keeping distinct conversations independent in most cases.
         self._locks = tuple(asyncio.Lock() for _ in range(16))
 
@@ -214,7 +222,9 @@ class ChatOrchestrator:
             if isinstance(context, TurnResult):
                 return context
             terminal = syntax_request(request.message)
-            if terminal is not None:
+            if request.worker in self._cloud_workers or request.review_files:
+                outcome = await asyncio.to_thread(self._review_outcome, request)
+            elif terminal is not None:
                 outcome = await asyncio.to_thread(
                     self._terminal_outcome, request, terminal.group("project")
                 )
@@ -390,7 +400,44 @@ class ChatOrchestrator:
             f"{approval_notice}\nargv {json.dumps(terminal.argv, ensure_ascii=False)}"
             f"\n{workspace_label} {terminal.cwd}"
         )
-        return _Outcome("accepted", reply, task_id, project_id, terminal=scope)
+        return _Outcome("accepted", reply, task_id, project_id, approval=scope)
+
+    def _review_outcome(self, request: TurnRequest) -> _Outcome:
+        if request.worker not in self._cloud_workers:
+            return _Outcome("worker_unavailable", _localized(
+                request.message, "CLI ที่เลือกยังไม่ได้เปิดใช้งานบนเครื่องโฮสต์ครับ",
+                "The selected CLI worker is disabled on the host.",
+            ))
+        if request.project_id is None or not request.review_files:
+            return _Outcome("clarification", _localized(
+                request.message, "เลือกโครงการและระบุไฟล์ที่จะส่งให้ผู้ให้บริการครับ",
+                "Choose a registered project and the files to send to the provider.",
+            ))
+        task_id = uuid4()
+        try:
+            with Session(self._engine) as session:
+                scope = review_scope(
+                    session, task_id, request.project_id, request.worker,
+                    request.message, request.review_files,
+                )
+                if evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL:
+                    raise WorkspaceExportError("The review scope is not allowed.")
+        except (OSError, UnsafePathError, ProjectUnavailableError, WorkspaceExportError):
+            return _Outcome("denied", _localized(
+                request.message,
+                "ไฟล์หรือข้อความอยู่นอกขอบเขตที่ส่งได้ ตรวจพาธและขนาดไฟล์แล้วลองใหม่ครับ",
+                "Check the relative paths, file types, and input size before retrying.",
+            ))
+        provider = "Codex" if request.worker == "codex" else "Claude Code"
+        notice = _localized(
+            request.message,
+            f"ไปที่หน้างานเพื่ออนุมัติข้อความและไฟล์ที่จะส่งให้ {provider} สำหรับการอ่านและวิเคราะห์",
+            f"Approve the instruction and these files in Tasks before sending them to {provider} for analysis.",
+        )
+        return _Outcome(
+            "accepted", f"{notice}\n" + "\n".join(scope.files),
+            task_id, request.project_id, approval=scope,
+        )
 
     def _persist(
         self, conversation_id: UUID, request: TurnRequest, outcome: _Outcome
@@ -437,15 +484,22 @@ class ChatOrchestrator:
                 request_fingerprint=request.fingerprint(),
                 created_at=now,
             )
+            selected_worker: Literal["local", "codex", "claude"] | None = "local"
+            if outcome.status in {"denied", "worker_unavailable"}:
+                selected_worker = None
+            if (
+                outcome.approval is not None
+                and outcome.approval.chat_review is not None
+                and (request.worker == "codex" or request.worker == "claude")
+            ):
+                selected_worker = request.worker
             result = TurnResult(
                 message_id=user.id,
                 status=outcome.status,
                 reply=outcome.reply,
                 requested_worker=request.worker,
                 task_id=outcome.task_id,
-                selected_worker=None
-                if outcome.status in {"denied", "worker_unavailable"}
-                else "local",
+                selected_worker=selected_worker,
             )
             user.response_json = result.model_dump(mode="json")
             session.add_all(
@@ -486,9 +540,7 @@ class ChatOrchestrator:
             conversation_id=conversation_id,
             project_id=outcome.project_id,
             goal=request.message,
-            requested_worker=(
-                TERMINAL_WORKER if outcome.terminal is not None else LOCAL_TOOL_WORKER
-            ),
+            requested_worker=outcome.approval.worker if outcome.approval else LOCAL_TOOL_WORKER,
             state=TaskState.QUEUED,
             created_at=now,
         )
@@ -496,8 +548,11 @@ class ChatOrchestrator:
         session.flush()
         append_task_event(session, task, now)
         apply_task_event(session, task, TransitionEvent.START_PLANNING, now)
-        if outcome.terminal is not None:
-            prepare_terminal_approval(session, task, outcome.terminal, now)
+        if outcome.approval is not None:
+            if outcome.approval.chat_review is not None:
+                prepare_chat_review_approval(session, task, outcome.approval, now)
+            else:
+                prepare_terminal_approval(session, task, outcome.approval, now)
             return
         graph = {step.id: step.depends_on for step in outcome.steps}
         ordinals = {

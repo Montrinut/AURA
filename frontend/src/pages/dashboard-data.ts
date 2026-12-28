@@ -24,6 +24,7 @@ export interface SettingsSnapshot {
   model: string
   workspaces: { id: string; name: string }[]
   cli_health: Record<string, WorkerHealth>
+  chat_cli_workers?: string[]
 }
 
 export const unknown = 'ไม่ทราบ'

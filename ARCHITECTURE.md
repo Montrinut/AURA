@@ -272,6 +272,37 @@ output limit. The checker parses source bytes without importing the project
 or running its tests. The regular task cancellation and workspace cleanup
 paths apply. Chat renders the exit code and bounded diagnostics.
 
+### Approved CLI reviews from chat
+
+Both providers start disabled. To opt in, the host operator supplies
+trusted installation directories in the local AURA `config.toml`. An
+empty list disables that provider. The existing resolver supports a native
+executable, or the official npm installation with a trusted Node root.
+
+```toml
+[cli_workers]
+codex_roots = ['C:\Trusted\Codex']
+claude_roots = ['C:\Trusted\Claude']
+```
+
+Paired chat selects the configured provider and an active project and
+supplies one to eight relative paths to source or text files, up to 16 KiB
+per file and 64 KiB of serialized CLI input. The approval displays the
+provider, registered root, exact instruction and file list. It binds each
+path and digest to the task and expires after ten minutes. Changed inputs
+require a new approval.
+
+The dispatcher holds a cloud lease and consumes the approval once on a
+verified export. Chat-mode adapters use a separate empty working directory
+and supply the instruction and approved UTF-8 text on stdin. Codex keeps
+its read-only sandbox with shell and integrations disabled. Claude runs
+with built-in tools disabled and MCP blocked. Results contain the bounded
+answer or a normalized provider failure. Cancellation reuses the
+dispatcher and process-tree lifetime controls.
+
+The option names follow the [Codex configuration reference](https://developers.openai.com/codex/config-reference)
+and the [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference).
+
 ### Adaptive routing
 
 `app/routing/router.py` is a pure selector governed by ADR-022. Callers supply

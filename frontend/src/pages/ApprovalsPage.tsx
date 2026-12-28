@@ -14,6 +14,7 @@ const scopeLabels: Record<string, string> = {
   tool: 'เครื่องมือ', action: 'การกระทำ', worker: 'ตัวประมวลผล', files: 'ไฟล์', paths: 'พาธ',
   path: 'พาธ', project: 'โปรเจกต์', project_id: 'โปรเจกต์', workspace: 'เวิร์กสเปซ', task: 'งาน',
   goal: 'เป้าหมาย', mock: 'จำลอง', terminal: 'คำสั่ง Terminal และเวิร์กสเปซ',
+  chat_review: 'โครงการและข้อความที่จะส่งให้ผู้ให้บริการ',
 }
 
 function scopeValue(value: unknown): ReactNode {

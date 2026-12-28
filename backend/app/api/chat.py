@@ -5,7 +5,7 @@ from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.agents.orchestrator import (
     ChatOrchestrator,
@@ -18,6 +18,7 @@ from app.agents.orchestrator import (
 )
 from app.api.auth import API_PREFIX
 from app.db.models import Message
+from app.security.policy import CLOUD_WORKERS, MAX_REVIEW_FILES
 from app.workers.ollama import OllamaResponseError, OllamaUnavailableError
 
 router = APIRouter(prefix=f"{API_PREFIX}/conversations")
@@ -51,6 +52,16 @@ class MessageRequest(BaseModel):
     ]
     worker: ChatWorker = "auto"
     project_id: UUID | None = None
+    review_files: tuple[
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)],
+        ...,
+    ] = Field(default=(), max_length=MAX_REVIEW_FILES)
+
+    @model_validator(mode="after")
+    def check_review_worker(self) -> "MessageRequest":
+        if self.review_files and self.worker not in CLOUD_WORKERS:
+            raise ValueError("Review files require an explicit CLI worker.")
+        return self
 
 
 class MessageView(BaseModel):
@@ -130,7 +141,7 @@ async def send_message(
         result = await _chat(request).send(
             conversation_id,
             TurnRequest(
-                body.message, body.idempotency_key, body.worker, body.project_id
+                body.message, body.idempotency_key, body.worker, body.project_id, body.review_files
             ),
         )
     except ConversationNotFoundError:

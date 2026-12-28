@@ -226,3 +226,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Paired chat needs project-scoped Terminal tasks. A Windows Job Object contains process lifetime, but grants no filesystem sandbox for repository programs.
 - Decision: Accept a fixed Python syntax check from explicit chat text. Bind its argv, isolated working directory, registered root and exact source digests to one approval. Run a trusted parser with the existing Job Object runner and return bounded diagnostics.
 - Consequences: The first Terminal operation checks copied Python sources in supported project directories. Adding Git commands or executing project-authored tests requires a separate review of their execution boundary.
+
+## ADR-033: Approve one provider and exact text inputs for a chat review
+- Status: accepted
+- Date: 2026-12-28
+- Context: Paired chat can request a review from an official CLI using a registered project. A working directory and a read-only permission mode alone do not define which file contents the model receives.
+- Decision: Require host opt-in per provider and explicit project and file selection per turn. Bind the provider, project root, instruction, file paths and digests to one approval. Use the cloud lease and existing adapters with model-facing execution and file tools disabled. Pass verified text over stdin and use an empty working directory beside the copy.
+- Consequences: Chat reviews can return bounded analysis and provider errors. They do not reuse conversation history or receive an implicit project export. Automated tests substitute local process fixtures for provider calls.

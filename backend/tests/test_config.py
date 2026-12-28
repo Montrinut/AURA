@@ -33,6 +33,8 @@ def test_defaults_and_directory_creation_at_startup(default_data_dir: Path) -> N
     assert settings.host == "127.0.0.1"
     assert settings.port == 8000
     assert settings.monitoring.interval_seconds == 15
+    assert not settings.cli_workers.codex_roots
+    assert not settings.cli_workers.claude_roots
     assert not default_data_dir.exists()
 
     async def start_application() -> None:
@@ -164,6 +166,7 @@ def test_startup_reports_directory_creation_failure(
         ("malformed TOML", 'host = "sentinel-secret'),
         ("TOML opt-in", "allow_non_loopback = true"),
         ("invalid port", "port = true"),
+        ("relative CLI installation", '[cli_workers]\ncodex_roots = ["relative"]'),
     ],
 )
 def test_config_failures_omit_values_and_keys(
@@ -189,9 +192,17 @@ def test_allowlists_process_settings_and_rejects_repo_data_dir(
         "ollama",
         "maintenance",
         "monitoring",
+        "cli_workers",
     }
 
     repo = Path(__file__).resolve().parents[2]
     monkeypatch.setenv("AURA_DATA_DIR", str(repo / "runtime"))
     with pytest.raises(ConfigurationError, match="Invalid AURA settings"):
         load_settings()
+
+
+def test_cli_settings_enable_only_the_configured_provider(default_data_dir: Path) -> None:
+    install = default_data_dir.parent / "trusted-cli"
+    write_config(default_data_dir, f"[cli_workers]\ncodex_roots = ['{install.as_posix()}']")
+    assert load_settings().cli_workers.codex_roots == (install,)
+    assert load_settings().cli_workers.claude_roots == ()
