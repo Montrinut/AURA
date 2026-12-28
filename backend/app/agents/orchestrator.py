@@ -41,12 +41,14 @@ from app.schemas.plan import (
 )
 from app.security.approvals import (
     prepare_chat_review_approval,
+    prepare_explorer_approval,
     prepare_terminal_approval,
 )
 from app.security.paths import UnsafePathError
 from app.security.policy import ActionScope, PolicyDecision, evaluate
 from app.tools.registry import ToolNotRegisteredError, ToolRegistry
 from app.workers.chat_review import review_scope
+from app.workers.explorer import explorer_request, propose
 from app.workers.local_tools import LOCAL_TOOL_WORKER
 from app.workers.ollama import ChatMessage
 from app.workers.review import (
@@ -222,8 +224,11 @@ class ChatOrchestrator:
             if isinstance(context, TurnResult):
                 return context
             terminal = syntax_request(request.message)
+            explorer = explorer_request(request.message)
             if request.worker in self._cloud_workers or request.review_files:
                 outcome = await asyncio.to_thread(self._review_outcome, request)
+            elif explorer is not None and request.worker in {"auto", "local"}:
+                outcome = await asyncio.to_thread(self._explorer_outcome, request, explorer)
             elif terminal is not None:
                 outcome = await asyncio.to_thread(
                     self._terminal_outcome, request, terminal.group("project")
@@ -439,6 +444,45 @@ class ChatOrchestrator:
             task_id, request.project_id, approval=scope,
         )
 
+    def _explorer_outcome(self, request: TurnRequest, operation: str) -> _Outcome:
+        task_id = uuid4()
+        scope, status = propose(task_id, operation)
+        if scope is None or scope.explorer is None:
+            if status == "target_changed":
+                return _Outcome("clarification", _localized(
+                    request.message,
+                    "หาเป้าหมายไม่ได้ครับ หากต้องการย่อ ให้เปิด Downloads ไว้เพียงหน้าต่างเดียว",
+                    "The target could not be identified. To minimize, leave one Downloads window visible.",
+                ))
+            if status == "revoked":
+                return _Outcome("worker_unavailable", _localized(
+                    request.message, "เจ้าของเครื่องรับการควบคุมคืนแล้วครับ",
+                    "The host has revoked desktop control.",
+                ))
+            return _Outcome("worker_unavailable", _localized(
+                request.message,
+                "ติดต่อ Desktop Helper สำหรับคำสั่ง Explorer ไม่ได้ เปิดตัวช่วยด้วย --enable-chat-explorer แล้วลองใหม่ครับ",
+                "Start the Desktop Helper with --enable-chat-explorer and try again.",
+            ))
+        window = scope.explorer.window
+        instruction = (
+            _localized(request.message, "เปิดโฟลเดอร์ Downloads ใน File Explorer",
+                       "Open the Downloads known folder in File Explorer")
+            if window is None else
+            _localized(request.message, f"ย่อหน้าต่าง Downloads หมายเลข {window}",
+                       f"Minimize the Downloads window with ID {window}")
+        )
+        notice = _localized(
+            request.message, "อนุมัติในหน้างานก่อนดำเนินการครับ",
+            "Approve the action in Tasks before it runs.",
+        )
+        if window is not None:
+            notice += " " + _localized(
+                request.message, "ให้หน้าต่างนี้อยู่ด้านหน้าบนเครื่องโฮสต์ตอนอนุมัติ",
+                "Keep that window in the foreground on the host when you approve.",
+            )
+        return _Outcome("accepted", f"{instruction}\n{notice}", task_id, approval=scope)
+
     def _persist(
         self, conversation_id: UUID, request: TurnRequest, outcome: _Outcome
     ) -> TurnResult:
@@ -551,6 +595,8 @@ class ChatOrchestrator:
         if outcome.approval is not None:
             if outcome.approval.chat_review is not None:
                 prepare_chat_review_approval(session, task, outcome.approval, now)
+            elif outcome.approval.explorer is not None:
+                prepare_explorer_approval(session, task, outcome.approval, now)
             else:
                 prepare_terminal_approval(session, task, outcome.approval, now)
             return

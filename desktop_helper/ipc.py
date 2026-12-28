@@ -7,8 +7,9 @@ from contextlib import contextmanager
 from math import isfinite
 from time import monotonic, sleep
 from typing import cast
+from uuid import UUID
 
-from desktop_helper import control, uia
+from desktop_helper import control, explorer, uia
 
 if sys.platform == "win32":
     import ntsecuritycon  # type: ignore[import-untyped]
@@ -32,6 +33,8 @@ _CONTROL_REQUESTS: dict[control.Command, bytes] = {
     for op in control.COMMANDS
 }
 _REQUEST_CONTROLS = {frame: command for command, frame in _CONTROL_REQUESTS.items()}
+_EXPLORER_PREFIX = b'{"version":1,"op":"explorer",'
+type ExplorerRequest = Callable[[explorer.Verb, UUID, explorer.Operation], dict[str, object]]
 _FIRST_PIPE_INSTANCE = 0x00080000
 _MAX_FRAME = 256
 _CLIENT_SECONDS = 0.75
@@ -213,6 +216,7 @@ def _serve_client(
     sid: str,
     inspect: Callable[[uia.View], bytes] | None,
     operate: Callable[[control.Command], dict[str, str | bool]] | None = None,
+    explore: ExplorerRequest | None = None,
 ) -> None:
     deadline = monotonic() + _CLIENT_SECONDS
     try:
@@ -243,6 +247,24 @@ def _serve_client(
             response = json.dumps(
                 {"version": 1, "enabled": operate is not None, **result}
             ).encode("ascii")
+        elif request is not None and request.startswith(_EXPLORER_PREFIX):
+            try:
+                body = json.loads(request)
+                if (
+                    set(body) != {"version", "op", "verb", "task", "operation"}
+                    or type(body["version"]) is not int
+                    or body["version"] != 1
+                    or body["op"] != "explorer"
+                ):
+                    return
+                verb, operation = body["verb"], body["operation"]
+                if verb not in explorer.VERBS or operation not in explorer.OPERATIONS:
+                    return
+                task = UUID(body["task"])
+            except (ValueError, TypeError, AttributeError, RecursionError):
+                return
+            reply = {"status": "not_enabled"} if explore is None else explore(verb, task, operation)
+            response = json.dumps({"version": 1, **reply}).encode("ascii")
         if response is not None and len(response) <= uia.MAX_REPLY_BYTES:
             _write(handle, response)
             # A disconnect can discard unread output. Give the caller time
@@ -269,6 +291,7 @@ def _serve(
     inspect: Callable[[uia.View], bytes] | None = None,
     operate: Callable[[control.Command], dict[str, str | bool]] | None = None,
     tick: Callable[[], None] | None = None,
+    explore: ExplorerRequest | None = None,
 ) -> None:
     try:
         with _listener(name, sid) as handle:
@@ -279,7 +302,7 @@ def _serve(
                     tick()
                 if _connect(handle):
                     try:
-                        _serve_client(handle, sid, inspect, operate)
+                        _serve_client(handle, sid, inspect, operate, explore)
                     except pywintypes.error:
                         failures += 1
                         if failures >= 3:
@@ -301,6 +324,7 @@ def serve_status(
     enable_chat_downloads: bool = False,
     operate: Callable[[control.Command], dict[str, str | bool]] | None = None,
     tick: Callable[[], None] | None = None,
+    explore: ExplorerRequest | None = None,
 ) -> None:
     """Serve status and explicitly enabled reads until interrupted."""
     name, sid = _endpoint()
@@ -326,6 +350,7 @@ def serve_status(
         inspect if enable_uia or enable_chat_downloads else None,
         operate,
         tick,
+        explore,
     )
 
 
@@ -464,3 +489,27 @@ def query_uia(view: uia.View) -> dict[str, object]:
     if "error" not in decoded and decoded.get("view") != view:
         raise DesktopIpcError("The helper returned the wrong UIA view.")
     return cast(dict[str, object], decoded)
+
+
+def query_explorer(
+    verb: explorer.Verb, task: UUID, operation: explorer.Operation
+) -> dict[str, object]:
+    request = json.dumps(
+        {"version": 1, "op": "explorer", "verb": verb, "task": str(task), "operation": operation},
+        separators=(",", ":"),
+    ).encode("ascii")
+    name, sid = _endpoint()
+    response = _exchange(name, sid, 2.0, request, _MAX_FRAME)
+    if response is None:
+        return {"version": 1, "status": "unavailable"}
+    try:
+        reply = json.loads(response)
+    except (ValueError, RecursionError):
+        raise DesktopIpcError("Invalid Explorer helper response.") from None
+    if (
+        not isinstance(reply, dict)
+        or type(reply.get("version")) is not int or reply["version"] != 1
+        or not isinstance(reply.get("status"), str) or reply["status"] not in explorer.STATUSES
+    ):
+        raise DesktopIpcError("Invalid Explorer helper response.")
+    return cast(dict[str, object], reply)

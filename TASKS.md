@@ -701,13 +701,15 @@ their phase with the next free number.
 - notes: Providers are disabled until configured by the host operator. The paired user must approve one provider, one project and explicitly selected UTF-8 files. Fixture runners make no provider calls (ADR-033).
 
 ### P7-08 Execute approved Explorer actions from chat
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P7-05, P7-04
 - goal: Open known locations, choose a supported window, and invoke a verified UI control.
+- files: desktop_helper/__main__.py, desktop_helper/explorer.py, desktop_helper/windows_explorer.py, desktop_helper/ipc.py, desktop_helper/uia.py, desktop_helper/README.md, desktop_helper/tests/test_explorer.py, desktop_helper/tests/test_control_ipc.py, desktop_helper/tests/test_windows_control.py, backend/app/workers/explorer.py, backend/app/agents/orchestrator.py, backend/app/execution/dispatcher.py, backend/app/main.py, backend/app/security/approvals.py, backend/app/security/policy.py, backend/tests/test_chat.py, frontend/src/pages/ChatPage.tsx, frontend/src/pages/ApprovalsPage.tsx, frontend/src/components/task-result.tsx, frontend/src/components/task-result.test.tsx, ARCHITECTURE.md, DECISIONS.md
 - acceptance:
   - Show the exact operation and target before approval. Verify the result and preserve emergency stop and human takeover.
-- verify: `-`
+- verify: `backend/.venv/Scripts/python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error`, backend pytest, Ruff and mypy, and frontend `npm.cmd test; npm.cmd run build`
+- notes: ADR-034 limits the first actions to opening the Downloads known folder and minimizing one verified foreground Downloads window. The helper requires a dedicated host opt-in. Tests use a synthetic Windows window and fixture Explorer discovery.
 
 ### P7-09 Link desktop and project tools into verified workflows
 - status: todo

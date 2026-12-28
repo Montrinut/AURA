@@ -9,8 +9,9 @@ from pathlib import Path
 from threading import Thread
 from time import monotonic, sleep
 from typing import cast
+from uuid import UUID
 
-from desktop_helper import control, ipc, uia
+from desktop_helper import control, explorer, ipc, uia
 
 _HANDOFF_SECONDS = 5.0
 
@@ -47,6 +48,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Identify a focused checkbox after five seconds.",
     )
+    action.add_argument("--explorer", nargs=3, metavar=("VERB", "TASK", "OPERATION"))
     parser.add_argument(
         "--enable-uia",
         action="store_true",
@@ -57,6 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Allow AURA chat to read controls in the open Downloads window.",
     )
+    parser.add_argument("--enable-chat-explorer", action="store_true")
     parser.add_argument(
         "--approve-toggle", type=_window_handle, nargs=2, metavar=("WINDOW", "CHECKBOX")
     )
@@ -72,8 +75,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.allow_checkbox_click_fallback and not args.approve_toggle:
         parser.error("--allow-checkbox-click-fallback requires --approve-toggle.")
+    if args.enable_chat_explorer and (
+        not args.start or args.approve_toggle or args.enable_uia or args.enable_chat_downloads
+    ):
+        parser.error("--enable-chat-explorer requires a dedicated --start.")
     active = False
     controller: control.Controller | None = None
+    explorer_controller: explorer.ExplorerController | None = None
 
     def show_active() -> None:
         nonlocal active
@@ -85,8 +93,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         if args.enable_chat_downloads:
             print("AURA chat can read known Downloads commands.", flush=True)
+        if args.enable_chat_explorer:
+            print("Approved Downloads actions enabled. Ctrl+C or desktop stop revokes control.", flush=True)
 
     try:
+        if args.explorer is not None:
+            verb, raw_id, operation = args.explorer
+            if verb not in explorer.VERBS or operation not in explorer.OPERATIONS:
+                parser.error("Unknown Explorer operation.")
+            try:
+                task = UUID(raw_id)
+            except ValueError:
+                parser.error("Explorer operations require a task ID.")
+            print(json.dumps(ipc.query_explorer(verb, task, operation)))
+            return 0
         if args.status:
             if ipc.query_status():
                 print("AURA Desktop Helper is active.")
@@ -144,6 +164,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                 launch=lambda run: Thread(target=run, daemon=True).start(),
             )
             _serve_control(controller, show_active)
+        elif args.enable_chat_explorer:
+            from desktop_helper import windows_explorer
+
+            local = Path(os.environ.get("LOCALAPPDATA", ""))
+            if not local.is_absolute():
+                raise control.ControlError("The local audit directory is unavailable.")
+            explorer_controller = explorer.ExplorerController(
+                resolve=windows_explorer.resolve,
+                sample=windows_explorer.InputDesktop().sample,
+                execute=windows_explorer.execute,
+                audit=control.audit_sink(local / "AURA" / "desktop-control.jsonl"),
+                launch=lambda run: Thread(target=run, daemon=True).start(),
+            )
+            ipc.serve_status(
+                show_active, operate=explorer_controller.control, explore=explorer_controller.request
+            )
         else:
             ipc.serve_status(
                 show_active,
@@ -158,6 +194,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         if controller is not None:
             controller.command("stop")
+        if explorer_controller is not None:
+            explorer_controller.control("stop")
         if active:
             print("AURA Desktop Helper stopped.", flush=True)
     return 0

@@ -25,6 +25,8 @@ from app.security.paths import UnsafePathError
 from app.security.policy import (
     CLOUD_ACTION,
     CLOUD_WORKERS,
+    EXPLORER_ACTIONS,
+    EXPLORER_WORKER,
     MOCK_ACTION,
     TERMINAL_ACTION,
     TERMINAL_WORKER,
@@ -59,6 +61,7 @@ class ExecutionChecks:
 
     isolated_workspace: bool = False
     checkpoint_created: bool = False
+    verified_desktop_ticket: bool = False
 
 
 def _scope_hash(payload: dict[str, object], expires_at: datetime) -> str:
@@ -165,6 +168,18 @@ def prepare_chat_review_approval(
         or evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL
     ):
         raise ValueError("The chat review scope does not meet the approval policy.")
+    _prepare_task_approval(session, task, scope, now)
+
+
+def prepare_explorer_approval(
+    session: Session, task: Task, scope: ActionScope, now: datetime
+) -> None:
+    if (
+        scope.explorer is None or task.id != scope.task_id or task.project_id is not None
+        or task.requested_worker != EXPLORER_WORKER
+        or evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL
+    ):
+        raise ValueError("The Explorer proposal does not meet the approval policy.")
     _prepare_task_approval(session, task, scope, now)
 
 
@@ -278,6 +293,7 @@ class ApprovalService:
                 or task is None
                 or (scope.tool, scope.action) in {MOCK_ACTION, TERMINAL_ACTION}
                 or scope.chat_review is not None
+                or scope.explorer is not None
                 or (
                     ruling != PolicyDecision.DENY
                     and not _check_paths(session, task, scope)
@@ -334,6 +350,8 @@ class ApprovalService:
                     gated_worker = APPROVAL_MOCK_WORKER
                 elif pair == TERMINAL_ACTION:
                     gated_worker = TERMINAL_WORKER
+                elif pair[0] == EXPLORER_WORKER and isinstance(pair[1], str) and pair[1] in EXPLORER_ACTIONS:
+                    gated_worker = EXPLORER_WORKER
                 worker = approval.scope_json.get("worker")
                 if (
                     pair == CLOUD_ACTION and "chat_review" in approval.scope_json
@@ -417,6 +435,7 @@ class ApprovalService:
                 and pair != MOCK_ACTION
                 and task is not None
                 and (pair != TERMINAL_ACTION or task.requested_worker == TERMINAL_WORKER)
+                and (scope.explorer is None or task.requested_worker == EXPLORER_WORKER)
                 and (
                     scope.chat_review is None
                     or (
@@ -445,7 +464,10 @@ class ApprovalService:
                     approval is not None
                     and approval.task_id == scope.task_id
                     and approval.status == ApprovalStatus.APPROVED
-                    and checks.isolated_workspace
+                    and (
+                        checks.verified_desktop_ticket if scope.explorer is not None
+                        else checks.isolated_workspace
+                    )
                     and (pair not in WRITE_ACTIONS or checks.checkpoint_created)
                     and approval.scope_hash
                     == _scope_hash(scope.payload(), approval.expires_at)

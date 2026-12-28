@@ -31,7 +31,7 @@ function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; o
         if (controller.signal.aborted) return
         setTask(data)
         setFailed(false)
-        const limit = data.requested_worker === 'project_terminal' || isCloudWorker(data.requested_worker)
+        const limit = ['project_terminal', 'explorer'].includes(data.requested_worker) || isCloudWorker(data.requested_worker)
           ? APPROVAL_POLL_LIMIT : POLL_LIMIT
         if (!terminalStates.has(data.state) && attempts < limit) timer = setTimeout(load, POLL_MS)
       }, () => { if (!controller.signal.aborted) setFailed(true) })
@@ -40,7 +40,7 @@ function TaskCard({ api, taskId, onOpenTask }: { api: AuraApi; taskId: string; o
     return () => { controller.abort(); if (timer) clearTimeout(timer) }
   }, [api, taskId])
 
-  const outputs = task && (task.state === 'SUCCEEDED' || task.requested_worker === 'project_terminal')
+  const outputs = task && (task.state === 'SUCCEEDED' || ['project_terminal', 'explorer'].includes(task.requested_worker))
     ? parseToolOutputs(task.result) : []
   const style = task ? stateStyle(task.state) : null
   return <div className="res" aria-live="polite">

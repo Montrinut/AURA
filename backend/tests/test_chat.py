@@ -3,6 +3,7 @@ import json
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
+from threading import Event
 from uuid import UUID, uuid4
 
 import httpx
@@ -25,7 +26,7 @@ from app.security.policy import PolicyDecision
 from app.tools import registry
 from app.tools.downloads_controls import DownloadControl, DownloadsControls
 from app.tools.system_status import SystemStatus
-from app.workers import terminal
+from app.workers import explorer, terminal
 from app.workers.claude import ClaudeWorker
 from app.workers.codex import CodexWorker
 from app.workers.ollama import OllamaClient
@@ -148,6 +149,99 @@ async def conversation(client: httpx.AsyncClient, csrf: dict[str, str]) -> str:
 
 def text_request(message: str, key: str, **options: object) -> dict[str, object]:
     return {"message": message, "idempotency_key": key, **options}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "case,state",
+    [
+        ("open", "SUCCEEDED"),
+        ("minimize", "SUCCEEDED"),
+        ("denied", "DENIED"),
+        ("changed", "FAILED"),
+        ("cancelled", "CANCELLED"),
+        ("unconfirmed", "FAILED"),
+    ],
+)
+async def test_chat_explorer_approval(http, app, monkeypatch, model_calls, case, state):
+    operation = "open_downloads" if case == "open" else "minimize_downloads"
+    window = None if case == "open" else 123
+    started, cancelled, changed = Event(), Event(), Event()
+
+    def helper(verb, task_id, action):
+        assert action == operation
+        if verb == "preview":
+            return "ready", window
+        if verb == "cancel":
+            cancelled.set()
+            return "revoked", window
+        if verb == "run":
+            started.set()
+            result = {
+                "open": "opened",
+                "minimize": "minimized",
+                "cancelled": "running",
+                "unconfirmed": "unconfirmed",
+            }
+            return result[case], window
+        if changed.is_set():
+            return "ready", 999
+        return ("running" if started.is_set() else "ready"), window
+
+    monkeypatch.setattr(explorer, "_helper", helper)
+    headers = await pair(http, app)
+    identifier = await conversation(http, headers)
+    message = "เปิด Downloads" if case == "open" else "ย่อหน้าต่าง Downloads"
+    response = await http.post(
+        f"{URL}/{identifier}/messages",
+        headers=headers,
+        json=text_request(message, "explorer"),
+    )
+    assert response.status_code == 202 and "Downloads" in response.json()["reply"]
+    task_url = f"/api/v1/tasks/{response.json()['task_id']}"
+    assert (await http.get(task_url)).json()["state"] == "WAITING_APPROVAL"
+    (approval,) = (await http.get("/api/v1/approvals")).json()
+    assert approval["scope_json"]["action"] == operation
+    assert approval["scope_json"]["explorer"] == {
+        "location": "Downloads",
+        "window": window,
+    }
+    endpoint = f"/api/v1/approvals/{approval['id']}/decision"
+    assert (
+        await http.post(
+            endpoint,
+            headers=headers,
+            json={
+                "scope_hash": "0" * 64,
+                "decision": "approve",
+            },
+        )
+    ).status_code == 409
+    assert not started.is_set() and not model_calls
+    if case == "changed":
+        changed.set()
+    assert (
+        await http.post(
+            endpoint,
+            headers=headers,
+            json={
+                "scope_hash": approval["scope_hash"],
+                "decision": "deny" if case == "denied" else "approve",
+            },
+        )
+    ).status_code == 200
+    if case == "cancelled":
+        assert await asyncio.to_thread(started.wait, 5)
+        assert (await http.post(f"{task_url}/cancel", headers=headers)).is_success
+    await asyncio.wait_for(http.get(f"{task_url}/events"), timeout=8)
+    detail = (await http.get(task_url)).json()
+    assert detail["state"] == state, detail
+    assert started.is_set() == (case not in {"changed", "denied"})
+    assert cancelled.is_set() == (case == "cancelled")
+    if case == "changed":
+        assert detail["result"]["error_code"] == "explorer_target_changed"
+    if case == "unconfirmed":
+        assert detail["result"]["error_code"] == "explorer_unconfirmed"
 
 
 @pytest.mark.anyio

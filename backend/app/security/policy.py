@@ -28,6 +28,11 @@ class ChatReviewScope:
 
 
 @dataclass(frozen=True)
+class ExplorerScope:
+    window: int | None
+
+
+@dataclass(frozen=True)
 class ActionScope:
     task_id: UUID
     tool: str
@@ -39,6 +44,7 @@ class ActionScope:
     sensitive: bool = False
     terminal: TerminalScope | None = None
     chat_review: ChatReviewScope | None = None
+    explorer: ExplorerScope | None = None
 
     def payload(self) -> dict[str, object]:
         payload: dict[str, object] = {
@@ -64,6 +70,8 @@ class ActionScope:
                 "root": self.chat_review.root,
                 "prompt": self.chat_review.prompt,
             }
+        if self.explorer is not None:
+            payload["explorer"] = {"location": "Downloads", "window": self.explorer.window}
         return payload
 
 
@@ -85,6 +93,8 @@ MAX_REVIEW_FILES = 8
 MOCK_ACTION = ("mock_worker", "run")
 TERMINAL_ACTION = ("project_terminal", "python_syntax")
 TERMINAL_WORKER = "project_terminal"
+EXPLORER_WORKER = "explorer"
+EXPLORER_ACTIONS = frozenset({"open_downloads", "minimize_downloads"})
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -103,6 +113,20 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
 
     pair = (scope.tool, scope.action)
+    if scope.explorer is not None:
+        window = scope.explorer.window
+        if (
+            scope.tool == scope.worker == EXPLORER_WORKER
+            and scope.action in EXPLORER_ACTIONS
+            and scope.project_id is None and not scope.files and not scope.data
+            and scope.terminal is None and scope.chat_review is None
+            and (
+                (scope.action == "open_downloads" and window is None)
+                or (scope.action == "minimize_downloads" and type(window) is int and 0 < window <= 0xFFFFFFFF)
+            )
+        ):
+            return PolicyDecision.REQUIRE_APPROVAL
+        return PolicyDecision.DENY
     if scope.chat_review is not None:
         if (
             pair == CLOUD_ACTION

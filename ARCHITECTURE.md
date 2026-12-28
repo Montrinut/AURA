@@ -511,6 +511,24 @@ Downloads command read when the host enables `--enable-chat-downloads`
     already dispatched action with an unconfirmed outcome. See the
     [desktop helper guide](desktop_helper/README.md).
 
+### Approved Downloads actions
+
+The dedicated `--enable-chat-explorer` helper mode accepts two explicit chat
+requests. Open Downloads targets the Windows Downloads known folder on a
+fixed local drive. Minimize Downloads binds a single visible Explorer
+window and requires that window to be foreground on the host. Chat previews
+the operation and the target before the paired owner approves.
+
+The approval binds a one-shot helper ticket to the task ID and window ID.
+The helper checks the folder, window identity, enabled minimize control, and
+host input before dispatch. Opening is confirmed by Shell window discovery.
+Minimizing is confirmed by the selected window's iconic state after the
+native system command. Native work is asynchronous so the authenticated
+`stop` and `takeover` commands remain available. Once a native action has
+crossed the dispatch boundary a stop may leave the result unconfirmed.
+See the [Windows system command reference](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand)
+and the [desktop helper guide](desktop_helper/README.md).
+
 ## 12. Frontend
 
 React + TypeScript + Vite + Tailwind, built to static files. Screens: Chat,

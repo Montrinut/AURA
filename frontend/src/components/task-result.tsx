@@ -6,6 +6,7 @@ export type ToolOutput =
   | { kind: 'files'; entries: { name: string; directory: boolean }[]; truncated: boolean }
   | { kind: 'downloads'; status: string; controls: { role: string; name: string }[]; truncated: boolean }
   | { kind: 'terminal'; stdout: string; exitCode: number | null; truncated: boolean }
+  | { kind: 'explorer'; status: string }
   | { kind: 'unknown'; tool: string }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -84,6 +85,9 @@ export function parseToolOutputs(result: Record<string, unknown> | null): ToolOu
         exitCode: num(output.exit_code), truncated: output.truncated === true,
       }]
     }
+    if (tool === 'explorer' && typeof output.status === 'string') {
+      return [{ kind: 'explorer', status: output.status }]
+    }
     return [{ kind: 'unknown', tool }]
   })
 }
@@ -100,6 +104,17 @@ function Meter({ label, value, detail }: { label: string; value: number | null; 
 
 export function ToolOutputView({ output }: { output: ToolOutput }) {
   if (output.kind === 'unknown') return <p>งานเสร็จแล้ว แต่ไม่รู้จักรูปแบบผลลัพธ์ ดูรายละเอียดในหน้างาน</p>
+  if (output.kind === 'explorer') {
+    const messages = new Map([
+      ['opened', 'ตรวจยืนยันแล้วว่าเปิด Downloads ใน File Explorer'],
+      ['already_open', 'Downloads เปิดอยู่แล้ว'],
+      ['minimized', 'ตรวจยืนยันแล้วว่าย่อหน้าต่าง Downloads สำเร็จ'],
+      ['target_changed', 'เป้าหมายเปลี่ยนหรือหาไม่พบ ส่งคำขอใหม่เพื่ออนุมัติอีกครั้ง'],
+      ['revoked', 'สิทธิ์ควบคุมถูกยกเลิกก่อนยืนยันผล'],
+      ['unconfirmed', 'ยืนยันผลจากหน้าต่างไม่ได้ ตรวจที่เครื่องโฮสต์ก่อนลองอีกครั้ง'],
+    ])
+    return <p>{messages.get(output.status) ?? 'ดำเนินการกับ File Explorer ไม่สำเร็จ'}</p>
+  }
   if (output.kind === 'terminal') return <div>
     <p>ผลตรวจ syntax Python{output.exitCode !== null && ` · รหัสออก ${output.exitCode}`}</p>
     {output.stdout && <pre>{output.stdout}</pre>}

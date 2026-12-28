@@ -339,6 +339,12 @@ def downloads_commands(
 
 def _downloads_window() -> int | None:
     """Find the one visible Explorer window whose active location is Downloads."""
+    matches = downloads_windows()
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
+def downloads_windows(*, require_complete: bool = False) -> set[int]:
+    """Return visible Explorer windows at the Downloads known folder."""
     import pywintypes  # type: ignore[import-untyped]
     import win32com.client  # type: ignore[import-untyped]
     import win32gui  # type: ignore[import-untyped]
@@ -347,7 +353,10 @@ def _downloads_window() -> int | None:
     downloads = Path(shell.SHGetKnownFolderPath(shell.FOLDERID_Downloads))
     windows = win32com.client.Dispatch("Shell.Application").Windows()
     matches: set[int] = set()
-    for index in range(min(windows.Count, MAX_NODES)):
+    count = int(windows.Count)
+    if require_complete and count > MAX_NODES:
+        raise UiaUnavailable("Too many Explorer windows to verify the target.")
+    for index in range(min(count, MAX_NODES)):
         try:
             item = windows.Item(index)
             handle = int(item.HWND)
@@ -372,8 +381,10 @@ def _downloads_window() -> int | None:
             TypeError,
             ValueError,
         ):
+            if require_complete:
+                raise UiaUnavailable("An Explorer window could not be verified.") from None
             continue
-    return next(iter(matches)) if len(matches) == 1 else None
+    return matches
 
 
 class WindowsProvider:

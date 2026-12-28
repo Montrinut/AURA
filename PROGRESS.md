@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 7
-Next task: P7-08
+Next task: P7-09
 
 ## Status summary
 
@@ -56,6 +56,7 @@ Next task: P7-08
 - The PWA has the approved visual redesign: self-hosted Thai and Latin fonts, floating glass shell with a sliding menu lens, desktop sidebar and split task view, grouped task states with icons, unknown values as striped placeholders, and two-step dialogs for approvals and emergency stop (P4-09).
 - Paired chat can preview and approve a project-scoped Terminal syntax check. The Windows worker runs on a verified copy and sends bounded diagnostics back to chat (P7-06).
 - Paired chat can request an approved read-only review from an independently configured Codex or Claude Code CLI, using exact text inputs and showing the answer or provider failure (P7-07).
+- Paired chat can approve opening Downloads or minimizing its uniquely identified foreground Explorer window through the opt-in Desktop Helper (P7-08).
 
 ## Known limitations / open questions
 
@@ -67,6 +68,13 @@ Next task: P7-08
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-28 — codex — P7-08
+- Changed: Pushed P7-07 to GitHub `main` at `b6dd95b` and verified the remote commit. Added the exact action and target approval, one-shot Explorer IPC ticket, native verification and localized chat result for opening or minimizing Downloads (ADR-034).
+- Tests: Backend `python -m pytest -q -ra --tb=short -W error` passed 647 and skipped 2. Desktop Helper `python -m pytest desktop_helper/tests -q -ra --tb=short -W error` passed 69 and skipped the optional Thai OCR fixture. Backend Ruff and mypy and Ruff for changed helper files passed. Frontend `npm.cmd test` passed 32 and `npm.cmd run build` passed.
+- Verification: Real Windows named-pipe tests passed outside the Codex sandbox. The native minimize check used a synthetic Windows window. Launch and Shell discovery for opening Downloads used fixtures. Emergency stop, human input, changed target, expiry, denial, and cancellation were covered. Live actions against the owner's Explorer and Playwright were not run.
+- Devboard: `python tools/devboard/devboard.py --check` reported 57 of 58 tasks done with no warnings.
+- Next: P7-09 after owner approval. P7-08 commit pending owner approval.
 
 ### 2026-12-28 — codex — P7-07
 - Changed: Pushed P7-06 to GitHub `main` at `c0c7942` and verified the remote commit. Added provider and project selection, explicit file lists, expiring per-task approval, digest-verified stdin delivery over the cloud lease, and bounded CLI results in chat (ADR-033).

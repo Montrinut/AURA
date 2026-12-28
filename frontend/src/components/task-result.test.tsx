@@ -11,6 +11,13 @@ const status = {
 }
 
 describe('task result view', () => {
+  it('distinguishes a verified Explorer action from an unconfirmed result', () => {
+    const render = (status: string) => renderToStaticMarkup(<ToolOutputView output={parseToolOutputs({
+      details: { steps: [{ tool: 'explorer', output: { status } }] },
+    })[0]!} />)
+    expect(render('minimized')).toContain('ย่อหน้าต่าง Downloads สำเร็จ')
+    expect(render('unconfirmed')).toContain('ยืนยันผลจากหน้าต่างไม่ได้')
+  })
   it('shows the selected CLI result as text and localizes provider failures', () => {
     const answer = renderToStaticMarkup(<CloudReviewResult worker="codex" result={{
       status: 'succeeded', details: { answer: '<img src=x onerror=alert(1)>' },

@@ -15,6 +15,7 @@ const scopeLabels: Record<string, string> = {
   path: 'พาธ', project: 'โปรเจกต์', project_id: 'โปรเจกต์', workspace: 'เวิร์กสเปซ', task: 'งาน',
   goal: 'เป้าหมาย', mock: 'จำลอง', terminal: 'คำสั่ง Terminal และเวิร์กสเปซ',
   chat_review: 'โครงการและข้อความที่จะส่งให้ผู้ให้บริการ',
+  explorer: 'โฟลเดอร์และหน้าต่าง File Explorer',
 }
 
 function scopeValue(value: unknown): ReactNode {
@@ -25,6 +26,12 @@ function scopeValue(value: unknown): ReactNode {
     return value.length ? value.map(String).join(', ') : 'ว่าง'
   }
   return <span className="mono">{JSON.stringify(value)}</span>
+}
+
+function explorerAction(value: unknown): ReactNode {
+  if (value === 'open_downloads') return 'เปิด Downloads'
+  if (value === 'minimize_downloads') return 'ย่อหน้าต่าง Downloads'
+  return scopeValue(value)
 }
 
 export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
@@ -58,7 +65,10 @@ export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
         <h3>ขอบเขตที่ขออนุมัติ</h3>
         <dl className="scope">
           {Object.entries(approval.scope_json).map(([key, value]) => <div key={key}>
-            <dt>{scopeLabels[key] ?? key}</dt><dd>{scopeValue(value)}</dd>
+            <dt>{scopeLabels[key] ?? key}</dt><dd>{
+              key === 'action' && approval.scope_json.tool === 'explorer'
+                ? explorerAction(value) : scopeValue(value)
+            }</dd>
           </div>)}
         </dl>
         <details open><summary>JSON ขอบเขตแบบเต็ม</summary>

@@ -152,6 +152,29 @@ rules:
   sent.
 
 The host or a script can use `python -m desktop_helper --control state|stop`.
+
+## Approved Explorer actions from chat
+
+Start a dedicated helper from the repository root in the host's interactive
+console:
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m desktop_helper --start --enable-chat-explorer
+```
+
+- Send `เปิด Downloads` or `open Downloads` to preview opening the local
+  Windows Downloads known folder. The result also covers a folder that is
+  already open.
+- Send `ย่อหน้าต่าง Downloads` or `minimize Downloads` with one visible
+  Downloads window. The preview identifies the selected window. Leave that
+  window in front on the host while approving from a paired device.
+- Approve the displayed operation and target in Tasks. An expired ticket,
+  changed window, lost foreground or human input before dispatch prevents
+  the operation.
+- Use the Settings emergency stop, `--control stop`, `--control takeover`
+  or Ctrl+C to revoke control. If a native action was dispatched but its
+  result is unconfirmed, check the host before retrying. Restart the
+  dedicated helper to enable actions after takeover or stop.
 A paired phone can call `POST /api/v1/desktop/stop` (Settings, "หยุดการควบคุมฉุกเฉิน");
 this exposes stop only, with no action or approval endpoint.
 

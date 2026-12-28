@@ -1,6 +1,7 @@
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
 
@@ -95,6 +96,34 @@ def _checked(handle: int) -> bool:
     return (
         win32gui.SendMessage(handle, win32con.BM_GETCHECK, 0, 0) == win32con.BST_CHECKED
     )
+
+
+def test_explorer_native_minimize_changes_only_the_synthetic_window(fixture):
+    import win32gui
+
+    from desktop_helper import explorer, windows_explorer
+
+    pid, created = windows_explorer._identity(fixture.host)
+    target = explorer.Target("minimize_downloads", Path("C:/Downloads"), fixture.host, pid, created)
+    intent = []
+    assert not win32gui.IsIconic(fixture.host)
+    assert windows_explorer.execute(target, lambda: intent.append(True)) == "minimized"
+    assert intent == [True] and win32gui.IsIconic(fixture.host)
+
+
+def test_explorer_open_requires_verified_downloads_after_launch(monkeypatch, tmp_path):
+    from desktop_helper import explorer, windows_explorer
+
+    windows = iter((set(), {123}))
+    calls = []
+    monkeypatch.setattr(windows_explorer, "_folder", lambda: tmp_path)
+    monkeypatch.setattr(windows_explorer, "downloads_windows", lambda **kwargs: next(windows))
+    monkeypatch.setattr(windows_explorer.subprocess, "Popen", lambda args, **kwargs: calls.append(args))
+    target = explorer.Target("open_downloads", tmp_path)
+    assert windows_explorer.execute(target, lambda: calls.append("approved")) == "opened"
+    assert calls[0] == "approved"
+    executable, folder = calls[1]
+    assert Path(executable).name == "explorer.exe" and folder == str(tmp_path)
 
 
 def test_only_an_automatic_checkbox_in_the_approved_window_is_accepted(fixture):

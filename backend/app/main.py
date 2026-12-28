@@ -37,6 +37,7 @@ from app.workers.base import Worker
 from app.workers.chat_review import ChatReviewWorkspace
 from app.workers.claude import ClaudeWorker
 from app.workers.codex import CodexWorker
+from app.workers.explorer import ExplorerWorker
 from app.workers.local_tools import LocalToolWorker
 from app.workers.mock import MockWorker
 from app.workers.ollama import OllamaClient
@@ -119,6 +120,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                     queue, MockWorker(), local_tools=LocalToolWorker(engine, tools),
                     project_terminal=ProjectTerminalWorker(engine, startup_settings.data_dir, approvals),
                     cloud_workers=cloud_workers,
+                    explorer=ExplorerWorker(engine, approvals),
                 )
                 application.state.dispatcher = dispatcher
                 dispatch_task = asyncio.create_task(
