@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 8
-Next task: P8-01
+Next task: P8-02
 
 ## Status summary
 
@@ -71,6 +71,23 @@ Next task: P8-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-30 — codex — P8-01 Windows acceptance
+- Changed: The owner replaced the physical iPhone acceptance test with Windows verification. The paired FastAPI test now uses the real stop subprocess and Windows named pipe, the Explorer controller, and a disposable native Win32 window.
+- Result: With stop paused before dispatch, no minimize message was sent and the window stayed unminimized. With stop received after the native message but before verification, the API returned `stopped_unconfirmed`, the Helper latched `HUMAN`, and both running the same ticket again and requesting a fresh preview were refused. Releasing verification confirmed the first minimize and the fixture observed exactly one native message.
+- Tests: From `backend`, `.venv\Scripts\python.exe -m pytest tests/test_desktop_api.py -q -ra --tb=short -W error` passed 17 tests. Backend Ruff and mypy passed. `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error` passed 69 tests with 1 skip for optional Thai OCR data.
+- Tests: The full backend `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` run passed 655 with 2 skips for Windows symbolic-link privilege and opt-in live Ollama.
+- Scope: The paired HTTP exchange ran in-process on Windows. No phone, Tailnet, or local HTTP listener was used in this acceptance run.
+- Devboard: Phase 0–7 58/58, Version 2 2/13, with no blocked tasks or parser warnings.
+- Next: P8-02, official MCP Python client integration.
+
+### 2026-12-30 — codex — P8-01
+- Changed: Pushed P8-00 to GitHub `main` at `a8d1ebd` and verified the remote commit. Added two paired API integration tests that run the real stop client over the Windows named pipe to a fixture Desktop Helper controller.
+- Tests: From `backend`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 655 tests and skipped 2 (Windows symbolic-link privilege and opt-in live Ollama). `.venv\Scripts\ruff.exe check .` and `.venv\Scripts\mypy.exe app` passed.
+- Tests: `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error` passed 69 tests and skipped 1 (optional Thai OCR data). From `frontend`, `npm.cmd run build` passed and `.\node_modules\.bin\playwright.cmd test --project=iphone-size` passed 5 PWA regressions with an isolated loopback fixture.
+- Result: Stop before dispatch revoked ownership and prevented the fixture action. Stop after fixture dispatch latched `HUMAN`, returned `stopped_unconfirmed`, and refused another run and a fresh preview. The action callback was simulated. The Desktop Helper suite separately exercised a disposable native window.
+- Devboard: Phase 0–7 remains 58/58. Version 2 has 1/13 complete. P8-01 is blocked pending the owner-assisted physical iPhone check. Tailscale Serve was not started for this run.
+- Next: Resume P8-01 when the owner can press Emergency Stop from the physical iPhone. Use a disposable Windows fixture, observe the in-flight response and verify that the next action is refused.
 
 ### 2026-12-30 — codex — P8-00
 - Changed: Audited the Phase 0–7 source and documentation, mapped Version 2 U00–U12 into `TASKS.md`, and split the Devboard summary and validation output by roadmap scope.

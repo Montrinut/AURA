@@ -737,15 +737,15 @@ their phase with the next free number.
 - notes: Version 2 U00. See the P8-00 session in PROGRESS.md for automated results and historical live evidence. No new runtime integration was required by this task.
 
 ### P8-01 Verify emergency stop and desktop ownership
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P8-00, P7-04
-- goal: Exercise stop and takeover with a disposable Windows window and a paired iPhone.
-- files: desktop_helper/control.py, desktop_helper/ipc.py, backend/app/api/desktop.py, desktop_helper/tests/
+- goal: Exercise stop and takeover with a disposable native Windows window through the paired API.
+- files: backend/tests/test_desktop_api.py, desktop_helper/tests/, PROGRESS.md
 - acceptance:
   - Verify that stop blocks subsequent input while a live helper action is in flight, and report ambiguous effects.
-- verify: Desktop Helper and backend regressions plus a physical iPhone and disposable Windows fixture.
-- notes: Version 2 U01.
+- verify: Desktop Helper and backend regressions, including paired API stop against a disposable native Windows window.
+- notes: Version 2 U01. The owner approved Windows verification in place of the physical iPhone test. The real stop client and named pipe blocked later actions and reported the outstanding result while the first native minimize was awaiting verification.
 
 ### P8-02 Integrate the official MCP Python client
 - status: todo
