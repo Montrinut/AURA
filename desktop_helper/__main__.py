@@ -64,6 +64,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--approve-toggle", type=_window_handle, nargs=2, metavar=("WINDOW", "CHECKBOX")
     )
     parser.add_argument("--allow-checkbox-click-fallback", action="store_true")
+    parser.add_argument(
+        "--windows-mcp-runtime", type=Path,
+        help="Verify the synthetic checkbox with the isolated Windows-MCP Python before handoff.",
+    )
     args = parser.parse_args(argv)
     if (args.enable_uia or args.enable_chat_downloads) and not args.start:
         parser.error("--enable-uia and --enable-chat-downloads require --start.")
@@ -75,6 +79,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.allow_checkbox_click_fallback and not args.approve_toggle:
         parser.error("--allow-checkbox-click-fallback requires --approve-toggle.")
+    if args.windows_mcp_runtime is not None and not args.approve_toggle:
+        parser.error("--windows-mcp-runtime requires --approve-toggle.")
     if args.enable_chat_explorer and (
         not args.start or args.approve_toggle or args.enable_uia or args.enable_chat_downloads
     ):
@@ -152,6 +158,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
 
             native = WindowsControl(*args.approve_toggle)
+            if args.windows_mcp_runtime is not None:
+                from asyncio import run
+
+                from desktop_helper.windows_mcp import observe_checkbox
+
+                run(observe_checkbox(args.windows_mcp_runtime, native.target))
+                print("Windows-MCP verified the fixture checkbox.", flush=True)
             local = Path(os.environ.get("LOCALAPPDATA", ""))
             if not local.is_absolute():
                 raise control.ControlError("The local audit directory is unavailable.")

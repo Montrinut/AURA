@@ -261,3 +261,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The first MCP integration needs an end-to-end SDK and approval boundary test before production adapters are registered.
 - Decision: Use a local stdio session per operation and opt in explicitly to a bundled fixture. Recognize only the fixed, versioned fixture capability with exact input and output schema matching. Bind the typed arguments to a one-use AURA approval digest and recheck the active lease immediately before sending the call. Allow only a fixed fixture value and return only the validated structured result.
 - Consequences: Discovery and health reveal a readiness status. The fixture uses a fixed interpreter and module with no project or provider context. Production adapters require their own typed contracts, trusted launch configuration, policy rules and tests.
+
+## ADR-038: Bind Windows-MCP fixture observation to a native checkbox
+- Status: accepted
+- Date: 2026-12-30
+- Context: Windows-MCP 0.9.1 requires Python 3.14. Its stock tree snapshot enumerates desktop windows, and its general input tools do not share AURA's one-shot control lease.
+- Decision: Run a narrow MCP reader in an isolated Python 3.14 runtime using the pinned Windows-MCP UIA handle lookup. Bind the fixture window and checkbox to their native identities. Expose only a fixed structured observation. Keep input on the existing Desktop Helper controller and require its explicit host handoff, foreground ownership, audit and postcondition check.
+- Consequences: The fixture reader carries no general desktop tool catalog, screenshot, or coordinate input. Production Desktop Helper and Downloads paths can run with the reader absent.

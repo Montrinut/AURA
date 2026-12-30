@@ -153,6 +153,27 @@ rules:
 
 The host or a script can use `python -m desktop_helper --control state|stop`.
 
+### Windows-MCP fixture observation
+
+Use an isolated Windows virtual environment with Python 3.14 and
+`windows-mcp==0.9.1`. Keep the AURA backend on Python 3.12. To exercise the
+disposable Win32 fixture from the repository root:
+
+```powershell
+$env:AURA_TEST_WINDOWS_MCP_PYTHON = 'C:\path\to\isolated\Scripts\python.exe'
+.\backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests/test_windows_control.py -q
+```
+
+To preflight the synthetic checkbox in an interactive host run, add
+`--windows-mcp-runtime <absolute python.exe>` to
+`--start --approve-toggle <WINDOW> <CHECKBOX>`. The observer requires the
+`AURA synthetic control` fixture window and its `AURA fixture checkbox`
+with matching window, control, process and creation identity. It returns
+the two-state checkbox value through a one-tool stdio session. Once the
+preflight passes, AURA still requires the normal foreground handoff before
+granting one native toggle. The console stop and paired emergency stop use
+the same Desktop Helper controller.
+
 ## Approved Explorer actions from chat
 
 Start a dedicated helper from the repository root in the host's interactive

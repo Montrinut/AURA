@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 8
-Next task: P8-03
+Next task: P8-04
 
 ## Status summary
 
@@ -71,6 +71,15 @@ Next task: P8-03
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-30 — codex — P8-03
+- Changed: Pushed P8-02 to GitHub `main` at `66b1a98` and verified the remote commit. Added an optional `--windows-mcp-runtime` preflight for the dedicated host checkbox handoff. ADR-038 records the handle-specific UIA adapter and native input boundary.
+- Runtime: Owner-approved uv 0.14.0 installed Python 3.14.11, Windows-MCP 0.9.1, and its dependencies in an isolated temporary runtime with process-local install paths. `uv pip check` passed. The backend remains on Python 3.12.
+- Tests: With `AURA_TEST_WINDOWS_MCP_PYTHON` set to the isolated interpreter, `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error` passed 76 tests with 1 skip for optional Thai OCR data. The fixture started real stdio subprocesses, used upstream UIA to observe the native checkbox before and after one native toggle, and verified subprocess teardown. Fixture focus was controlled in the input tests. Ownership, stop, expired lease, stale geometry, stale identity, and unrelated HWND cases were checked.
+- Scope: The optional reader was exercised against a disposable Win32 fixture. The stock Windows-MCP tool server and its general input tools were outside the runtime test. Host input still uses the existing one-shot Desktop Helper controller.
+- Regression: From `backend`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 674 tests and skipped 2 for Windows symbolic-link privilege and opt-in live Ollama. Backend and Desktop Helper Ruff, backend mypy, pip check and `git diff --check` passed. The Desktop Helper rerun also verified that CLI preflight leaves ownership at `NONE` before handoff.
+- Devboard: Phase 0–7 remains 58/58 and Version 2 is 4/13. The check reported no parser warnings.
+- Next: P8-04, scoped Playwright MCP adapter.
 
 ### 2026-12-30 — codex — P8-02
 - Changed: Pushed P8-01 at `db34c7b` and verified GitHub `main`. Added the official MCP SDK stdio client, disabled-by-default synthetic echo, exact approval scope, strict fixture schema/result validation, and an opt-in doctor probe (ADR-037).

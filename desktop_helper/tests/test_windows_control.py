@@ -1,6 +1,9 @@
+import asyncio
+import io
+import os
 import sys
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
@@ -217,3 +220,120 @@ def test_unchanged_checkbox_is_not_reported_as_confirmed(fixture, monkeypatch):
     monkeypatch.setattr(native, "_checkbox_message", lambda message: 0)
     with pytest.raises(control.ControlError, match="could not be confirmed"):
         native.execute(lambda mechanism: None, False)
+
+
+@pytest.mark.parametrize("interruption", [None, "stop", "takeover", "expired", "stale"])
+def test_scoped_fixture_input_stays_with_the_native_controller(fixture, monkeypatch, interruption):
+    from desktop_helper.windows_control import WindowsControl
+
+    native = WindowsControl(fixture.host, fixture.checkbox)
+
+    class SyntheticFocus(uia.WindowsProvider):
+        def focused(self):
+            return self.from_handle(fixture.checkbox)
+
+    monkeypatch.setattr(uia, "WindowsProvider", SyntheticFocus)
+    focus = control.Focus(0, (0, 0, 250, 150))
+    now = 1.0
+    records = []
+    controller = control.Controller(
+        native.target,
+        allow_click=False,
+        sample=lambda: focus,
+        action=native.execute,
+        audit=records.append,
+        launch=lambda run: run(),
+        clock=lambda: now,
+    )
+    assert controller.command("toggle")["accepted"] is False
+    assert controller.arm()
+    if interruption in ("stop", "takeover"):
+        controller.command(interruption)
+    elif interruption == "expired":
+        now += control.LEASE_SECONDS
+    elif interruption == "stale":
+        focus = replace(focus, geometry=(10, 0, 260, 150))
+    assert controller.command("toggle")["accepted"] is (interruption is None)
+    assert _checked(fixture.checkbox) is (interruption is None)
+    assert controller.command("toggle")["accepted"] is False
+    assert sum(event["event"] == "dispatch" for event in records) == int(interruption is None)
+
+
+def test_windows_mcp_rejects_stale_or_unrelated_fixture_before_launch(fixture):
+    from desktop_helper.windows_control import WindowsControl
+    from desktop_helper.windows_mcp import observe_checkbox
+
+    target = WindowsControl(fixture.host, fixture.checkbox).target
+    for stale in (
+        replace(target, created="stale"),
+        replace(target, checkbox=fixture.push_button),
+        replace(target, window=fixture.push_button),
+    ):
+        with pytest.raises(control.ControlError, match="fixture target"):
+            asyncio.run(observe_checkbox(Path("missing-python.exe"), stale))
+
+
+def test_isolated_windows_mcp_observes_only_the_fixture(fixture, monkeypatch, tmp_path):
+    import psutil
+    from mcp.client import stdio
+
+    from desktop_helper import __main__ as helper
+    from desktop_helper.windows_control import WindowsControl
+    from desktop_helper.windows_mcp import observe_checkbox
+
+    configured = os.environ.get("AURA_TEST_WINDOWS_MCP_PYTHON")
+    if not configured:
+        pytest.skip("Set AURA_TEST_WINDOWS_MCP_PYTHON to the pinned Python 3.14 runtime")
+    runtime = Path(configured)
+    native = WindowsControl(fixture.host, fixture.checkbox)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    children: list[int] = []
+    start_process = stdio._create_platform_compatible_process
+
+    async def record_process(*args, **kwargs):
+        process = await start_process(*args, **kwargs)
+        children.append(process.pid)
+        return process
+
+    monkeypatch.setattr(stdio, "_create_platform_compatible_process", record_process)
+
+    class SyntheticFocus(uia.WindowsProvider):
+        def focused(self):
+            return self.from_handle(fixture.checkbox)
+
+    monkeypatch.setattr(uia, "WindowsProvider", SyntheticFocus)
+    before = asyncio.run(observe_checkbox(runtime, native.target))
+    assert before.checked is False and not _checked(fixture.checkbox)
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    preflight_owners = []
+    with monkeypatch.context() as console:
+        console.setattr(sys, "stdin", Terminal())
+        console.setattr(sys, "stdout", Terminal())
+        console.setattr(helper.ipc, "in_interactive_session", lambda: True)
+        console.setattr(
+            helper, "_serve_control",
+            lambda controller, _: preflight_owners.append(controller.command("state")["owner"]),
+        )
+        assert helper.main([
+            "--start", "--approve-toggle", str(fixture.host), str(fixture.checkbox),
+            "--windows-mcp-runtime", str(runtime),
+        ]) == 0
+    assert preflight_owners == ["NONE"] and not _checked(fixture.checkbox)
+    controller = control.Controller(
+        native.target,
+        allow_click=False,
+        sample=lambda: control.Focus(0, (0, 0, 250, 150)),
+        action=native.execute,
+        audit=lambda event: None,
+        launch=lambda run: run(),
+    )
+    assert controller.arm()
+    assert controller.command("toggle")["accepted"] is True
+    after = asyncio.run(observe_checkbox(runtime, native.target))
+    assert after.checked is True and _checked(fixture.checkbox)
+    assert controller.command("toggle")["accepted"] is False
+    assert len(children) == 3 and not any(psutil.pid_exists(pid) for pid in children)

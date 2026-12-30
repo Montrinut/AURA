@@ -609,7 +609,7 @@ Playwright 1.66.1 lockfile. MCP adoption candidates, pending compatibility testi
 | Candidate | Upstream release observed | License | Adoption gate |
 | --- | --- | --- | --- |
 | [Official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [v2.4.1](https://github.com/modelcontextprotocol/python-sdk/releases/tag/v2.4.1) | MIT | Declares Python >=3.11. P8-02 pins it for the Windows Python 3.12 stdio fixture. |
-| [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | [v0.9.1](https://github.com/CursorTouch/Windows-MCP/releases/tag/v0.9.1) | MIT | Declares Python >=3.14. Evaluate an isolated server runtime and verify its schemas, interactive fixture and stop boundary in P8-03. |
+| [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | [v0.9.1](https://github.com/CursorTouch/Windows-MCP/releases/tag/v0.9.1) | MIT | Declares Python >=3.14. P8-03 uses its handle-specific UIA lookup in a separate runtime. |
 | [Microsoft Playwright MCP](https://github.com/microsoft/playwright-mcp) | [v0.0.88](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.88) | Apache-2.0 | Review actual schemas and verify isolated profiles, target restrictions and browser lifecycle in P8-04. |
 | [Pydantic AI](https://pydantic.dev/docs/ai/overview/) | Conditional evaluation | | P9-01 first measures the existing Pydantic planner. |
 
@@ -632,3 +632,19 @@ The client accepts only the matching structured echo. It closes each session
 after use, on failure or timeout, and on cancellation. The transport is used
 only with the trusted bundled fixture and test servers. External adapters
 need a separate reviewed transport budget for untrusted wire data.
+
+### Scoped Windows-MCP observation
+
+P8-03 uses Windows-MCP 0.9.1 on Python 3.14 alongside AURA's Python 3.12
+runtime. The optional Desktop Helper preflight binds one disposable native
+fixture checkbox to its HWND, parent window, PID and process creation time.
+The observer rechecks that identity and returns a typed boolean via its fixed
+stdio capability. The [stock Snapshot UI tree](https://github.com/CursorTouch/Windows-MCP/blob/v0.9.1/src/windows_mcp/tools/_snapshot_helpers.py)
+includes information about other desktop windows, so the wrapper directly
+uses the upstream `ControlFromHandle`/ToggleState UIA APIs for the approved
+fixture.
+
+Input follows the existing host-approved checkbox controller. The observer
+does not grant a lease. Foreground ownership, target revalidation, pre-input
+audit, emergency stop and native postconditions remain in charge of the
+single toggle. See ADR-038.

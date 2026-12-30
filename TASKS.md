@@ -759,15 +759,15 @@ their phase with the next free number.
 - notes: Version 2 U02 and ADR-037. Pin the official MCP Python SDK at 2.4.1 for stdio and session lifecycle. Declare AnyIO for the bounded cancellation scope used by the transport. Production tool adapters are separate tasks.
 
 ### P8-03 Add a scoped Windows-MCP adapter
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P8-01, P8-02, P7-08
 - goal: Add typed observation and approved input for a disposable Windows fixture.
-- files: desktop_helper/, backend/app/tools/, backend/tests/
+- files: desktop_helper/windows_mcp.py, desktop_helper/__main__.py, desktop_helper/tests/test_windows_control.py, desktop_helper/README.md, ARCHITECTURE.md, DECISIONS.md, PROGRESS.md
 - acceptance:
   - Verify explicit target, current desktop ownership and stale-target rejection before input. Keep the existing helper path available.
-- verify: Windows fixture and ownership regression tests.
-- notes: Version 2 U03.
+- verify: Desktop Helper pytest with `AURA_TEST_WINDOWS_MCP_PYTHON` set to the isolated runtime, backend pytest, Ruff, mypy and Devboard `--check`.
+- notes: Version 2 U03 and ADR-038. Windows-MCP 0.9.1 supplies handle-scoped UIA in a separate Python 3.14 runtime. The fixed read-only MCP capability is limited to the synthetic fixture. The existing native Helper handles the approved toggle.
 
 ### P8-04 Add a scoped Playwright MCP adapter
 - status: todo
