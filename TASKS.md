@@ -721,3 +721,164 @@ their phase with the next free number.
   - Each action has a declared scope. Save a reusable skill only after verification and ask for approval before external effects.
 - verify: Backend pytest, Ruff and mypy, frontend `npm.cmd test; npm.cmd run build`, and an offline Windows Edge smoke through the browser worker.
 - notes: ADR-035 implements a fixed project root check, an offline AURA pairing-screen check, and an approval-gated Downloads open. The helper must be opted in and the frontend built. Successful verified runs enable replay with a fresh approval.
+
+
+## Phase 8 — MCP integration
+
+### P8-00 Reconcile the completion baseline and Devboard
+- status: done
+- owner: codex
+- depends_on: -
+- goal: Map reusable modules, rerun baseline checks, and display both roadmap scopes.
+- files: tools/devboard/devboard.py, tools/devboard/index.html, tools/devboard/test_devboard.py, ARCHITECTURE.md, DECISIONS.md, PROGRESS.md, AGENTS.md
+- acceptance:
+  - Show the original 58 completed tasks and all 13 Version 2 items separately, with reproducible test evidence and live gaps.
+- verify: Backend pytest, Ruff and mypy, Desktop Helper pytest, frontend Vitest and build, doctor, routing replay, Devboard `--check` and pytest, and offline Edge rendering.
+- notes: Version 2 U00. See the P8-00 session in PROGRESS.md for automated results and historical live evidence. No new runtime integration was required by this task.
+
+### P8-01 Verify emergency stop and desktop ownership
+- status: todo
+- owner: -
+- depends_on: P8-00, P7-04
+- goal: Exercise stop and takeover with a disposable Windows window and a paired iPhone.
+- files: desktop_helper/control.py, desktop_helper/ipc.py, backend/app/api/desktop.py, desktop_helper/tests/
+- acceptance:
+  - Verify that stop blocks subsequent input while a live helper action is in flight, and report ambiguous effects.
+- verify: Desktop Helper and backend regressions plus a physical iPhone and disposable Windows fixture.
+- notes: Version 2 U01.
+
+### P8-02 Integrate the official MCP Python client
+- status: todo
+- owner: -
+- depends_on: P8-00, P2-03, P1-09
+- goal: Integrate SDK sessions, health checks, schema filtering and the existing approval boundary.
+- files: backend/app/tools/, backend/app/config.py, backend/app/security/policy.py, scripts/doctor.ps1, backend/tests/
+- acceptance:
+  - Exercise disabled settings, bounded calls, expiry, cancellation, unsafe schemas, output validation and teardown against a fake MCP server.
+- verify: Backend tests using a fake MCP server, Ruff, mypy and doctor.
+- notes: Version 2 U02.
+
+### P8-03 Add a scoped Windows-MCP adapter
+- status: todo
+- owner: -
+- depends_on: P8-01, P8-02, P7-08
+- goal: Add typed observation and approved input for a disposable Windows fixture.
+- files: desktop_helper/, backend/app/tools/, backend/tests/
+- acceptance:
+  - Verify explicit target, current desktop ownership and stale-target rejection before input. Keep the existing helper path available.
+- verify: Windows fixture and ownership regression tests.
+- notes: Version 2 U03.
+
+### P8-04 Add a scoped Playwright MCP adapter
+- status: todo
+- owner: -
+- depends_on: P8-02, P7-09
+- goal: Integrate Playwright MCP for authorized browser targets and disposable sessions.
+- files: backend/app/workers/, backend/app/tools/, frontend/e2e/
+- acceptance:
+  - Verify local fixtures, navigation boundaries, explicit external authorization and teardown.
+- verify: Local Playwright fixtures and browser policy tests.
+- notes: Version 2 U04.
+
+
+## Phase 9 — Natural-language planning
+
+### P9-01 Plan scoped tool actions from Thai and English
+- status: todo
+- owner: -
+- depends_on: P8-00, P8-02, P2-08
+- goal: Extend existing intent and plan validation to handle natural tool requests.
+- files: backend/app/agents/, backend/app/schemas/plan.py, backend/tests/, evals/datasets/
+- acceptance:
+  - Keep legacy commands and measure paraphrases and follow-ups with small local models. Evaluate Pydantic AI only if justified.
+- verify: Backend planner tests and routing fixtures with an opt-in local model run.
+- notes: Version 2 U05.
+
+
+## Phase 10 — Dynamic workflows
+
+### P10-01 Execute validated workflow graphs
+- status: todo
+- owner: -
+- depends_on: P9-01, P8-03, P8-04, P7-09
+- goal: Extend the current dispatcher and PWA to show and execute bounded workflow steps.
+- files: backend/app/workers/workflow.py, backend/app/execution/, frontend/src/pages/, frontend/e2e/
+- acceptance:
+  - Verify authorization, cancellation, step dependencies, evidence and safe stop after failure.
+- verify: Backend workflow tests and PWA E2E.
+- notes: Version 2 U06.
+
+
+## Phase 11 — Scoped coding workers
+
+### P11-01 Add isolated CLI editing modes
+- status: todo
+- owner: -
+- depends_on: P8-00, P7-07, P6-02
+- goal: Add approved edits to isolated workspaces using existing CLI adapters.
+- files: backend/app/workers/, backend/app/execution/workspace.py, backend/tests/
+- acceptance:
+  - Prove read-only compatibility and provide fixture evidence that edits cannot reach the original project.
+- verify: Backend CLI adapter fixtures and workspace isolation tests.
+- notes: Version 2 U07.
+
+### P11-02 Expose reviewed diffs, tests, apply and rollback
+- status: todo
+- owner: -
+- depends_on: P11-01, P6-02
+- goal: Expose existing coding safety primitives through the paired API and PWA.
+- files: backend/app/api/, backend/app/execution/checkpoints.py, frontend/src/pages/, frontend/e2e/
+- acceptance:
+  - Verify separate approval for exact diff application and scoped rollback, including drift and test failures.
+- verify: Backend checkpoint tests and PWA E2E.
+- notes: Version 2 U08.
+
+### P11-03 Coordinate scoped coding workers
+- status: todo
+- owner: -
+- depends_on: P10-01, P11-02, P6-01
+- goal: Reuse separate provider scopes in one verified workflow.
+- files: backend/app/workers/, backend/app/routing/, backend/tests/
+- acceptance:
+  - Use synthetic evidence to verify provider boundaries, failures and approvals across roles.
+- verify: Backend multi-worker integration fixtures.
+- notes: Version 2 U09.
+
+
+## Phase 12 — Resource-aware routing
+
+### P12-01 Route work using resource and policy constraints
+- status: todo
+- owner: -
+- depends_on: P9-01, P5-01, P5-02
+- goal: Use measured local capacity and existing worker signals to pick eligible workers.
+- files: backend/app/monitoring/, backend/app/routing/, frontend/src/pages/, backend/tests/
+- acceptance:
+  - Show route reasons and test permission, privacy, resource, availability and explicit worker choice constraints.
+- verify: Router and monitor tests and frontend tests.
+- notes: Version 2 U10.
+
+### P12-02 Benchmark the adaptive router
+- status: todo
+- owner: -
+- depends_on: P12-01, P5-03
+- goal: Compare routing quality, time and resource use against reproducible baselines.
+- files: evals/, backend/app/routing/, backend/tests/
+- acceptance:
+  - Use seeded fixtures, separate live metrics from replay, and adopt extra scoring only with evidence.
+- verify: Routing replay and approved live resource measurements.
+- notes: Version 2 U11.
+
+
+## Phase 13 — Conditional personal assistant extensions
+
+### P13-01 Evaluate optional integrations against measured need
+- status: todo
+- owner: -
+- depends_on: P12-02
+- goal: Assess requested extensions against real workflow gaps and resource budgets.
+- files: TASKS.md, DECISIONS.md, evals/
+- acceptance:
+  - Record the use case and permission model before selecting any tool or dependency.
+- verify: Review evidence and run acceptance checks for any accepted integration.
+- notes: Version 2 U12 (conditional on measured need and owner approval).

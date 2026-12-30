@@ -130,11 +130,13 @@ function bar(counts, total) {
 
 function render(d) {
   last = d;
-  const t = d.totals, total = d.task_count, pct = total ? Math.round((t.done / total) * 100) : 0;
+  const t = d.totals, total = d.task_count;
+  const { baseline, upgrade } = d.scopes;
   const p = d.progress;
   document.getElementById("updated").textContent = "อัปเดต " + fmtTime(d.generated_at);
   document.getElementById("kpis").innerHTML = [
-    [pct + "%", `เสร็จแล้ว ${t.done}/${total} งาน`],
+    [`${baseline.counts.done}/${baseline.total}`, "ฐานเดิม · Phase 0–7"],
+    [`${upgrade.counts.done}/${upgrade.total}`, "แผน Version 2 · Phase 8 เป็นต้นไป"],
     [p.current_phase ?? "?", "Phase ปัจจุบัน"],
     [p.next_task ?? "?", "งานถัดไป"],
     [t.doing, "กำลังทำ"],

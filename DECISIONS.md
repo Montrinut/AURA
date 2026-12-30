@@ -247,3 +247,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Paired chat needs to link project, browser, and desktop tools with explicit scopes, verification, and repeatable execution.
 - Decision: Use a versioned, fixed workflow on the local task lease. Check the registered project through the scoped file-list tool and render the built AURA shell in an offline, disposable browser. Only then consume the task's approved Explorer ticket to open Downloads. Persist step states and bounded evidence. A successful task receipt records an eligible reusable workflow for that project.
 - Consequences: A failed or cancelled check prevents downstream effects. Reusing the workflow builds a fresh plan and requires a fresh approval. The browser uses the installed Playwright package and trusted Microsoft Edge with an isolated profile.
+
+## ADR-036: Extend the completed AURA baseline through scoped integrations
+- Status: accepted
+- Date: 2026-12-30
+- Context: AURA MCP Reuse Implementation Plan Version 2 extends the 58 completed Phase 0–7 tasks with phases 8–13.
+- Decision: Track both scopes from TASKS.md. Reuse the typed plan, policy, exact approvals, task queue, leases, workers and event stream for integration. Evaluate the official MCP Python SDK first. Give each adopted server a typed, explicitly enabled adapter with validated input and output. Keep AURA responsible for authorization, process containment, cancellation and verification. Desktop input requires a verified ownership and stop path.
+- Consequences: The integration backlog carries its own acceptance evidence. Upstream versions and capabilities require compatibility testing in their adoption tasks. Version 2 can build on the released API and workers incrementally.

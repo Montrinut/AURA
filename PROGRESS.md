@@ -1,9 +1,11 @@
 # PROGRESS
 
-Current phase: 7
-Next task: -
+Current phase: 8
+Next task: P8-01
 
 ## Status summary
+
+- Version 2 extends the 58/58 Phase 0–7 baseline at `6ea01cf` with 13 upgrade items in phases 8–13. The Devboard derives both counts from `TASKS.md`. The baseline audit and upstream candidate assessment are in `ARCHITECTURE.md` and ADR-036.
 
 - Planning and shared documentation are in place (P0-00).
 - Git repository initialised on `main` (P0-01). P4-07 was pushed to `Montrinut/AURA` and local HEAD and remote `main` were verified at `8853604`.
@@ -69,6 +71,17 @@ Next task: -
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-30 — codex — P8-00
+- Changed: Audited the Phase 0–7 source and documentation, mapped Version 2 U00–U12 into `TASKS.md`, and split the Devboard summary and validation output by roadmap scope.
+- Tests: From `backend`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 653 tests with 2 skips (Windows symbolic-link privilege and opt-in live Ollama). `.venv\Scripts\ruff.exe check .` and `.venv\Scripts\mypy.exe app` passed.
+- Tests: `backend\.venv\Scripts\python.exe -m pytest desktop_helper/tests -q -ra --tb=short -W error` passed 69 with 1 skip (optional Thai OCR data). From `frontend`, `npm.cmd test` passed 33 and `npm.cmd run build` passed. `node scripts/verify-workflow-browser.mjs <edge> <temp-dir>` reported `pairing_form_visible` in offline Edge.
+- Doctor: `.\scripts\doctor.ps1` reported Python 3.12.10, Node 26.15.1, Git 2.56.1, NVIDIA-SMI 566.07 and Tailscale 1.106.6. Ollama and Codex were detected. Claude was not resolved by the doctor's current PATH lookup. This check does not exercise provider sign-in or connectivity.
+- Routing replay: `backend\.venv\Scripts\python.exe evals/run_eval.py --repeat 5` matched the eligibility oracle on 240/240 trials per strategy. Verified outcomes were 110 local-only, 50 fixed-cloud, 110 fixed-rules and 150 adaptive. Adaptive harness p50/p95 was 0.0112/0.0136 ms in the sampled run. Provider calls were zero.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` reported 58/58 baseline, 1/13 upgrade, 14 phases and no warnings. `backend\.venv\Scripts\python.exe -m pytest tools/devboard/test_devboard.py -q -W error` passed 4 tests. `backend\.venv\Scripts\ruff.exe check tools/devboard --config backend/pyproject.toml` passed. Offline Edge rendered both summary counters and all 14 phase rows with the actual status payload.
+- Historical live evidence: P0-05 measured Qwen3 1.7B at 2.42–3.13 s median first-token latency by language and 1,507 MiB observed peak VRAM at 2048 context. P2-07 recorded 24/24 live routing matches after its fixes. The CLI spikes recorded read-only synthetic runs. These runs were not repeated in this audit. A physical iPhone stop during an active helper action remains open in P8-01. Browser E2E with a loopback server, live providers and live model/resource measurements were outside this run.
+- Sources: Version 2 proposal, existing repository docs and upstream releases. No integration package was installed. Windows-MCP v0.9.1 declares Python >=3.14, which needs an isolated runtime evaluation against AURA's Python 3.12 baseline.
+- Next: P8-01 verifies the emergency stop and ownership path. P8-02 is ready independently for fake-server MCP client integration.
 
 ### 2026-12-28 — codex — P7-09
 - Changed: Pushed P7-08 to GitHub `main` at `88b47b3` and verified the remote commit. Added the fixed Downloads workflow with intermediate checkpoints, durable step events, approval-gated Explorer dispatch, and a versioned replay receipt after verified success (ADR-035).

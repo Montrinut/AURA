@@ -18,7 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -29,6 +29,7 @@ INDEX_HTML = HERE / "index.html"
 
 STATUSES = ("todo", "doing", "blocked", "done")
 OWNERS = ("-", "claude", "codex", "human")
+BASELINE_LAST_PHASE = 7
 
 PHASE_RE = re.compile(r"^## Phase (\d+) — (.+?)\s*$")
 TASK_RE = re.compile(r"^### (P(\d+)-\d{2}) (.+?)\s*$")
@@ -255,12 +256,15 @@ def build_status(root: Path) -> dict[str, Any]:
     progress = parse_progress(root / "PROGRESS.md", warnings)
     decisions = parse_decisions(root / "DECISIONS.md", warnings)
 
-    totals = {s: 0 for s in (*STATUSES, "unknown")}
+    totals = dict.fromkeys((*STATUSES, "unknown"), 0)
+    scopes = {name: totals.copy() for name in ("baseline", "upgrade")}
     for ph in phases:
-        counts = {s: 0 for s in (*STATUSES, "unknown")}
+        counts = dict.fromkeys(totals, 0)
+        scope = "baseline" if int(ph["id"]) <= BASELINE_LAST_PHASE else "upgrade"
         for t in ph["tasks"]:
             counts[t["status"]] += 1
             totals[t["status"]] += 1
+            scopes[scope][t["status"]] += 1
         ph["counts"] = counts
         ph["total"] = len(ph["tasks"])
 
@@ -268,13 +272,17 @@ def build_status(root: Path) -> dict[str, Any]:
     for name in ("TASKS.md", "PROGRESS.md", "DECISIONS.md", "ARCHITECTURE.md", "AGENTS.md"):
         p = root / name
         if p.is_file():
-            files[name] = datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat()
+            files[name] = datetime.fromtimestamp(p.stat().st_mtime, UTC).isoformat()
 
     return {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "root": root.name,
         "phases": phases,
         "totals": totals,
+        "scopes": {
+            name: {"counts": counts, "total": sum(counts.values())}
+            for name, counts in scopes.items()
+        },
         "task_count": sum(totals.values()),
         "progress": progress,
         "decisions": decisions,
@@ -335,6 +343,8 @@ def main() -> int:
         print(f"phases={len(status['phases'])} tasks={status['task_count']} "
               f"done={t['done']} doing={t['doing']} blocked={t['blocked']} todo={t['todo']} "
               f"sessions={len(status['progress']['sessions'])} adrs={len(status['decisions'])}")
+        for name, scope in status["scopes"].items():
+            print(f"{name}={scope['counts']['done']}/{scope['total']} done")
         for w in status["warnings"]:
             print(f"WARNING: {w}")
         print("OK" if not status["warnings"] else f"{len(status['warnings'])} warning(s)")

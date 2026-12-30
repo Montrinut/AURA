@@ -105,7 +105,9 @@ warnings for lines it cannot read.
 - notes: optional
 ```
 
-- Phase heading: `## Phase <id> — <title>` (`<id>` is `0`..`7`).
+- Phase heading: `## Phase <id> — <title>` (`<id>` is a non-negative integer).
+  The Devboard reports phases 0–7 as the completed scope and phases 8 onward
+  as the Version 2 upgrade.
 - Task heading: `### P<phase>-<two digits> <title>`. IDs are never reused.
 
 ### PROGRESS.md

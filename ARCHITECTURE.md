@@ -582,3 +582,36 @@ Normal test runs never call real cloud services.
 `tools/devboard/` — a zero-dependency local dashboard that parses
 `TASKS.md`, `PROGRESS.md`, `DECISIONS.md` and `git log` to show development
 progress. Run `python tools/devboard/devboard.py` → http://127.0.0.1:8765.
+
+### Version 2 baseline and integration map
+
+The completed Phase 0–7 baseline is Git `6ea01cf` with 58 tasks.
+`TASKS.md` maps the 13 Version 2 work items to phases 8–13. The Devboard
+calculates both scopes from task status, and `PROGRESS.md` records automated
+and live evidence separately. See ADR-036 for the integration boundary.
+
+| Existing path | Reuse in Version 2 |
+| --- | --- |
+| `api/auth.py`, `api/chat.py`, `api/tasks.py`, `api/approvals.py`, `api/events.py` | Keep pairing, sessions, chat, task previews, decisions and resumable SSE as the user-facing entry points. |
+| `agents/chat_intent.py`, `agents/orchestrator.py`, `agents/planner.py`, `schemas/plan.py`, `tools/registry.py` | Keep known intents and the scoped tool catalog. Validate model-selected typed actions through the same boundary. |
+| `projects.py`, `security/paths.py`, `security/policy.py`, `security/approvals.py` | Keep registered roots, path checks, exact approval scope and one-use dispatch checks. |
+| `execution/state_machine.py`, `execution/queue.py`, `execution/dispatcher.py`, `execution/events.py`, `workers/base.py` | Keep persisted task state, leases, cancellation and evidence. Use the same worker interface for new adapters. |
+| `api/desktop.py`, `desktop_helper/control.py`, `desktop_helper/ipc.py`, `desktop_helper/uia.py` | Keep Windows ownership, emergency stop and native observation. Verify live stop before adding desktop input. |
+| `workers/workflow.py`, `workers/workflow_browser.py`, `workers/explorer.py` | Keep the fixed Downloads workflow and offline browser check. Add typed MCP capabilities and step graphs incrementally. |
+| `workers/codex.py`, `workers/claude.py`, `workers/chat_review.py`, `workers/terminal.py`, `execution/workspace.py`, `execution/checkpoints.py` | Keep approved read-only reviews and restricted syntax checks. Reuse isolated exports and checkpoint guards for future edits. |
+| `workers/ollama.py`, `monitoring/gpu_slot.py`, `monitoring/monitor.py`, `routing/router.py`, `evals/run_eval.py` | Keep the single GPU slot, measured signals and hard constraints. Reuse fixture replay for comparison. |
+| `frontend/src/pages/`, `frontend/e2e/` | Extend the paired PWA with actual previews, approvals, step evidence and route explanations. |
+
+Paths above are relative to `backend/app/` unless they name a repository
+directory. The audited runtime uses Python 3.12 and the existing frontend
+Playwright 1.66.1 lockfile. MCP adoption candidates, pending compatibility testing:
+
+| Candidate | Upstream release observed | License | Adoption gate |
+| --- | --- | --- | --- |
+| [Official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [v2.4.1](https://github.com/modelcontextprotocol/python-sdk/releases/tag/v2.4.1) | MIT | Declares Python >=3.11. Verify the Python 3.12 transport and session cleanup with a fake server in P8-02. |
+| [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | [v0.9.1](https://github.com/CursorTouch/Windows-MCP/releases/tag/v0.9.1) | MIT | Declares Python >=3.14. Evaluate an isolated server runtime and verify its schemas, interactive fixture and stop boundary in P8-03. |
+| [Microsoft Playwright MCP](https://github.com/microsoft/playwright-mcp) | [v0.0.88](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.88) | Apache-2.0 | Review actual schemas and verify isolated profiles, target restrictions and browser lifecycle in P8-04. |
+| [Pydantic AI](https://pydantic.dev/docs/ai/overview/) | Conditional evaluation | | P9-01 first measures the existing Pydantic planner. |
+
+The release references are research inputs. Each adoption task records the
+tested version, installation, schema compatibility and license at its pin.
