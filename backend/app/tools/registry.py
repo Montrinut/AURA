@@ -1,17 +1,21 @@
 """Dispatch registered local tools only after checking the exact scope."""
 
+from functools import partial
+from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.config import McpSettings
 from app.projects import ProjectUnavailableError
 from app.schemas.plan import PlanTool
 from app.security.approvals import ApprovalService
 from app.security.paths import UnsafePathError
-from app.security.policy import ActionScope
+from app.security.policy import MCP_FIXTURE_ACTION, MCP_FIXTURE_WORKER, ActionScope
 from app.tools.downloads_controls import DownloadsControls, read_downloads_controls
+from app.tools.mcp_client import FixtureInput, McpClient, McpReply, McpStatus
 from app.tools.project_files import ProjectFiles, list_project_files
 from app.tools.system_status import SystemStatus, get_system_status
 
@@ -31,9 +35,37 @@ class ToolDeniedError(PermissionError):
 
 
 class ToolRegistry:
-    def __init__(self, engine: Engine, approvals: ApprovalService) -> None:
+    def __init__(
+        self, engine: Engine, approvals: ApprovalService, mcp: McpSettings | None = None
+    ) -> None:
         self._engine = engine
         self._approvals = approvals
+        self._mcp = McpClient(mcp or McpSettings())
+
+    async def mcp_health(self) -> McpStatus:
+        return await self._mcp.health()
+
+    def mcp_fixture_scope(self, task_id: UUID, arguments: FixtureInput) -> ActionScope:
+        if not self._mcp.enabled:
+            raise ToolNotRegisteredError("The MCP fixture is disabled.")
+        tool, action = MCP_FIXTURE_ACTION
+        return ActionScope(
+            task_id, tool, action, MCP_FIXTURE_WORKER,
+            data=(sha256(arguments.model_dump_json().encode()).hexdigest(),),
+        )
+
+    async def run_mcp_fixture(
+        self, arguments: FixtureInput, *, task_id: UUID, lease_id: UUID, approval_id: UUID
+    ) -> McpReply:
+        if not self._mcp.enabled:
+            return McpReply("not_configured")
+        scope = self.mcp_fixture_scope(task_id, arguments)
+        return await self._mcp.run_fixture(
+            arguments,
+            authorize=partial(
+                self._approvals.authorize, scope, lease_id=lease_id, approval_id=approval_id
+            ),
+        )
 
     @property
     def tools(self) -> frozenset[PlanTool]:

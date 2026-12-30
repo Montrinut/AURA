@@ -193,6 +193,7 @@ def test_allowlists_process_settings_and_rejects_repo_data_dir(
         "maintenance",
         "monitoring",
         "cli_workers",
+        "mcp",
     }
 
     repo = Path(__file__).resolve().parents[2]
@@ -206,3 +207,19 @@ def test_cli_settings_enable_only_the_configured_provider(default_data_dir: Path
     write_config(default_data_dir, f"[cli_workers]\ncodex_roots = ['{install.as_posix()}']")
     assert load_settings().cli_workers.codex_roots == (install,)
     assert load_settings().cli_workers.claude_roots == ()
+
+
+def test_mcp_fixture_is_off_until_enabled_in_host_config(default_data_dir: Path) -> None:
+    assert not load_settings().mcp.fixture_enabled
+    write_config(default_data_dir, "[mcp]\nfixture_enabled = true\ntimeout_seconds = 3")
+    settings = load_settings().mcp
+    assert settings.fixture_enabled and settings.timeout_seconds == 3
+
+
+@pytest.mark.parametrize(
+    "content", ['fixture_enabled = "true"', "timeout_seconds = 11", 'command = "anything"'],
+)
+def test_mcp_rejects_unsafe_configuration(default_data_dir: Path, content: str) -> None:
+    write_config(default_data_dir, f"[mcp]\n{content}")
+    with pytest.raises(ConfigurationError, match="Invalid AURA settings"):
+        load_settings()

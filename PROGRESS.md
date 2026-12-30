@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 8
-Next task: P8-02
+Next task: P8-03
 
 ## Status summary
 
@@ -71,6 +71,15 @@ Next task: P8-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-30 — codex — P8-02
+- Changed: Pushed P8-01 at `db34c7b` and verified GitHub `main`. Added the official MCP SDK stdio client, disabled-by-default synthetic echo, exact approval scope, strict fixture schema/result validation, and an opt-in doctor probe (ADR-037).
+- Dependencies: Installed the owner-approved `mcp==2.4.1` and its dependencies in `backend/.venv`. `python -m pip check` passed. Production adapters and HTTP transport were outside this work item.
+- Doctor: `.\scripts\doctor.ps1` reported `VERSION mcp 2.4.1`. `.\scripts\doctor.ps1 -McpProbe` additionally reported `STATUS mcp_fixture ready`. Claude was not resolved by the existing PATH lookup.
+- Evidence: Real stdio sessions tested catalog drift, unknown or paginated discovery, altered and expired approval, stale lease, replay refusal, invalid results, timeout, and cancellation through both AnyIO and `asyncio.Task.cancel()`. The process checks verified the fixture exited.
+- Tests: From `backend`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 674 tests, including 15 MCP integration cases. Two existing skips cover Windows symbolic-link privilege and opt-in live Ollama. Backend Ruff and mypy passed. Updated the existing settings key assertion for the new MCP group and added explicit configuration rejection coverage before rerunning the suite.
+- Devboard: `backend\.venv\Scripts\python.exe tools/devboard/devboard.py --check` reports 58/58 baseline and 3/13 upgrade, with no parser warnings. The four Devboard tests passed.
+- Next: P8-03, evaluate the separately hosted Windows-MCP runtime and scoped adapter.
 
 ### 2026-12-30 — codex — P8-01 Windows acceptance
 - Changed: The owner replaced the physical iPhone acceptance test with Windows verification. The paired FastAPI test now uses the real stop subprocess and Windows named pipe, the Explorer controller, and a disposable native Win32 window.

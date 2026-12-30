@@ -84,7 +84,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
             application.state.auth = AuthService(engine)
             approvals = ApprovalService(engine)
             application.state.approvals = approvals
-            tools = ToolRegistry(engine, approvals)
+            tools = ToolRegistry(engine, approvals, startup_settings.mcp)
             application.state.tools = tools
             gpu_slot = GpuSlot()
             ollama = OllamaClient(startup_settings.ollama, gpu_slot)

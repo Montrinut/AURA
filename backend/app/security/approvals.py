@@ -27,6 +27,7 @@ from app.security.policy import (
     CLOUD_WORKERS,
     EXPLORER_ACTIONS,
     EXPLORER_WORKER,
+    MCP_FIXTURE_ACTION,
     MOCK_ACTION,
     TERMINAL_ACTION,
     TERMINAL_WORKER,
@@ -484,7 +485,7 @@ class ApprovalService:
                     and approval.status == ApprovalStatus.APPROVED
                     and (
                         checks.verified_desktop_ticket if scope.explorer is not None
-                        else checks.isolated_workspace
+                        else pair == MCP_FIXTURE_ACTION or checks.isolated_workspace
                     )
                     and (pair not in WRITE_ACTIONS or checks.checkpoint_created)
                     and approval.scope_hash

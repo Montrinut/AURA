@@ -11,6 +11,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     StringConstraints,
     ValidationError,
@@ -78,6 +79,13 @@ class CLIWorkerSettings(BaseModel):
         return roots
 
 
+class McpSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    fixture_enabled: StrictBool = False
+    timeout_seconds: StrictInt = Field(default=5, ge=1, le=10)
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -88,6 +96,7 @@ class Settings(BaseModel):
     maintenance: MaintenanceSettings = Field(default_factory=MaintenanceSettings)
     monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
     cli_workers: CLIWorkerSettings = Field(default_factory=CLIWorkerSettings)
+    mcp: McpSettings = Field(default_factory=McpSettings)
 
     @field_validator("data_dir")
     @classmethod

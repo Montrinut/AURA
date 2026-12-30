@@ -748,15 +748,15 @@ their phase with the next free number.
 - notes: Version 2 U01. The owner approved Windows verification in place of the physical iPhone test. The real stop client and named pipe blocked later actions and reported the outstanding result while the first native minimize was awaiting verification.
 
 ### P8-02 Integrate the official MCP Python client
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P8-00, P2-03, P1-09
 - goal: Integrate SDK sessions, health checks, schema filtering and the existing approval boundary.
-- files: backend/app/tools/, backend/app/config.py, backend/app/security/policy.py, scripts/doctor.ps1, backend/tests/
+- files: backend/app/tools/mcp_client.py, backend/app/tools/mcp_fixture.py, backend/app/tools/registry.py, backend/app/config.py, backend/app/main.py, backend/app/security/policy.py, backend/app/security/approvals.py, backend/pyproject.toml, backend/tests/test_mcp.py, backend/tests/test_config.py, backend/tests/fixtures/mcp_stdio_server.py, scripts/doctor.ps1, README.md, ARCHITECTURE.md, DECISIONS.md, PROGRESS.md
 - acceptance:
   - Exercise disabled settings, bounded calls, expiry, cancellation, unsafe schemas, output validation and teardown against a fake MCP server.
-- verify: Backend tests using a fake MCP server, Ruff, mypy and doctor.
-- notes: Version 2 U02.
+- verify: Backend pytest with stdio fixtures, Ruff, mypy, pip check, doctor with and without `-McpProbe`, and Devboard `--check`.
+- notes: Version 2 U02 and ADR-037. Pin the official MCP Python SDK at 2.4.1 for stdio and session lifecycle. Declare AnyIO for the bounded cancellation scope used by the transport. Production tool adapters are separate tasks.
 
 ### P8-03 Add a scoped Windows-MCP adapter
 - status: todo

@@ -254,3 +254,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: AURA MCP Reuse Implementation Plan Version 2 extends the 58 completed Phase 0–7 tasks with phases 8–13.
 - Decision: Track both scopes from TASKS.md. Reuse the typed plan, policy, exact approvals, task queue, leases, workers and event stream for integration. Evaluate the official MCP Python SDK first. Give each adopted server a typed, explicitly enabled adapter with validated input and output. Keep AURA responsible for authorization, process containment, cancellation and verification. Desktop input requires a verified ownership and stop path.
 - Consequences: The integration backlog carries its own acceptance evidence. Upstream versions and capabilities require compatibility testing in their adoption tasks. Version 2 can build on the released API and workers incrementally.
+
+## ADR-037: Test MCP stdio through a fixed, approval-gated fixture
+- Status: accepted
+- Date: 2026-12-30
+- Context: The first MCP integration needs an end-to-end SDK and approval boundary test before production adapters are registered.
+- Decision: Use a local stdio session per operation and opt in explicitly to a bundled fixture. Recognize only the fixed, versioned fixture capability with exact input and output schema matching. Bind the typed arguments to a one-use AURA approval digest and recheck the active lease immediately before sending the call. Allow only a fixed fixture value and return only the validated structured result.
+- Consequences: Discovery and health reveal a readiness status. The fixture uses a fixed interpreter and module with no project or provider context. Production adapters require their own typed contracts, trusted launch configuration, policy rules and tests.

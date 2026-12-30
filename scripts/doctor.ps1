@@ -1,4 +1,6 @@
 # Report local tool availability and versions for AURA development.
+param([switch]$McpProbe)
+
 Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -86,6 +88,35 @@ foreach ($tool in $tools) {
         Write-Output "VERSION $name $version"
     } else {
         Write-Output "OK $name (found; version unavailable)"
+    }
+}
+
+$backend = Join-Path $repoRoot 'backend'
+$backendPython = Join-Path $backend '.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $backendPython -PathType Leaf)) {
+    Write-Output 'MISSING mcp (backend virtual environment unavailable)'
+    exit [int]$McpProbe.IsPresent
+}
+
+$mcpVersion = & $backendPython -I -c "from importlib.metadata import version; print(version('mcp'))" 2>$null
+if ($LASTEXITCODE -ne 0 -or $mcpVersion -notmatch '^\d+\.\d+\.\d+$') {
+    Write-Output 'MISSING mcp (backend SDK unavailable)'
+    exit [int]$McpProbe.IsPresent
+}
+Write-Output "VERSION mcp $mcpVersion"
+if ($McpProbe) {
+    Push-Location -LiteralPath $backend
+    try {
+        $readiness = & $backendPython -E -s -m app.tools.mcp_client 2>$null
+        $probeExit = $LASTEXITCODE
+        if ($readiness -notin @('ready', 'unsupported', 'unavailable', 'timeout')) {
+            $readiness = 'unavailable'
+            $probeExit = 1
+        }
+        Write-Output "STATUS mcp_fixture $readiness"
+        exit $probeExit
+    } finally {
+        Pop-Location
     }
 }
 

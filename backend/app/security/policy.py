@@ -107,6 +107,8 @@ CLOUD_ACTION = ("cloud_worker", "share")
 CLOUD_WORKERS = frozenset({"codex", "claude"})
 MAX_REVIEW_FILES = 8
 MOCK_ACTION = ("mock_worker", "run")
+MCP_FIXTURE_ACTION = ("mcp_fixture_v1", "echo")
+MCP_FIXTURE_WORKER = "mcp_fixture"
 TERMINAL_ACTION = ("project_terminal", "python_syntax")
 TERMINAL_WORKER = "project_terminal"
 EXPLORER_WORKER = "explorer"
@@ -132,6 +134,15 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
 
     pair = (scope.tool, scope.action)
+    if pair == MCP_FIXTURE_ACTION:
+        if (
+            scope.worker == MCP_FIXTURE_WORKER
+            and scope.project_id is None and not scope.files and len(scope.data) == 1
+            and scope.terminal is None and scope.chat_review is None
+            and scope.explorer is None and scope.workflow is None
+        ):
+            return PolicyDecision.REQUIRE_APPROVAL
+        return PolicyDecision.DENY
     if scope.workflow is not None:
         if (
             scope.worker == WORKFLOW_WORKER

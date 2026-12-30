@@ -608,10 +608,27 @@ Playwright 1.66.1 lockfile. MCP adoption candidates, pending compatibility testi
 
 | Candidate | Upstream release observed | License | Adoption gate |
 | --- | --- | --- | --- |
-| [Official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [v2.4.1](https://github.com/modelcontextprotocol/python-sdk/releases/tag/v2.4.1) | MIT | Declares Python >=3.11. Verify the Python 3.12 transport and session cleanup with a fake server in P8-02. |
+| [Official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [v2.4.1](https://github.com/modelcontextprotocol/python-sdk/releases/tag/v2.4.1) | MIT | Declares Python >=3.11. P8-02 pins it for the Windows Python 3.12 stdio fixture. |
 | [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | [v0.9.1](https://github.com/CursorTouch/Windows-MCP/releases/tag/v0.9.1) | MIT | Declares Python >=3.14. Evaluate an isolated server runtime and verify its schemas, interactive fixture and stop boundary in P8-03. |
 | [Microsoft Playwright MCP](https://github.com/microsoft/playwright-mcp) | [v0.0.88](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.88) | Apache-2.0 | Review actual schemas and verify isolated profiles, target restrictions and browser lifecycle in P8-04. |
 | [Pydantic AI](https://pydantic.dev/docs/ai/overview/) | Conditional evaluation | | P9-01 first measures the existing Pydantic planner. |
 
 The release references are research inputs. Each adoption task records the
 tested version, installation, schema compatibility and license at its pin.
+
+### MCP fixture transport
+
+P8-02 uses official SDK stdio and session APIs with a fixed Python
+interpreter and module launch. The fixture is disabled by default. The
+normal doctor reports the SDK version and its explicit probe checks readiness
+using a temporary stdio session. The application registers the internal
+fixture separately from the planner tool catalog.
+
+The registry produces a scope digest from its `ping` or `pong` request.
+Discovery requires one matching versioned tool, exact schemas and a single
+bounded catalog page. Immediately before the call the existing policy
+requires a running local lease and consumes the exact unexpired approval.
+The client accepts only the matching structured echo. It closes each session
+after use, on failure or timeout, and on cancellation. The transport is used
+only with the trusted bundled fixture and test servers. External adapters
+need a separate reviewed transport budget for untrusted wire data.

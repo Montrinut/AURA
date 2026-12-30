@@ -54,6 +54,21 @@ py -3.12 -m venv .venv
 Pop-Location
 ```
 
+Run `.\scripts\doctor.ps1 -McpProbe` to check the bundled MCP fixture.
+The probe initializes a local stdio session, validates its tool contract and
+closes the subprocess without opening an HTTP listener.
+
+The running app's fixture is a separate opt-in in the host's `config.toml`:
+
+```toml
+[mcp]
+fixture_enabled = true
+timeout_seconds = 5
+```
+
+This enables the internal registry fixture for a fixed `ping` or `pong` echo
+under an exact AURA task approval. The fixture is absent from the chat catalog.
+
 ## Phase 1 demo
 
 From the repository root, run this in the first PowerShell window. Use a shell
