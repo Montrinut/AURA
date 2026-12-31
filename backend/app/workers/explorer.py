@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +38,12 @@ _REQUESTS = {
     "minimize downloads": "minimize_downloads",
     "ย่อหน้าต่าง downloads": "minimize_downloads",
 }
+_OPEN_PARAPHRASE = re.compile(
+    r"(?:(?:could you|can you|would you|please) )?open "
+    r"(?:(?:my|the) )?downloads(?: folder)?(?: for me)?(?: please)?[?.!]*"
+    r"|(?:ช่วย\s*|ขอ\s*|รบกวน\s*)?เปิด\s*(?:โฟลเดอร์\s*)?(?:ดาวน์โหลด|downloads)"
+    r"\s*(?:ให้หน่อย|หน่อย|ให้ที)?\s*(?:ครับ|ค่ะ|คะ)?[?.!]*"
+)
 _CONFIRMED = frozenset({"opened", "already_open", "minimized"})
 _EXPECTED = {
     "open_downloads": {"opened", "already_open"},
@@ -56,7 +63,11 @@ _STATUSES = _CONFIRMED | {
 
 
 def explorer_request(message: str) -> str | None:
-    return _REQUESTS.get(" ".join(message.casefold().split()))
+    text = " ".join(message.casefold().split())
+    exact = _REQUESTS.get(text)
+    if exact is not None:
+        return exact
+    return "open_downloads" if _OPEN_PARAPHRASE.fullmatch(text) else None
 
 
 def _helper(verb: str, task: UUID, operation: str) -> tuple[str, int | None]:

@@ -94,15 +94,23 @@ def model_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         text = payload["messages"][-1]["content"]
         if text == "model unavailable":
             raise httpx.ConnectError("Offline fixture", request=request)
+        answer = {"reply": f"Reply to {text}"}
+        if text == "Could I get my CPU usage right now?":
+            answer = {
+                "intent": "system_status",
+                "requires_clarification": False,
+                "steps": [{
+                    "id": "status", "tool": "get_system_status", "worker_hint": "local",
+                    "instruction": "Read current CPU usage.",
+                }],
+            }
         return httpx.Response(
             200,
             json={
                 "done": True,
                 "message": {
                     "role": "assistant",
-                    "content": json.dumps(
-                        {"reply": f"Reply to {text}"}, ensure_ascii=False
-                    ),
+                    "content": json.dumps(answer, ensure_ascii=False),
                     "thinking": "private fixture reasoning",
                 },
             },
@@ -289,6 +297,8 @@ async def test_verified_downloads_workflow(
     "case,state",
     [
         ("open", "SUCCEEDED"),
+        ("thai-paraphrase", "SUCCEEDED"),
+        ("english-paraphrase", "SUCCEEDED"),
         ("minimize", "SUCCEEDED"),
         ("denied", "DENIED"),
         ("changed", "FAILED"),
@@ -297,8 +307,13 @@ async def test_verified_downloads_workflow(
     ],
 )
 async def test_chat_explorer_approval(http, app, monkeypatch, model_calls, case, state):
-    operation = "open_downloads" if case == "open" else "minimize_downloads"
-    window = None if case == "open" else 123
+    open_messages = {
+        "open": "เปิด Downloads",
+        "thai-paraphrase": "ช่วยเปิดโฟลเดอร์ดาวน์โหลดให้หน่อยครับ",
+        "english-paraphrase": "Could you open my Downloads folder for me?",
+    }
+    operation = "open_downloads" if case in open_messages else "minimize_downloads"
+    window = None if operation == "open_downloads" else 123
     started, cancelled, changed = Event(), Event(), Event()
 
     def helper(verb, task_id, action):
@@ -310,8 +325,9 @@ async def test_chat_explorer_approval(http, app, monkeypatch, model_calls, case,
             return "revoked", window
         if verb == "run":
             started.set()
+            if case in open_messages:
+                return "opened", window
             result = {
-                "open": "opened",
                 "minimize": "minimized",
                 "cancelled": "running",
                 "unconfirmed": "unconfirmed",
@@ -324,7 +340,7 @@ async def test_chat_explorer_approval(http, app, monkeypatch, model_calls, case,
     monkeypatch.setattr(explorer, "_helper", helper)
     headers = await pair(http, app)
     identifier = await conversation(http, headers)
-    message = "เปิด Downloads" if case == "open" else "ย่อหน้าต่าง Downloads"
+    message = open_messages.get(case, "ย่อหน้าต่าง Downloads")
     response = await http.post(
         f"{URL}/{identifier}/messages",
         headers=headers,
@@ -814,7 +830,10 @@ async def test_duplicate_sync_turn_is_replayed_and_offline_ollama_is_clear(
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "prompt",
-    ["system status", "การใช้งานcpu", "หมายถึงดูการใช้งานcpuของเครื่องตัวเองหน่อย"],
+    [
+        "system status", "การใช้งานcpu", "หมายถึงดูการใช้งานcpuของเครื่องตัวเองหน่อย",
+        "Could I get my CPU usage right now?",
+    ],
 )
 async def test_action_turn_queues_once_and_streams_actual_local_result(
     http: httpx.AsyncClient,
@@ -834,7 +853,7 @@ async def test_action_turn_queues_once_and_streams_actual_local_result(
     assert (
         replay.status_code == 202
         and replay.json() == response.json()
-        and not model_calls
+        and len(model_calls) == int(prompt == "Could I get my CPU usage right now?")
     )
     streamed = await asyncio.wait_for(
         http.get(f"/api/v1/tasks/{task_id}/events"), timeout=5

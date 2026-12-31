@@ -76,3 +76,28 @@ fixture reply. The run made zero provider calls and zero retries. Live
 model versions, latency, hardware usage, quota, cancellation success, and
 user satisfaction were unmeasured. A live provider run with measured
 readiness and verified synthetic project outputs is a separate experiment.
+
+## Bilingual chat intent fixtures (P9-01)
+
+From `backend/`, replay the versioned `chat_intent_v2.jsonl` corpus:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_chat_intent_v2.py -q
+```
+
+When loopback Ollama is authorized and the two Qwen3 models are installed,
+opt in to a separate live run:
+
+```powershell
+$env:AURA_TEST_LIVE_INTENT = '1'
+.\.venv\Scripts\python.exe -m pytest tests/test_chat_intent_v2.py -k live_bilingual -q -s
+Remove-Item Env:AURA_TEST_LIVE_INTENT
+```
+
+The live run compares exact outcomes, correct action precision and recall,
+unexpected plans, latency, and sampled host RAM and GPU memory. It runs one
+model at a time, keeps it warm briefly between cases and requests unloading
+at the end of each model run. Timing includes deterministic outcomes and any
+model load or repair. Resource use
+is host-wide and sampled. These fixtures evaluate planning without
+dispatching actions or grading open-ended reply quality.

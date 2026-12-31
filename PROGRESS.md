@@ -1,7 +1,7 @@
 # PROGRESS
 
-Current phase: 9
-Next task: P9-01
+Current phase: 10
+Next task: P10-01
 
 ## Status summary
 
@@ -71,6 +71,15 @@ Next task: P9-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-31 — codex — P9-01
+- Changed: Pushed P8-04 to GitHub `main` at `4368672` and verified the remote commit. Added bilingual scoped read planning, a bounded metric follow-up, and full-command Downloads open paraphrases using the existing approval path (ADR-040). No new dependency was needed.
+- Tests: From `backend`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 711 tests and skipped four (three opt-in live model cases and Windows symbolic-link privilege). Backend Ruff and mypy passed. Replayed the original routing corpus and verified the API path for a natural tool request and both Downloads paraphrases.
+- Evaluation: The initial cold run on Ollama 0.40.25 scored 20/22 for both Qwen3 variants. Each selected 6/6 actions correctly, found 6/8 intended actions, and produced no unintended action. Both asked for a project when the host had already selected it. The final path binds explicit references to the selected project to the verified host selection before model planning.
+- Live verification: From `backend`, with `AURA_TEST_LIVE_INTENT=1`, `.venv\Scripts\python.exe -m pytest tests/test_chat_intent_v2.py -k live_bilingual -q -s -ra --tb=short -W error` passed both model cases. Each matched 22/22 intent or tool outcomes with 8/8 action precision, 8/8 recall and zero unintended plans. Qwen3 1.7B had planner latency p50/max of 225/5363 ms, 12517 MiB sampled peak host RAM, and 1511 MiB sampled peak GPU memory. Qwen3 4B had 1546/8427 ms, 13601 MiB RAM and 2317 MiB GPU memory. The final run used a short keep-alive and unloaded the models at the end, so its latency has a different residency policy from the initial cold run.
+- Scope: Live evaluation measured plan classification with synthetic context. It did not dispatch real tools or grade reply quality. Retain the Qwen3 1.7B default for this corpus and host.
+- Devboard: `backend/.venv/Scripts/python.exe tools/devboard/devboard.py --check` and four Devboard tests passed. Phase 0–7 remains 58/58 and Version 2 is 6/13, with no warnings.
+- Next: P10-01, validated workflow graphs.
 
 ### 2026-12-30 — codex — P8-04
 - Changed: Pushed P8-03 to GitHub `main` at `4966e1a` and verified the remote commit. Added a scoped Playwright MCP fixture through the tool registry and the existing approval service. The host-owned offline request hook serves only synthetic pages (ADR-039).

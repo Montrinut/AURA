@@ -14,6 +14,7 @@ from app.schemas.plan import (
     PlanCatalog,
     PlanIntent,
     PlanReferenceError,
+    WorkerHint,
     parse_plan,
 )
 from app.workers.ollama import ChatMessage, OllamaError
@@ -138,6 +139,26 @@ class Planner:
         if chat_intent.is_unspecified_request(user_message):
             return chat_intent.clarification(user_message)
 
+        previous_user = next(
+            (message["content"] for message in reversed(history) if message["role"] == "user"),
+            None,
+        )
+        scope = chat_intent.natural_read_scope(
+            user_message, catalog, selected_project, previous_user
+        )
+        if isinstance(scope, Plan):
+            return scope
+        if scope is not None:
+            return await self.plan(
+                user_message,
+                catalog=PlanCatalog(
+                    tools=frozenset({scope.tool}),
+                    workers=catalog.workers & {WorkerHint.LOCAL, WorkerHint.AUTO},
+                    project_ids=frozenset({scope.project_id}) if scope.project_id else frozenset(),
+                ),
+                _read_scope=scope,
+            )
+
         context = _context_messages(history, summary)
         for repair in (
             "",
@@ -172,6 +193,7 @@ class Planner:
         catalog: PlanCatalog,
         history: Sequence[ChatMessage] = (),
         summary: str = "",
+        _read_scope: chat_intent.ReadScope | None = None,
     ) -> Plan:
         capabilities = json.dumps(
             {
@@ -182,6 +204,24 @@ class Planner:
             ensure_ascii=False,
         )
         system = _SYSTEM_PROMPT + capabilities
+        if _read_scope is not None:
+            example = _read_scope.proposal()
+            project = (
+                "The host verified the registered project in the proposal. References to "
+                "the selected project identify that project. Use its exact ID.\n"
+                if _read_scope.project_id is not None else ""
+            )
+            system = (
+                "You are AURA. Read only the latest request. Return a JSON proposal in the "
+                "supplied schema. If the user asks for the permitted read, copy the proposal "
+                "below. The host already resolved short named-metric follow-ups. "
+                "If the user asks for another action or the request is ambiguous, return "
+                "clarification with a question and no steps. For plain conversation, use "
+                "chat with a reply and no steps. Use the user's language. Never execute a "
+                "task, claim success, or change the proposed worker, tool or project.\n"
+                + project + "Permitted proposal:\n"
+                + example.model_dump_json(exclude_none=True)
+            )
         context = _context_messages(history, summary)
         problem = ""
         for repair in ("", _REPAIR):
@@ -199,7 +239,10 @@ class Planner:
                     raise
                 break
             try:
-                return parse_plan(_normalize(reply), catalog)
+                proposal = parse_plan(_normalize(reply), catalog)
+                if _read_scope is not None:
+                    _read_scope.validate(proposal)
+                return proposal
             except ValidationError as error:
                 # Only our own validator messages are repeated; model text is never echoed back.
                 own = [

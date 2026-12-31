@@ -275,3 +275,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Playwright MCP's origin options do not form a security boundary for redirects. AURA needs scoped browser interaction without exposing a raw browser tool catalog.
 - Decision: Use pinned Playwright MCP over stdio with a fresh offline browser context and a host-owned request interceptor. Serve only hard-coded fixture pages. Require one AURA approval for the exact fixture URL and a current task lease before execution. Use a different approval for the simulated external origin.
 - Consequences: The adapter can verify typed and clicked synthetic page state and exercise denied navigation without a listener or external traffic. The Downloads pairing-page checker remains independent. Live browsing requires a reviewed transport and a separate scope.
+
+## ADR-040: Bound chat planning to a supported read intent
+- Status: accepted
+- Date: 2026-12-31
+- Context: Exact commands handle common actions, while other chat wording previously reached a reply-only prompt.
+- Decision: Keep deterministic commands and add a narrow bilingual gate for structured local read proposals. Resolve explicit references to the selected project directly from host state. Validate the one permitted tool, intent and explicit project again after the model returns. Resolve a short metrics follow-up only against the preceding user read, without supplying conversation history to the action planner. Map complete Downloads open paraphrases onto the existing approval path.
+- Consequences: The planner can ask for clarification without dispatching. Its proposals remain subject to the existing tool policy. Conversation replies retain their current history and schema. Pydantic and the existing Ollama client cover this scope.

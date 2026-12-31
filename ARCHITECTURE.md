@@ -664,3 +664,20 @@ in successive accessibility snapshot revisions. The backend reports
 verification only after the expected postcondition appears on the scoped
 page. The fixture is internal, and its scratch directory and browser are
 disposable. See ADR-039 for the boundary around future live browse routes.
+
+### Bilingual scoped chat planning
+
+P9-01 keeps exact commands and adds a scoped model path for Thai and
+English paraphrases that ask for current metrics, top-level files or
+controls in Downloads. Only one local read and its explicit project
+selection can enter the model catalog. The intent, tool, worker hint and
+project must match the host scope after validation. One repair is allowed.
+An explicit reference to the selected project uses the verified selection
+directly.
+The action prompt receives the current request and host scope. Ordinary
+chat keeps its conversation context and reply-only schema.
+
+A short named-metric follow-up requires a preceding user request for
+system metrics. The Downloads open paraphrases use the original
+Explorer approval and dispatch path. Ambiguous requests can produce a
+clarification. ADR-040 records the boundary between chat and proposed action.

@@ -784,15 +784,15 @@ their phase with the next free number.
 ## Phase 9 — Natural-language planning
 
 ### P9-01 Plan scoped tool actions from Thai and English
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P8-00, P8-02, P2-08
 - goal: Extend existing intent and plan validation to handle natural tool requests.
-- files: backend/app/agents/, backend/app/schemas/plan.py, backend/tests/, evals/datasets/
+- files: backend/app/agents/chat_intent.py, backend/app/agents/planner.py, backend/app/workers/explorer.py, backend/tests/test_chat.py, backend/tests/test_chat_intent_v2.py, evals/datasets/chat_intent_v2.jsonl, evals/README.md, ARCHITECTURE.md, DECISIONS.md, PROGRESS.md
 - acceptance:
   - Keep legacy commands and measure paraphrases and follow-ups with small local models. Evaluate Pydantic AI only if justified.
 - verify: Backend planner tests and routing fixtures with an opt-in local model run.
-- notes: Version 2 U05.
+- notes: Version 2 U05 and ADR-040. Reuse the existing Pydantic plan, Ollama transport, and Explorer approval. The scoped fallback permits one local read and one repair. No additional framework dependency.
 
 
 ## Phase 10 — Dynamic workflows
