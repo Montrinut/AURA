@@ -770,15 +770,15 @@ their phase with the next free number.
 - notes: Version 2 U03 and ADR-038. Windows-MCP 0.9.1 supplies handle-scoped UIA in a separate Python 3.14 runtime. The fixed read-only MCP capability is limited to the synthetic fixture. The existing native Helper handles the approved toggle.
 
 ### P8-04 Add a scoped Playwright MCP adapter
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P8-02, P7-09
 - goal: Integrate Playwright MCP for authorized browser targets and disposable sessions.
-- files: backend/app/workers/, backend/app/tools/, frontend/e2e/
+- files: backend/app/tools/playwright_mcp.py, backend/app/tools/registry.py, backend/app/security/policy.py, backend/app/security/approvals.py, backend/tests/test_playwright_mcp.py, frontend/scripts/playwright-mcp-fixture.cjs, frontend/package.json, frontend/package-lock.json, README.md, ARCHITECTURE.md, DECISIONS.md, PROGRESS.md
 - acceptance:
   - Verify local fixtures, navigation boundaries, explicit external authorization and teardown.
-- verify: Local Playwright fixtures and browser policy tests.
-- notes: Version 2 U04.
+- verify: Backend pytest incl. Playwright MCP fixture and browser policy cases, frontend Vitest and build, offline Edge pairing smoke, Ruff, mypy and Devboard `--check`.
+- notes: Version 2 U04 and ADR-039. Pin Microsoft Playwright MCP 0.0.88 for the offline browser capability. Separate origin approval is exercised with a synthetic partner fixture. General live browsing remains outside this fixture.
 
 
 ## Phase 9 — Natural-language planning

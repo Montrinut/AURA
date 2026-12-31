@@ -268,3 +268,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Windows-MCP 0.9.1 requires Python 3.14. Its stock tree snapshot enumerates desktop windows, and its general input tools do not share AURA's one-shot control lease.
 - Decision: Run a narrow MCP reader in an isolated Python 3.14 runtime using the pinned Windows-MCP UIA handle lookup. Bind the fixture window and checkbox to their native identities. Expose only a fixed structured observation. Keep input on the existing Desktop Helper controller and require its explicit host handoff, foreground ownership, audit and postcondition check.
 - Consequences: The fixture reader carries no general desktop tool catalog, screenshot, or coordinate input. Production Desktop Helper and Downloads paths can run with the reader absent.
+
+## ADR-039: Isolate Playwright MCP navigation to an approved offline fixture
+- Status: accepted
+- Date: 2026-12-30
+- Context: Playwright MCP's origin options do not form a security boundary for redirects. AURA needs scoped browser interaction without exposing a raw browser tool catalog.
+- Decision: Use pinned Playwright MCP over stdio with a fresh offline browser context and a host-owned request interceptor. Serve only hard-coded fixture pages. Require one AURA approval for the exact fixture URL and a current task lease before execution. Use a different approval for the simulated external origin.
+- Consequences: The adapter can verify typed and clicked synthetic page state and exercise denied navigation without a listener or external traffic. The Downloads pairing-page checker remains independent. Live browsing requires a reviewed transport and a separate scope.

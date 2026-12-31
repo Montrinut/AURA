@@ -1,7 +1,7 @@
 # PROGRESS
 
-Current phase: 8
-Next task: P8-04
+Current phase: 9
+Next task: P9-01
 
 ## Status summary
 
@@ -71,6 +71,16 @@ Next task: P8-04
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-30 — codex — P8-04
+- Changed: Pushed P8-03 to GitHub `main` at `4966e1a` and verified the remote commit. Added a scoped Playwright MCP fixture through the tool registry and the existing approval service. The host-owned offline request hook serves only synthetic pages (ADR-039).
+- Dependencies: Installed the owner-approved frontend dev dependency `@playwright/mcp@0.0.88` and updated its lockfile. The existing Playwright test runner remains on 1.66.1. Used the installed Edge and no HTTP or MCP network listener.
+- Tests: From `backend`, `.venv\Scripts\python.exe -m pytest tests/test_playwright_mcp.py -q -ra --tb=short -W error` passed 6. The live offline Edge fixture verified form input and click against current snapshot refs, blocked cross-origin navigation and a client-side redirect, refused an approval for the wrong origin and refused replay. The test checked that MCP and Edge processes exited.
+- Tests: From `frontend`, `npm.cmd test` passed 33 and `npm.cmd run build` passed. `node scripts/verify-workflow-browser.mjs <edge> <temp-dir>` confirmed the existing pairing-form smoke. Backend Ruff and mypy passed.
+- Scope: The partner origin is simulated and separately approved. Live website access, form submission over the network, and production chat exposure are outside this fixture.
+- Regression: From `backend`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 680 tests with 2 skips for Windows symbolic-link privilege and opt-in live Ollama.
+- Devboard: Phase 0–7 remains 58/58 and Version 2 is 5/13. The check reported no warnings and the four Devboard tests passed.
+- Next: P9-01, typed natural-language planning for Thai and English.
 
 ### 2026-12-30 — codex — P8-03
 - Changed: Pushed P8-02 to GitHub `main` at `66b1a98` and verified the remote commit. Added an optional `--windows-mcp-runtime` preflight for the dedicated host checkbox handoff. ADR-038 records the handle-specific UIA adapter and native input boundary.

@@ -16,6 +16,7 @@ from app.security.paths import UnsafePathError
 from app.security.policy import MCP_FIXTURE_ACTION, MCP_FIXTURE_WORKER, ActionScope
 from app.tools.downloads_controls import DownloadsControls, read_downloads_controls
 from app.tools.mcp_client import FixtureInput, McpClient, McpReply, McpStatus
+from app.tools.playwright_mcp import fixture_scope, verify_browser_fixture
 from app.tools.project_files import ProjectFiles, list_project_files
 from app.tools.system_status import SystemStatus, get_system_status
 
@@ -44,6 +45,17 @@ class ToolRegistry:
 
     async def mcp_health(self) -> McpStatus:
         return await self._mcp.health()
+
+    def browser_fixture_scope(self, task_id: UUID, url: str) -> ActionScope:
+        return fixture_scope(task_id, url)
+
+    async def run_browser_fixture(
+        self, url: str, *, task_id: UUID, lease_id: UUID, approval_id: UUID
+    ) -> bool:
+        return await verify_browser_fixture(
+            self._approvals, url=url, task_id=task_id,
+            lease_id=lease_id, approval_id=approval_id,
+        )
 
     def mcp_fixture_scope(self, task_id: UUID, arguments: FixtureInput) -> ActionScope:
         if not self._mcp.enabled:

@@ -610,7 +610,7 @@ Playwright 1.66.1 lockfile. MCP adoption candidates, pending compatibility testi
 | --- | --- | --- | --- |
 | [Official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [v2.4.1](https://github.com/modelcontextprotocol/python-sdk/releases/tag/v2.4.1) | MIT | Declares Python >=3.11. P8-02 pins it for the Windows Python 3.12 stdio fixture. |
 | [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | [v0.9.1](https://github.com/CursorTouch/Windows-MCP/releases/tag/v0.9.1) | MIT | Declares Python >=3.14. P8-03 uses its handle-specific UIA lookup in a separate runtime. |
-| [Microsoft Playwright MCP](https://github.com/microsoft/playwright-mcp) | [v0.0.88](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.88) | Apache-2.0 | Review actual schemas and verify isolated profiles, target restrictions and browser lifecycle in P8-04. |
+| [Microsoft Playwright MCP](https://github.com/microsoft/playwright-mcp) | [v0.0.88](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.88) | Apache-2.0 | P8-04 pins the CLI for a disposable offline browser fixture. |
 | [Pydantic AI](https://pydantic.dev/docs/ai/overview/) | Conditional evaluation | | P9-01 first measures the existing Pydantic planner. |
 
 The release references are research inputs. Each adoption task records the
@@ -648,3 +648,19 @@ Input follows the existing host-approved checkbox controller. The observer
 does not grant a lease. Foreground ownership, target revalidation, pre-input
 audit, emergency stop and native postconditions remain in charge of the
 single toggle. See ADR-038.
+
+### Scoped Playwright MCP fixture
+
+P8-04 starts the pinned Microsoft Playwright MCP CLI over stdio with a fresh
+headless Edge context. AURA owns its init-page hook. The hook fulfills fixed
+fixture responses locally, aborts all other requests, and closes WebSockets.
+The context is offline with service workers and downloads disabled.
+No HTTP fixture listener is necessary.
+
+The registry binds approval to the exact synthetic form URL and consumes it
+under the existing local worker lease. The second synthetic origin requires
+its own approval. Input acts only on a known fixture textbox and button found
+in successive accessibility snapshot revisions. The backend reports
+verification only after the expected postcondition appears on the scoped
+page. The fixture is internal, and its scratch directory and browser are
+disposable. See ADR-039 for the boundary around future live browse routes.

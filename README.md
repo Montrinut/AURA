@@ -69,6 +69,12 @@ timeout_seconds = 5
 This enables the internal registry fixture for a fixed `ping` or `pong` echo
 under an exact AURA task approval. The fixture is absent from the chat catalog.
 
+The Playwright MCP fixture uses the frontend's pinned dev dependency and
+installed Microsoft Edge. With frontend dependencies installed, run
+`.\.venv\Scripts\python.exe -m pytest tests/test_playwright_mcp.py -q` from
+`backend`. The test creates disposable offline browser contexts and checks
+the synthetic form, origin-specific approval and denied navigation.
+
 ## Phase 1 demo
 
 From the repository root, run this in the first PowerShell window. Use a shell

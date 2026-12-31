@@ -23,6 +23,7 @@ from app.projects import (
 )
 from app.security.paths import UnsafePathError
 from app.security.policy import (
+    BROWSER_FIXTURE_ACTION,
     CLOUD_ACTION,
     CLOUD_WORKERS,
     EXPLORER_ACTIONS,
@@ -485,7 +486,8 @@ class ApprovalService:
                     and approval.status == ApprovalStatus.APPROVED
                     and (
                         checks.verified_desktop_ticket if scope.explorer is not None
-                        else pair == MCP_FIXTURE_ACTION or checks.isolated_workspace
+                        else pair in {MCP_FIXTURE_ACTION, BROWSER_FIXTURE_ACTION}
+                        or checks.isolated_workspace
                     )
                     and (pair not in WRITE_ACTIONS or checks.checkpoint_created)
                     and approval.scope_hash

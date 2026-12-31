@@ -38,6 +38,11 @@ class WorkflowScope:
 
 
 @dataclass(frozen=True)
+class BrowserFixtureScope:
+    url: str
+
+
+@dataclass(frozen=True)
 class ActionScope:
     task_id: UUID
     tool: str
@@ -51,6 +56,7 @@ class ActionScope:
     chat_review: ChatReviewScope | None = None
     explorer: ExplorerScope | None = None
     workflow: WorkflowScope | None = None
+    browser_fixture: BrowserFixtureScope | None = None
 
     def payload(self) -> dict[str, object]:
         payload: dict[str, object] = {
@@ -88,6 +94,8 @@ class ActionScope:
                     {"operation": WORKFLOW_STEPS[2], "target": "Downloads"},
                 ],
             }
+        if self.browser_fixture is not None:
+            payload["browser_fixture"] = {"url": self.browser_fixture.url}
         return payload
 
 
@@ -109,6 +117,11 @@ MAX_REVIEW_FILES = 8
 MOCK_ACTION = ("mock_worker", "run")
 MCP_FIXTURE_ACTION = ("mcp_fixture_v1", "echo")
 MCP_FIXTURE_WORKER = "mcp_fixture"
+BROWSER_FIXTURE_WORKER = "playwright_mcp_fixture"
+BROWSER_FIXTURE_ACTION = (BROWSER_FIXTURE_WORKER, "verify_form")
+BROWSER_FIXTURE_URL = "https://browser.aura.invalid/form"
+BROWSER_PARTNER_URL = "https://partner.aura.invalid/form"
+BROWSER_FIXTURE_URLS = frozenset({BROWSER_FIXTURE_URL, BROWSER_PARTNER_URL})
 TERMINAL_ACTION = ("project_terminal", "python_syntax")
 TERMINAL_WORKER = "project_terminal"
 EXPLORER_WORKER = "explorer"
@@ -134,6 +147,17 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
 
     pair = (scope.tool, scope.action)
+    if scope.browser_fixture is not None or pair == BROWSER_FIXTURE_ACTION:
+        if (
+            pair == BROWSER_FIXTURE_ACTION and scope.worker == BROWSER_FIXTURE_WORKER
+            and scope.browser_fixture is not None
+            and scope.browser_fixture.url in BROWSER_FIXTURE_URLS
+            and scope.project_id is None and not scope.files and not scope.data
+            and scope.terminal is None and scope.chat_review is None
+            and scope.explorer is None and scope.workflow is None
+        ):
+            return PolicyDecision.REQUIRE_APPROVAL
+        return PolicyDecision.DENY
     if pair == MCP_FIXTURE_ACTION:
         if (
             scope.worker == MCP_FIXTURE_WORKER
