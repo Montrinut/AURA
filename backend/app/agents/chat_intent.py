@@ -50,7 +50,7 @@ _LIVE_QUESTION = re.compile(
     r"|^(?:ตอนนี้)?(?:เครื่อง|ระบบ|หน่วยความจำ|แรม|ซีพียู).*?(?:เท่าไร|เท่าไหร่)"
 )
 _FILES = re.compile(r"\b(?:files|project.*entries)\b|ไฟล์|รายการในโปรเจกต์")
-_SEQUENCE = re.compile(r"\s*(?:[,]?\s+then\s+|แล้ว(?:ค่อย|จึง))\s*")
+_SEQUENCE = re.compile(r"\s*(?:,?\s+(?:and\s+)?then\s+|แล้ว(?:ค่อย|จึง)?)\s*")
 _NEGATION = re.compile(r"\b(?:don['’]t|do not|never)\b|ห้าม|ไม่ต้อง|อย่า|ไม่ได้ขอให้")
 _UNSUPPORTED = re.compile(
     r"\b(?:close|kill|delete|install|restart|shutdown|reboot|upload|execute)\b"
@@ -252,6 +252,8 @@ def _read_tool(clause: str) -> PlanTool | None:
     ):
         return None
     if _ACTION.search(body):
+        if _DOWNLOADS_NAME.search(body) and _DESKTOP_COMMANDS.search(body):
+            return PlanTool.DOWNLOADS_CONTROLS
         files = _FILES.search(body)
         metrics = _METRICS.search(body)
         if files and metrics:
@@ -301,7 +303,9 @@ def explicit_read_plan(
             ),
         )
         return parse_plan(plan.model_dump_json(), catalog)
-    clauses = _SEQUENCE.split(text, maxsplit=1)
+    clauses = _SEQUENCE.split(text, maxsplit=3)
+    if len(clauses) > 3:
+        return clarification(message)
     tools = [
         _read_tool(clause.removesuffix(" first").removesuffix("ก่อน").strip())
         for clause in clauses
@@ -344,12 +348,19 @@ def explicit_read_plan(
                 else WorkerHint.AUTO,
                 depends_on=(steps[-1].id,) if steps else (),
             )
-        else:
+        elif tool == PlanTool.LIST_PROJECT_FILES:
             step = PlanStep(
                 id="files",
                 tool=PlanTool.LIST_PROJECT_FILES,
                 project_id=project,
                 instruction="List the top-level entries of the approved project.",
+                worker_hint=WorkerHint.LOCAL,
+                depends_on=(steps[-1].id,) if steps else (),
+            )
+        else:
+            step = PlanStep(
+                id="downloads", tool=PlanTool.DOWNLOADS_CONTROLS,
+                instruction="Read known buttons and menus in Downloads.",
                 worker_hint=WorkerHint.LOCAL,
                 depends_on=(steps[-1].id,) if steps else (),
             )
@@ -359,7 +370,8 @@ def explicit_read_plan(
     plan = Plan(
         intent=PlanIntent.LIST_PROJECT_FILES
         if PlanTool.LIST_PROJECT_FILES in tools
-        else PlanIntent.SYSTEM_STATUS,
+        else PlanIntent.SYSTEM_STATUS if PlanTool.SYSTEM_STATUS in tools
+        else PlanIntent.DOWNLOADS_CONTROLS,
         requires_clarification=False,
         # The planner presents the primary task first; dispatch honors the dependencies.
         steps=tuple(reversed(steps)),

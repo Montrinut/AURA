@@ -798,15 +798,15 @@ their phase with the next free number.
 ## Phase 10 — Dynamic workflows
 
 ### P10-01 Execute validated workflow graphs
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P9-01, P8-03, P8-04, P7-09
 - goal: Extend the current dispatcher and PWA to show and execute bounded workflow steps.
-- files: backend/app/workers/workflow.py, backend/app/execution/, frontend/src/pages/, frontend/e2e/
+- files: backend/app/agents/chat_intent.py, backend/app/workers/local_tools.py, backend/app/workers/workflow.py, backend/app/execution/queue.py, backend/app/api/tasks.py, backend/tests/test_local_workflow.py, frontend/src/components/task-data.ts, frontend/src/components/task-result.tsx, frontend/src/pages/TasksPage.tsx, frontend/e2e/, ARCHITECTURE.md, DECISIONS.md, PROGRESS.md
 - acceptance:
   - Verify authorization, cancellation, step dependencies, evidence and safe stop after failure.
 - verify: Backend workflow tests and PWA E2E.
-- notes: Version 2 U06.
+- notes: Version 2 U06 and ADR-041. Dynamic graphs use existing local read tools with up to three steps. The approved fixed Downloads workflow retains its existing browser and Explorer ticket. No new dependency.
 
 
 ## Phase 11 — Scoped coding workers

@@ -19,6 +19,9 @@ starts in the Tasks form, verifies an approval-required mock task waits for
 the displayed scope to be approved, and observes the result in the PWA.
 Another scenario drops the first submission response after the server accepts
 it, then verifies that retrying from the form opens the original task.
+The workflow scenarios show persisted read steps and evidence. An unavailable
+Downloads fixture demonstrates that a later project read stays unstarted.
+Both scenarios reopen the task after reloading the PWA.
 
 ## Project plan §13 acceptance
 

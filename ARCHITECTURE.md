@@ -681,3 +681,21 @@ A short named-metric follow-up requires a preceding user request for
 system metrics. The Downloads open paraphrases use the original
 Explorer approval and dispatch path. Ambiguous requests can produce a
 clarification. ADR-040 records the boundary between chat and proposed action.
+
+### Verified local read workflows
+
+The chat planner can turn a Thai or English sequence of up to three
+distinct supported reads into ordered task steps. For example, ask to
+check system status, then list files in a registered project identified
+by its ID. The existing plan schema checks dependencies and cycles before
+the orchestrator stores the topological order. The local worker validates
+the persisted graph before dispatch. Every individual tool also checks
+the existing local lease and policy.
+
+Each step has a type-specific postcondition and a bounded evidence receipt.
+Steps run serially. A failed or unverified step, revoked lease, cancellation,
+or deadline prevents later reads. The task API and PWA show dependencies,
+per-step progress and evidence, distinguishing a step never started from a
+started step without a verified result. The existing terminal and restart
+handling remains authoritative. The fixed approved Downloads workflow keeps
+its dedicated browser, ticket and replay rules (ADR-041).

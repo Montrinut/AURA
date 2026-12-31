@@ -1,5 +1,6 @@
 """Authenticated REST endpoints for the mock task lifecycle."""
 
+import json
 from collections.abc import Callable, Coroutine
 from datetime import datetime
 from typing import Annotated, Any, Literal, cast
@@ -17,6 +18,8 @@ from app.execution.queue import (
     TaskQueue,
 )
 from app.execution.state_machine import InvalidTransitionError, TaskState
+from app.security.policy import WORKFLOW_WORKER
+from app.workers.local_tools import LOCAL_TOOL_WORKER
 
 router = APIRouter(prefix=f"{API_PREFIX}/tasks")
 TASK_BODY_LIMIT = 128 * 1024
@@ -95,8 +98,38 @@ class TaskSummary(BaseModel):
     deadline: datetime | None
 
 
+class WorkflowStepDetail(BaseModel):
+    ordinal: int
+    tool: str | None
+    state: TaskState
+    depends_on: list[int]
+    started: bool
+    evidence: dict[str, object]
+
+
 class TaskDetail(TaskSummary):
     result: dict[str, object] | None
+    steps: list[WorkflowStepDetail] = Field(default_factory=list)
+
+
+def _step_evidence(raw: str | None) -> dict[str, object]:
+    if raw is None or len(raw) > 1024:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except (ValueError, RecursionError):
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    return {
+        key: value for key, value in parsed.items()
+        if (
+            (key == "verified" and type(value) is bool)
+            or (key in {"entries", "controls"} and type(value) is int and 0 <= value <= 100)
+            or (key in {"check", "effect", "error"} and isinstance(value, str)
+                and len(value) <= 64 and value.replace("_", "").isalnum())
+        )
+    }
 
 
 def _queue(request: Request) -> TaskQueue:
@@ -149,14 +182,25 @@ def list_tasks(
 
 @router.get("/{task_id}")
 def read_task(task_id: UUID, request: Request, response: Response) -> TaskDetail:
+    queue = _queue(request)
     try:
-        task, result = _queue(request).detail(task_id)
+        task, result = queue.detail(task_id)
     except LookupError:
         raise HTTPException(
             status_code=404, detail="The task does not exist."
         ) from None
     response.headers["Cache-Control"] = "no-store"
-    return TaskDetail(**TaskSummary.model_validate(task).model_dump(), result=result)
+    steps = []
+    if task.requested_worker in {LOCAL_TOOL_WORKER, WORKFLOW_WORKER}:
+        steps = [
+            WorkflowStepDetail(
+                ordinal=step.ordinal, tool=step.tool, state=TaskState(step.state),
+                depends_on=step.depends_on, started=started,
+                evidence=_step_evidence(step.handoff_summary),
+            )
+            for step, started in queue.workflow_steps(task_id)
+        ]
+    return TaskDetail(**TaskSummary.model_validate(task).model_dump(), result=result, steps=steps)
 
 
 @router.post("/{task_id}/cancel", status_code=202)

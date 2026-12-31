@@ -1,7 +1,7 @@
 # PROGRESS
 
-Current phase: 10
-Next task: P10-01
+Current phase: 11
+Next task: P11-01
 
 ## Status summary
 
@@ -71,6 +71,16 @@ Next task: P10-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-31 — codex — P10-01
+- Changed: Pushed P9-01 to GitHub `main` at `9004252` and verified the remote commit. Extended the existing local read worker and plan validation to execute and verify up to three dependent steps and store bounded evidence in SQLite (ADR-041).
+- Evidence: Task detail and SSE expose step transitions. The PWA uses persisted start events to distinguish a failed or interrupted attempt from a later step that never started, including after reopening the task. The fixed Downloads workflow retains its existing approval and interruption handling.
+- Scope: The dynamic graph uses the three existing read capabilities. The Playwright fixture runs on ephemeral IPv4 loopback with an isolated SQLite database and a controlled Downloads response. It tests desktop and iPhone-size layouts.
+- Frontend: From `frontend`, `npm.cmd test` passed 33 tests and `npm.cmd run build` passed. `.\node_modules\.bin\playwright.cmd test` passed all 14 cases, including successful workflow evidence and a failed Downloads check that leaves the later project step unstarted after reload.
+- Verification adjustment: Unpack SQLAlchemy rows directly to keep warnings-as-errors clean. The final `.\node_modules\.bin\playwright.cmd test --grep 'PWA shows verified workflow progress'` rerun passed all four workflow cases.
+- Backend: From `backend`, `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` passed 719 tests and skipped four (three opt-in live Ollama cases and Windows symbolic-link privilege). The suite covers invalid graphs, policy denial, cancellation, timeout and restart with no downstream execution. Ruff (including the E2E Python fixture) and mypy passed.
+- Devboard: Phase 0–7 remains 58/58 and Version 2 is 7/13. `backend/.venv/Scripts/python.exe tools/devboard/devboard.py --check` and all four Devboard tests passed.
+- Next: P11-01, isolated CLI editing modes.
 
 ### 2026-12-31 — codex — P9-01
 - Changed: Pushed P8-04 to GitHub `main` at `4368672` and verified the remote commit. Added bilingual scoped read planning, a bounded metric follow-up, and full-command Downloads open paraphrases using the existing approval path (ADR-040). No new dependency was needed.

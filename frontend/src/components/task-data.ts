@@ -49,6 +49,16 @@ export interface TaskSummary {
 
 export interface TaskDetail extends TaskSummary {
   result: Record<string, unknown> | null
+  steps?: WorkflowStep[]
+}
+
+export interface WorkflowStep {
+  ordinal: number
+  tool: string | null
+  state: string
+  depends_on: number[]
+  started: boolean
+  evidence: Record<string, unknown>
 }
 
 export interface Approval {

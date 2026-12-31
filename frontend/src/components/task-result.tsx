@@ -34,6 +34,8 @@ export function CloudReviewResult({ worker, result }: { worker: string; result: 
 }
 
 const workflowLabels = new Map([
+  ['get_system_status', 'อ่านสถานะเครื่อง'],
+  ['read_downloads_controls', 'อ่านปุ่มและเมนูใน Downloads'],
   ['list_project_files', 'ตรวจรายการไฟล์ที่รากโครงการ'],
   ['verify_browser_shell', 'ตรวจหน้าจับคู่ AURA ในเบราว์เซอร์ออฟไลน์'],
   ['open_downloads', 'เปิด Downloads'],

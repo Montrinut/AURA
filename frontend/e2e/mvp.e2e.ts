@@ -38,6 +38,33 @@ test('paired Chat persists bilingual messages and assigns a local task', async (
   await expect(detail.getByText('เสร็จแล้ว', { exact: true })).toBeVisible()
 })
 
+for (const fail of [false, true]) {
+  test(`PWA shows verified workflow progress ${fail ? 'and stops after a failed check' : 'through completion'}`, async ({ page }) => {
+    const project = '28a70f11-207c-42e2-8bec-b40a8154ca31'
+    const middle = fail ? 'then read buttons in Downloads, ' : ''
+    const goal = `Check system status, ${middle}then list files in project ${project}`
+    await page.getByRole('button', { name: 'สร้างบทสนทนา' }).click()
+    await page.getByRole('textbox', { name: 'ข้อความ' }).fill(goal)
+    await page.getByRole('button', { name: 'ส่งข้อความ' }).click()
+    await page.getByRole('button', { name: 'ดูรายละเอียดงาน' }).click()
+    const steps = page.getByRole('region', { name: 'แผนเวิร์กโฟลว์' }).getByRole('listitem')
+    await expect(steps).toHaveCount(fail ? 3 : 2)
+    await expect(steps.nth(0)).toContainText('ยืนยันผลแล้ว')
+    await expect(steps.nth(1)).toContainText('รอขั้น 1')
+    if (fail) {
+      await expect(steps.nth(1)).toContainText('ตรวจผลไม่ผ่าน')
+      await expect(steps.nth(2)).toContainText('ไม่ได้เริ่ม')
+    } else {
+      await expect(steps.nth(1)).toContainText('ยืนยันผลแล้ว')
+      await expect(steps.nth(1)).toContainText('1 รายการ')
+    }
+    await page.reload()
+    await page.getByRole('button', { name: 'งาน Tasks', exact: true }).click()
+    await page.getByRole('button').filter({ hasText: goal }).click()
+    await expect(steps.nth(fail ? 2 : 1)).toContainText(fail ? 'ไม่ได้เริ่ม' : 'ยืนยันผลแล้ว')
+  })
+}
+
 test('Tasks submits work for approval and preserves the result after reload', async ({ page, aura }) => {
   const api = `${aura.origin}/api/v1`
   const goal = 'E2E approval fixture'

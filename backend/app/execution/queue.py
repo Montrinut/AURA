@@ -10,7 +10,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.db.engine import sqlite_write_session
-from app.db.models import Project, Task, TaskEvent
+from app.db.models import Project, Task, TaskEvent, TaskStep
 from app.execution.events import append_task_event, apply_task_event, read_task_events
 from app.execution.state_machine import (
     TERMINAL_STATES,
@@ -163,6 +163,20 @@ class TaskQueue:
             task = self._get(session, task_id)
             events = read_task_events(session, task_id, after_id=after_id, limit=limit)
             return events, task.state in TERMINAL_STATES
+
+    def workflow_steps(self, task_id: UUID) -> list[tuple[TaskStep, bool]]:
+        started = select(TaskEvent.id).where(
+            TaskEvent.task_id == task_id, TaskEvent.step_id == TaskStep.id,
+            TaskEvent.type == "workflow.step",
+        ).exists()
+        with Session(self._engine) as session:
+            return [
+                (step, bool(seen) or step.state in {TaskState.RUNNING, TaskState.SUCCEEDED})
+                for step, seen in session.execute(
+                    select(TaskStep, started).where(TaskStep.task_id == task_id)
+                    .order_by(TaskStep.ordinal).limit(3)
+                )
+            ]
 
     def ready_tasks(
         self, *, limit: int = 100, requested_workers: tuple[str, ...] | None = None

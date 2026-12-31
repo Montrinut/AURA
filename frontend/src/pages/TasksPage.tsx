@@ -158,7 +158,9 @@ export function DetailPage({ api, taskId, onBack }: { api: AuraApi; taskId: stri
       event => {
         cursor.current = event.id
         setEvents(previous => previous.some(item => item.id === event.id) ? previous : [...previous, event])
-        if (event.type === 'task.updated') setRefresh(value => value + 1)
+        if (event.type === 'task.updated' || event.type === 'workflow.step') {
+          setRefresh(value => value + 1)
+        }
       },
       state => {
         setConnection(state)
@@ -206,6 +208,24 @@ export function DetailPage({ api, taskId, onBack }: { api: AuraApi; taskId: stri
         <div className="lab"><span>ความคืบหน้า {String(progress.data.percent)}% {progress.data.mock === true && '(จำลอง)'}</span></div>
         <Bar value={Number(progress.data.percent)} label="ความคืบหน้า" />
       </div>}
+      {detail.steps && detail.steps.length > 1 && <section className="card" aria-label="แผนเวิร์กโฟลว์">
+        <h3>แผนเวิร์กโฟลว์</h3>
+        <ol>{detail.steps.map(step => {
+          const ended = terminalStates.has(detail.state)
+          const verified = step.evidence.verified
+          const state = ended && !step.started ? 'ไม่ได้เริ่ม'
+            : ended && verified === undefined && step.state !== 'SUCCEEDED' ? 'หยุดก่อนยืนยันผล'
+            : stateLabels[step.state] ?? step.state
+          return <li key={step.ordinal}>
+            <strong>{step.ordinal + 1}. {workflowStepLabel(step.tool) ?? 'ขั้นตอน'} · {state}</strong>
+            {step.depends_on.length > 0 && <p>รอขั้น {step.depends_on.map(index => index + 1).join(', ')}</p>}
+            {verified === true && <p>ยืนยันผลแล้ว</p>}
+            {verified === false && <p>ตรวจผลไม่ผ่าน</p>}
+            {typeof step.evidence.entries === 'number' && <p>{step.evidence.entries} รายการ</p>}
+            {typeof step.evidence.controls === 'number' && verified === true && <p>{step.evidence.controls} ปุ่มหรือเมนู</p>}
+          </li>
+        })}</ol>
+      </section>}
       {detail.result && <section className="card">
         <h3>ผลลัพธ์ {detail.result.mock === true && '(จำลอง)'}</h3>
         {typeof summary === 'string' && <p>{summary}</p>}

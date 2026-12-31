@@ -282,3 +282,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: Exact commands handle common actions, while other chat wording previously reached a reply-only prompt.
 - Decision: Keep deterministic commands and add a narrow bilingual gate for structured local read proposals. Resolve explicit references to the selected project directly from host state. Validate the one permitted tool, intent and explicit project again after the model returns. Resolve a short metrics follow-up only against the preceding user read, without supplying conversation history to the action planner. Map complete Downloads open paraphrases onto the existing approval path.
 - Consequences: The planner can ask for clarification without dispatching. Its proposals remain subject to the existing tool policy. Conversation replies retain their current history and schema. Pydantic and the existing Ollama client cover this scope.
+
+## ADR-041: Verify persisted local read graphs step by step
+- Status: accepted
+- Date: 2026-12-31
+- Context: The workflow runner needs to expose planned steps and stop when a predecessor is denied, fails verification, or loses its lease.
+- Decision: Reuse the typed plan and existing local tool worker for serial graphs of up to three distinct approved read capabilities. Check the entire persisted graph before execution and recheck the lease and predecessors before each step. Persist bounded verification evidence with each transition. Keep the approved fixed Downloads workflow on its existing worker and ticket.
+- Consequences: The paired PWA can inspect the plan and evidence. A terminating task leaves later steps unexecuted. Prior step content cannot supply commands or scope for the next read. Recovery retains the existing interruption behavior.

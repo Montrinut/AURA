@@ -176,7 +176,7 @@ class VerifiedWorkflowWorker:
             if step.state != expected:
                 raise WorkflowUnavailable("The workflow step is no longer eligible.")
             step.state = state
-            if state == TaskState.SUCCEEDED:
+            if state in {TaskState.SUCCEEDED, TaskState.FAILED}:
                 step.handoff_summary = json.dumps(evidence, ensure_ascii=True)
             session.add(
                 TaskEvent(
