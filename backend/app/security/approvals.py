@@ -24,6 +24,8 @@ from app.projects import (
 from app.security.paths import UnsafePathError
 from app.security.policy import (
     BROWSER_FIXTURE_ACTION,
+    CHECKPOINT_ACTIONS,
+    CHECKPOINT_WORKER,
     CLOUD_ACTION,
     CLOUD_EDIT_ACTION,
     CLOUD_WORKERS,
@@ -177,6 +179,18 @@ def prepare_chat_review_approval(
     _prepare_task_approval(session, task, scope, now)
 
 
+def prepare_checkpoint_approval(
+    session: Session, task: Task, scope: ActionScope, now: datetime
+) -> None:
+    if (
+        task.id != scope.task_id or task.requested_worker != CHECKPOINT_WORKER
+        or task.project_id != scope.project_id or scope.checkpoint is None
+        or evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL
+    ):
+        raise ValueError("The checkpoint scope does not meet the approval policy.")
+    _prepare_task_approval(session, task, scope, now)
+
+
 def prepare_explorer_approval(
     session: Session, task: Task, scope: ActionScope, now: datetime
 ) -> None:
@@ -314,6 +328,7 @@ class ApprovalService:
                 or (scope.tool, scope.action) in {MOCK_ACTION, TERMINAL_ACTION}
                 or scope.chat_review is not None
                 or scope.explorer is not None
+                or scope.checkpoint is not None
                 or (
                     ruling != PolicyDecision.DENY
                     and not _check_paths(session, task, scope)
@@ -370,6 +385,8 @@ class ApprovalService:
                     gated_worker = APPROVAL_MOCK_WORKER
                 elif pair == TERMINAL_ACTION:
                     gated_worker = TERMINAL_WORKER
+                elif pair in CHECKPOINT_ACTIONS and "checkpoint" in approval.scope_json:
+                    gated_worker = CHECKPOINT_WORKER
                 elif pair[0] == EXPLORER_WORKER and isinstance(pair[1], str) and pair[1] in EXPLORER_ACTIONS:
                     gated_worker = WORKFLOW_WORKER if "workflow" in approval.scope_json else EXPLORER_WORKER
                 worker = approval.scope_json.get("worker")
@@ -455,6 +472,7 @@ class ApprovalService:
                 and pair != MOCK_ACTION
                 and task is not None
                 and (pair != TERMINAL_ACTION or task.requested_worker == TERMINAL_WORKER)
+                and (scope.checkpoint is None or task.requested_worker == CHECKPOINT_WORKER)
                 and (scope.explorer is None or task.requested_worker == scope.worker)
                 and (scope.workflow is None or _workflow_ready(session, task))
                 and (

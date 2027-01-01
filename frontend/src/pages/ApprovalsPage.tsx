@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { type AuraApi } from '../api'
 import { formatTime, type Approval } from '../components/task-data'
 import { Icon } from '../components/icons'
 import { Badge, ConfirmDialog } from '../components/ui'
+import { checkpointActionLabel, useApprovalDiff } from './CheckpointReview'
 
 export type Decision = 'approve' | 'deny'
 
@@ -17,6 +19,7 @@ const scopeLabels: Record<string, string> = {
   chat_review: 'โครงการและข้อความที่จะส่งให้ผู้ให้บริการ',
   explorer: 'โฟลเดอร์และหน้าต่าง File Explorer',
   workflow: 'โครงการและขั้นตอนเวิร์กโฟลว์',
+  checkpoint: 'จุดสำรองและงานต้นทาง',
 }
 
 function scopeValue(value: unknown): ReactNode {
@@ -35,7 +38,8 @@ function explorerAction(value: unknown): ReactNode {
   return scopeValue(value)
 }
 
-export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
+export function ApprovalCard({ api, approval, pending, onDecision, onOpen }: {
+  api?: AuraApi
   approval: Approval
   pending: boolean
   onDecision: (approval: Approval, decision: Decision) => Promise<void>
@@ -44,6 +48,8 @@ export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
   const [now, setNow] = useState(() => Date.now())
   const [confirming, setConfirming] = useState<Decision | null>(null)
   const expired = Date.parse(approval.expires_at) <= now
+  const { ref, diff, readError } = useApprovalDiff(api, approval.scope_json.checkpoint, approval.task_id)
+  const cannotApprove = expired || Boolean(ref && !diff)
   useEffect(() => {
     if (expired) return
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -69,16 +75,23 @@ export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
             <dt>{scopeLabels[key] ?? key}</dt><dd>{
               key === 'action' && approval.scope_json.tool === 'explorer'
                 ? explorerAction(value) : key === 'action' && value === 'propose_edit'
-                  ? 'เสนอแก้ไขในสำเนา' : scopeValue(value)
+                  ? 'เสนอแก้ไขในสำเนา' : key === 'action' && ref
+                    ? checkpointActionLabel(value) ?? scopeValue(value) : scopeValue(value)
             }</dd>
           </div>)}
         </dl>
         <details open><summary>JSON ขอบเขตแบบเต็ม</summary>
           <pre>{JSON.stringify(approval.scope_json, null, 2)}</pre></details>
+        {ref && <div>
+          <h3>Diff ที่ขออนุมัติ</h3>
+          {diff ? <pre aria-label="Diff ที่ขออนุมัติ">{diff}</pre>
+            : <p role="status">{readError ? 'โหลด diff ไม่สำเร็จ' : 'กำลังโหลด diff…'}</p>}
+          <button className="link" onClick={() => onOpen(ref.origin_task_id)}>ดูข้อเสนอต้นทาง</button>
+        </div>}
       </div>
       {expired && <p role="status" className="muted">คำขอนี้หมดอายุแล้ว</p>}
       <div className="acts">
-        <button className="btn go" disabled={pending || expired} onClick={() => setConfirming('approve')}>
+        <button className="btn go" disabled={pending || cannotApprove} onClick={() => setConfirming('approve')}>
           <Icon name="check" />อนุมัติขอบเขตนี้
         </button>
         <button className="btn bad" disabled={pending || expired} onClick={() => setConfirming('deny')}>ปฏิเสธ</button>
@@ -91,7 +104,7 @@ export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
       confirmLabel={approving ? 'ยืนยันอนุมัติ' : 'ยืนยันปฏิเสธ'}
       cancelLabel="ยังไม่สั่ง ย้อนกลับ"
       busy={pending}
-      confirmDisabled={expired}
+      confirmDisabled={approving ? cannotApprove : expired}
       onCancel={() => setConfirming(null)}
       onConfirm={() => {
         void onDecision(approval, confirming).finally(() => setConfirming(null))

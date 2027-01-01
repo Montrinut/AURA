@@ -1,11 +1,14 @@
 """Validate a CLI's proposed file replacements and stage them in approved copies."""
 
 import json
+from collections.abc import Callable
 from difflib import unified_diff
 from hashlib import sha256
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.execution.checkpoints import CheckpointError
 from app.execution.workspace import (
     WorkspaceExport,
     WorkspaceExportError,
@@ -13,11 +16,12 @@ from app.execution.workspace import (
     write_approved_copies,
 )
 from app.security.policy import MAX_REVIEW_FILES
-from app.workers.base import ResultStatus, WorkerResult
+from app.workers.base import ResultStatus, WorkerRequest, WorkerResult
 from app.workers.process_runner import MAX_STDIN_BYTES
 
 _FILE_BYTES = 16 * 1024
 _MAX_DIFF_BYTES = 64 * 1024
+RecordProposal = Callable[[UUID, UUID, dict[str, str], dict[str, str]], UUID]
 
 
 class _Replacement(BaseModel):
@@ -34,7 +38,8 @@ class _Proposal(BaseModel):
 
 
 def stage_cli_edit(
-    result: WorkerResult, export: WorkspaceExport, *, cancelled: bool
+    result: WorkerResult, export: WorkspaceExport, *, cancelled: bool,
+    request: WorkerRequest, record: RecordProposal | None,
 ) -> WorkerResult:
     if not export.propose_edit or result.status != ResultStatus.SUCCEEDED:
         return result
@@ -43,6 +48,7 @@ def stage_cli_edit(
     answer = (result.details or {}).get("answer")
     if not isinstance(answer, str) or len(answer) > _FILE_BYTES:
         return _invalid()
+    checkpoint_id = None
     try:
         proposal = _Proposal.model_validate_json(answer)
         baseline = {
@@ -70,7 +76,9 @@ def stage_cli_edit(
             return _invalid()
         if replacements:
             write_approved_copies(export, replacements, max_file_bytes=_FILE_BYTES)
-    except (ValidationError, UnicodeError, WorkspaceExportError):
+            if record is not None and request.lease_id is not None:
+                checkpoint_id = record(request.task_id, request.lease_id, baseline, changes)
+    except (ValidationError, UnicodeError, WorkspaceExportError, CheckpointError):
         return _invalid()
     digests = {entry.relative_path: entry.sha256 for entry in export.approved_files}
     return WorkerResult(
@@ -79,6 +87,7 @@ def stage_cli_edit(
         False,
         details={
             "mode": "propose_edit",
+            **({"checkpoint_id": str(checkpoint_id)} if checkpoint_id else {}),
             "diff": diff,
             "changes": [
                 {"path": name, "base_sha256": digests[name], "sha256": sha256(data).hexdigest()}

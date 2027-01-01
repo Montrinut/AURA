@@ -296,3 +296,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: A working directory and process Job Object do not confine arbitrary filesystem writes. Existing CLI review adapters already accept scoped file content on stdin.
 - Decision: Introduce a separate proposal approval bound to provider, project, instruction, exact UTF-8 files, and their digests. Reuse the input-only CLI adapters and require structured replacements of existing approved files. The host verifies the returned proposal and writes only through guarded handles in a disposable export disjoint from the registered project. Return bounded diff evidence.
 - Consequences: The provider receives no AURA file-write capability. Read-only reviews retain their existing scope and approval hash. Applying to the original project, running tests, and rollback require separate tasks and approvals.
+
+## ADR-043: Review checkpoint operations from paired task detail
+- Status: accepted
+- Date: 2027-01-01
+- Context: A temporary CLI proposal must survive cleanup so the owner can review, verify, apply and reverse the same exact bytes.
+- Decision: Store validated CLI replacements in the existing checkpoints table. Use a separate leased local task and approval for each verification, apply, and rollback. Run fixed Python and JSON validation on a guarded disposable copy. Require a successful verification task for the checkpoint before apply. Bind each approval to its action, checkpoint, registered root and exact file digests. Reuse the existing conflict-checked mutation service.
+- Consequences: Verification parses selected files without executing project code or model-supplied commands. Unsupported proposals require a supported check before apply. Prior proposal results without a retained checkpoint must be regenerated. Rollback only restores checkpoint files whose contents still match the applied version.

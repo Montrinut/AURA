@@ -620,6 +620,24 @@ async def test_cli_review_from_chat(
                     assert details["mode"] == "propose_edit"
                     assert "-Approved example" in details["diff"] and "+Staged example" in details["diff"]
                     assert [change["path"] for change in details["changes"]] == ["README.md"]
+                    checkpoint = (await client.get(f"{task_url}/checkpoint")).json()
+                    assert checkpoint["id"] == details["checkpoint_id"]
+                    assert checkpoint["diff"] == details["diff"]
+                    assert checkpoint["state"] == "previewed" and not checkpoint["verified"]
+                    for action, digest, status in (
+                        ("apply_diff", checkpoint["diff_sha256"], 409),
+                        ("rollback_diff", checkpoint["diff_sha256"], 409),
+                        ("verify_diff", "0" * 64, 409),
+                    ):
+                        blocked = await client.post(
+                            f"{task_url}/checkpoint", headers=headers,
+                            json={"action": action, "diff_sha256": digest},
+                        )
+                        assert blocked.status_code == status
+                    assert (await client.post(
+                        f"{task_url}/checkpoint",
+                        json={"action": "verify_diff", "diff_sha256": checkpoint["diff_sha256"]},
+                    )).status_code == 403
                 else:
                     assert task["result"]["details"]["answer"] == answer
             if case == "noop":

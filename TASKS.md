@@ -823,15 +823,15 @@ their phase with the next free number.
 - notes: Version 2 U07 and ADR-042. A separate approval binds the provider, request, project and exact file digests. AURA stages typed replacements only in disposable copies and retains the diff and digests. No new dependency.
 
 ### P11-02 Expose reviewed diffs, tests, apply and rollback
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P11-01, P6-02
 - goal: Expose existing coding safety primitives through the paired API and PWA.
-- files: backend/app/api/, backend/app/execution/checkpoints.py, frontend/src/pages/, frontend/e2e/
+- files: backend/app/api/checkpoints.py, backend/app/execution/, backend/app/security/, backend/app/workers/, backend/app/main.py, backend/tests/test_chat.py, frontend/src/pages/, frontend/e2e/
 - acceptance:
   - Verify separate approval for exact diff application and scoped rollback, including drift and test failures.
 - verify: Backend checkpoint tests and PWA E2E.
-- notes: Version 2 U08.
+- notes: Version 2 U08 and ADR-043. The fixed verifier checks Python and JSON in a disposable copy. Apply requires a passing verification. Each operation needs its own exact, single-use approval. No new dependency or migration.
 
 ### P11-03 Coordinate scoped coding workers
 - status: todo

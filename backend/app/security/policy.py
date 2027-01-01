@@ -43,6 +43,12 @@ class BrowserFixtureScope:
 
 
 @dataclass(frozen=True)
+class CheckpointScope:
+    id: UUID
+    origin_task_id: UUID
+
+
+@dataclass(frozen=True)
 class ActionScope:
     task_id: UUID
     tool: str
@@ -57,6 +63,7 @@ class ActionScope:
     explorer: ExplorerScope | None = None
     workflow: WorkflowScope | None = None
     browser_fixture: BrowserFixtureScope | None = None
+    checkpoint: CheckpointScope | None = None
 
     def payload(self) -> dict[str, object]:
         payload: dict[str, object] = {
@@ -96,6 +103,11 @@ class ActionScope:
             }
         if self.browser_fixture is not None:
             payload["browser_fixture"] = {"url": self.browser_fixture.url}
+        if self.checkpoint is not None:
+            payload["checkpoint"] = {
+                "id": str(self.checkpoint.id),
+                "origin_task_id": str(self.checkpoint.origin_task_id),
+            }
         return payload
 
 
@@ -125,6 +137,8 @@ BROWSER_PARTNER_URL = "https://partner.aura.invalid/form"
 BROWSER_FIXTURE_URLS = frozenset({BROWSER_FIXTURE_URL, BROWSER_PARTNER_URL})
 TERMINAL_ACTION = ("project_terminal", "python_syntax")
 TERMINAL_WORKER = "project_terminal"
+CHECKPOINT_WORKER = "checkpoint"
+CHECKPOINT_ACTIONS = frozenset({("source_editor", "verify_diff"), ("git", "apply_diff"), ("git", "rollback_diff")})
 EXPLORER_WORKER = "explorer"
 EXPLORER_ACTIONS = frozenset({"open_downloads", "minimize_downloads"})
 WORKFLOW_WORKER = "verified_workflow"
@@ -148,6 +162,14 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
 
     pair = (scope.tool, scope.action)
+    if scope.checkpoint is not None or scope.worker == CHECKPOINT_WORKER:
+        if (
+            scope.checkpoint is not None and scope.worker == CHECKPOINT_WORKER
+            and pair in CHECKPOINT_ACTIONS and scope.files and len(scope.data) == 1
+            and not any((scope.terminal, scope.chat_review, scope.explorer, scope.workflow, scope.browser_fixture))
+        ):
+            return PolicyDecision.REQUIRE_APPROVAL
+        return PolicyDecision.DENY
     if scope.browser_fixture is not None or pair == BROWSER_FIXTURE_ACTION:
         if (
             pair == BROWSER_FIXTURE_ACTION and scope.worker == BROWSER_FIXTURE_WORKER

@@ -467,8 +467,8 @@ Migration `0005` stores snapshots and operation state in SQLite.
 The edit, apply, and rollback approvals are separate and single-use. Apply
 and rollback bind the operation, active task, path list, and both exact
 versions of the change. A fresh task in the same project can obtain its own
-approval after the original task ends. The default application has no
-public checkpoint endpoint or live write-worker registration.
+approval after the original task ends. Paired clients can review and request
+the scoped CLI checkpoint operations described below.
 
 Apply compares all changed files to their snapshot. Rollback compares
 those files to the applied version. Both acquire Windows file handles
@@ -713,3 +713,22 @@ before writing. The temporary workspace is disjoint from the registered
 project. The result contains a bounded diff and before/after digests. AURA
 removes the temporary workspace after the run. Applying a proposal and
 rolling it back are separate operations (ADR-042).
+
+### Paired checkpoint review
+
+Validated CLI proposals keep exact before and after bytes in the existing
+checkpoint table. The paired task detail reads the diff and requests a
+specific operation using the displayed diff digest. The approvals screen
+shows the same diff. After apply, it shows the reverse diff for rollback.
+The dispatcher runs verification, apply and rollback as three distinct
+local tasks, each with a fresh, expiring approval.
+
+Verification exports the changed files to a digest-checked disposable tree,
+stages the proposal there and runs the fixed Python and JSON syntax checks
+with the bounded Windows process runner. Every changed file needs a
+supported check. The verifier does not import or execute project code.
+A recorded successful verification is required for apply. Apply and
+rollback use the existing locked checkpoint writer and recheck every
+target's exact contents before mutation. Drift leaves all targets untouched.
+The existing checkpoint intent and recovery rules cover interrupted writes.
+See ADR-043.

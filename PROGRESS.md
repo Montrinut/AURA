@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 11
-Next task: P11-02
+Next task: P11-03
 
 ## Status summary
 
@@ -71,6 +71,15 @@ Next task: P11-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2027-01-01 — codex — P11-02
+- Changed: Pushed P11-01 to GitHub `main` and verified commit `baa59f2`. Retained validated CLI proposals in the existing checkpoint table, exposed the diff in paired task detail and approvals, and added three separate approved local operations for verification, apply and rollback (ADR-043).
+- Evidence: A fixed, bounded verifier checks Python and JSON on a disposable copy. The PWA fixtures exercise a passing check, a Python syntax failure that blocks apply, drift after requesting apply, a fresh exact apply, and a separately approved rollback. The original stays unchanged until apply and the unrelated fixture file stays unchanged throughout. Provider proposals are synthetic. Prior results without a retained checkpoint need a new proposal.
+- Backend: From `backend`, `.venv\Scripts\python.exe -m pytest tests/test_checkpoints.py tests/test_chat.py tests/test_policy.py tests/test_dispatcher.py -q -ra --tb=short -W error` passed all 86 tests. `.venv\Scripts\ruff.exe check . ../frontend/e2e/serve_fixture.py` and `.venv\Scripts\mypy.exe app` passed.
+- Full backend: An earlier `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` reported 727 passed, 4 skipped and 3 failed. The two checkpoint API failures were caused by a deprecated SQLAlchemy call and passed after the fix in the final targeted suite. The unrelated MCP timeout passed on `.venv\Scripts\python.exe -m pytest tests/test_mcp.py -k 'fixture_failure_modes and changed-output' -q -ra --tb=short -W error`.
+- Frontend: From `frontend`, `npm.cmd test` passed all 34 tests and `npm.cmd run build` passed. `.\node_modules\.bin\playwright.cmd test --grep 'PWA checkpoint' --reporter=line --output=test-results/p11-02-final` passed all four cases across desktop and iPhone-size Chromium on local loopback.
+- Devboard: `backend/.venv/Scripts/python.exe tools/devboard/devboard.py --check` and all four `tools/devboard/test_devboard.py` tests passed. Phase 0–7 is 58/58 and Version 2 is 9/13.
+- Next: P11-03, coordinate scoped coding workers after owner approval.
 
 ### 2026-12-31 — codex — P11-01
 - Changed: Pushed P10-01 to GitHub `main` and verified commit `c40348b`. Added a distinct approval for isolated edit proposals from Codex and Claude Code. The adapters keep their read-only controls and AURA stages validated replacements on disposable copies. The task result records the diff and before/after digests (ADR-042).

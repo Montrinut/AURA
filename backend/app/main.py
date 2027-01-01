@@ -19,6 +19,7 @@ from app.api.approvals import router as approvals_router
 from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
+from app.api.checkpoints import router as checkpoints_router
 from app.api.dashboard import router as dashboard_router
 from app.api.desktop import router as desktop_router
 from app.api.events import router as events_router
@@ -26,6 +27,7 @@ from app.api.pwa import router as pwa_router
 from app.api.tasks import router as tasks_router
 from app.config import ConfigurationError, Settings, load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
+from app.execution.checkpoints import CheckpointService
 from app.execution.dispatcher import Dispatcher
 from app.execution.queue import TaskQueue
 from app.monitoring.gpu_slot import GpuSlot
@@ -35,6 +37,7 @@ from app.security.auth import PAIRING_SECONDS, AuthService
 from app.tools.registry import ToolRegistry
 from app.workers.base import Worker
 from app.workers.chat_review import ChatReviewWorkspace
+from app.workers.checkpoint import CheckpointWorker
 from app.workers.claude import ClaudeWorker
 from app.workers.codex import CodexWorker
 from app.workers.explorer import ExplorerWorker
@@ -84,6 +87,8 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
             application.state.auth = AuthService(engine)
             approvals = ApprovalService(engine)
             application.state.approvals = approvals
+            checkpoints = CheckpointService(engine, approvals, startup_settings.data_dir) if sys.platform == "win32" else None
+            application.state.checkpoints = checkpoints
             tools = ToolRegistry(engine, approvals, startup_settings.mcp)
             application.state.tools = tools
             gpu_slot = GpuSlot()
@@ -102,7 +107,10 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                     workspace = ChatReviewWorkspace(
                         engine, startup_settings.data_dir, approvals, provider
                     )
-                    cloud_workers.append(adapter(roots, workspace, input_only=True))
+                    cloud_workers.append(adapter(
+                        roots, workspace, input_only=True,
+                        record_proposal=checkpoints.capture_cli_proposal if checkpoints else None,
+                    ))
             enabled_workers = frozenset(worker.name for worker in cloud_workers)
             application.state.chat_cli_workers = enabled_workers
             application.state.chat = ChatOrchestrator(
@@ -120,6 +128,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                 explorer = ExplorerWorker(engine, approvals)
                 dispatcher = Dispatcher(
                     queue, MockWorker(), local_tools=LocalToolWorker(engine, tools),
+                    checkpoint=CheckpointWorker(checkpoints) if checkpoints else None,
                     project_terminal=ProjectTerminalWorker(engine, startup_settings.data_dir, approvals),
                     cloud_workers=cloud_workers,
                     explorer=explorer,
@@ -162,6 +171,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
     application.include_router(auth_router)
     application.include_router(approvals_router)
     application.include_router(tasks_router)
+    application.include_router(checkpoints_router)
     application.include_router(events_router)
     application.include_router(chat_router)
     application.include_router(dashboard_router)

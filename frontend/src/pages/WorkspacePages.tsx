@@ -47,7 +47,7 @@ export function WorkspacePages({ api, section, tasksView, taskId, onOpenTask, on
     }
     void load()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [api, refresh])
+  }, [api, refresh, tasksView])
 
   async function decide(approval: Approval, decision: Decision) {
     if (locked.current) return
@@ -90,9 +90,11 @@ export function WorkspacePages({ api, section, tasksView, taskId, onOpenTask, on
     {section === 'tasks' && tasksView === 'detail' && taskId && (wide
       ? <div className="split two">
         <TasksPage api={api} onOpen={onOpenTask} selectedId={taskId} />
-        <DetailPage key={taskId} api={api} taskId={taskId} onBack={() => onTasksView('list')} />
+        <DetailPage key={taskId} api={api} taskId={taskId} onBack={() => onTasksView('list')}
+          onApprovals={() => onTasksView('approvals')} onOpen={onOpenTask} />
       </div>
-      : <DetailPage key={taskId} api={api} taskId={taskId} onBack={() => onTasksView('list')} />)}
+      : <DetailPage key={taskId} api={api} taskId={taskId} onBack={() => onTasksView('list')}
+        onApprovals={() => onTasksView('approvals')} onOpen={onOpenTask} />)}
     {section === 'tasks' && tasksView === 'approvals' && <section className="stack in" aria-label="คำขออนุมัติ">
       <div className="toolbar">
         <h2 className="grow">การอนุมัติ</h2>
@@ -106,7 +108,7 @@ export function WorkspacePages({ api, section, tasksView, taskId, onOpenTask, on
         <div className="state"><Icon name="shield" /><b>ไม่มีคำขอรออนุมัติ</b></div>}
       <div className="aps">
         {!readFailed && approvals.map(approval => <ApprovalCard key={approval.id} approval={approval}
-          pending={pending !== null} onDecision={decide} onOpen={onOpenTask} />)}
+          api={api} pending={pending !== null} onDecision={decide} onOpen={onOpenTask} />)}
       </div>
     </section>}
   </div>

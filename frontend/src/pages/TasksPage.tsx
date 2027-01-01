@@ -5,6 +5,7 @@ import { followTaskEvents, type Connection, type TaskEvent } from '../components
 import { VerifiedWorkflowResult, workflowStepLabel } from '../components/task-result'
 import { Icon } from '../components/icons'
 import { Badge, Bar, Note, Skeleton } from '../components/ui'
+import { CheckpointReview } from './CheckpointReview'
 
 const connectionClass: Record<Connection, string> = {
   connecting: 'wait', live: 'live', reconnecting: 'wait', closed: 'end', failed: 'bad',
@@ -133,7 +134,9 @@ export function TasksPage({ api, onOpen, selectedId }: { api: AuraApi; onOpen: (
   </section>
 }
 
-export function DetailPage({ api, taskId, onBack }: { api: AuraApi; taskId: string; onBack: () => void }) {
+export function DetailPage({ api, taskId, onBack, onApprovals, onOpen }: {
+  api: AuraApi; taskId: string; onBack: () => void; onApprovals: () => void; onOpen: (taskId: string) => void
+}) {
   const taskPath = `/tasks/${encodeURIComponent(taskId)}` as const
   const [detail, setDetail] = useState<TaskDetail | null>(null)
   const [events, setEvents] = useState<TaskEvent[]>([])
@@ -184,6 +187,8 @@ export function DetailPage({ api, taskId, onBack }: { api: AuraApi; taskId: stri
   const progress = [...events].reverse().find(event => event.type === 'task.progress' &&
     typeof event.data.percent === 'number' && event.data.percent >= 0 && event.data.percent <= 100)
   const summary = detail?.result?.summary
+  const resultDetails = detail?.result?.details
+  const hasCheckpoint = typeof resultDetails === 'object' && resultDetails !== null && 'checkpoint_id' in resultDetails
   return <div className="stack in">
     <div className="toolbar">
       <button className="back" onClick={onBack}><Icon name="back" />กลับไปรายการงาน</button>
@@ -230,8 +235,10 @@ export function DetailPage({ api, taskId, onBack }: { api: AuraApi; taskId: stri
         <h3>ผลลัพธ์ {detail.result.mock === true && '(จำลอง)'}</h3>
         {typeof summary === 'string' && <p>{summary}</p>}
         {detail.requested_worker === 'verified_workflow' && <VerifiedWorkflowResult result={detail.result} />}
+        {detail.result.error_code === 'checkpoint_conflict' && <p role="alert">ไฟล์จริงเปลี่ยนจากที่อนุมัติ ระบบหยุดการเขียน</p>}
         <details><summary>ข้อมูลผลลัพธ์</summary><pre>{JSON.stringify(detail.result, null, 2)}</pre></details>
       </section>}
+      {hasCheckpoint && <CheckpointReview api={api} originId={taskId} onApprovals={onApprovals} onOpen={onOpen} />}
       {!terminalStates.has(detail.state) && detail.state !== 'CANCEL_REQUESTED' &&
         <div className="toolbar"><button className="btn bad" disabled={busy} onClick={() => void cancel()}>
           {busy ? 'กำลังส่งคำขอ…' : 'ขอยกเลิกงาน'}

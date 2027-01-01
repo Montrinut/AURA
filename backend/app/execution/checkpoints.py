@@ -4,7 +4,7 @@ import json
 import sys
 from collections.abc import Iterator, Sequence
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from difflib import unified_diff
 from enum import StrEnum
@@ -12,12 +12,14 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.db.engine import sqlite_write_session
-from app.db.models import ChangeCheckpoint, Task
-from app.execution.state_machine import TERMINAL_STATES, TaskState
+from app.db.models import Approval, ChangeCheckpoint, Task, TaskStep
+from app.execution.events import append_task_event, apply_task_event
+from app.execution.state_machine import TERMINAL_STATES, TaskState, TransitionEvent
 from app.execution.workspace import (
     ApprovedFile,
     WorkspaceExport,
@@ -25,15 +27,27 @@ from app.execution.workspace import (
     _open_verified_file,
     _read_chunks,
     isolated_workspace,
+    write_approved_copies,
 )
 from app.projects import resolve_project_directory
-from app.security.approvals import ApprovalService, ExecutionChecks
+from app.security.approvals import (
+    ApprovalService,
+    ApprovalStatus,
+    ExecutionChecks,
+    prepare_checkpoint_approval,
+)
 from app.security.paths import (
     UnsafePathError,
     resolve_under_root,
     validate_project_root,
 )
-from app.security.policy import ActionScope
+from app.security.policy import (
+    CHECKPOINT_WORKER,
+    CLOUD_EDIT_ACTION,
+    CLOUD_WORKERS,
+    ActionScope,
+    CheckpointScope,
+)
 
 if sys.platform == "win32":
     import win32file  # type: ignore[import-untyped]
@@ -57,6 +71,7 @@ class CheckpointRecoveryRequired(CheckpointError):
 
 class ChangeAction(StrEnum):
     EDIT = "edit"
+    VERIFY = "verify_diff"
     APPLY = "apply_diff"
     ROLLBACK = "rollback_diff"
 
@@ -197,7 +212,7 @@ def _scope(row: ChangeCheckpoint, action: ChangeAction, task_id: UUID) -> Action
     else:
         required = (
             CheckpointState.PREVIEWED
-            if action == ChangeAction.APPLY
+            if action in {ChangeAction.APPLY, ChangeAction.VERIFY}
             else CheckpointState.APPLIED
         )
         if row.state != required or not row.proposal:
@@ -217,13 +232,62 @@ def _scope(row: ChangeCheckpoint, action: ChangeAction, task_id: UUID) -> Action
     )
     return ActionScope(
         task_id,
-        "source_editor" if action == ChangeAction.EDIT else "git",
+        "source_editor" if action in {ChangeAction.EDIT, ChangeAction.VERIFY} else "git",
         action.value,
         "local",
         project_id=row.project_id,
         files=tuple(base),
         data=(_digest(binding),),
     )
+
+
+def _public_scope(row: ChangeCheckpoint, action: ChangeAction, task_id: UUID) -> ActionScope:
+    return replace(
+        _scope(row, action, task_id), worker=CHECKPOINT_WORKER,
+        checkpoint=CheckpointScope(row.id, row.task_id),
+    )
+
+
+def _cli_checkpoint(session: Session, origin_id: UUID) -> ChangeCheckpoint:
+    origin = session.get(Task, origin_id)
+    if origin is None or origin.state != TaskState.SUCCEEDED or origin.requested_worker not in CLOUD_WORKERS:
+        raise LookupError("A completed CLI edit proposal is required.")
+    row = session.scalar(select(ChangeCheckpoint).where(ChangeCheckpoint.task_id == origin_id))
+    if row is None or not row.proposal:
+        raise LookupError("The edit proposal has no retained checkpoint.")
+    return row
+
+
+def _operations(session: Session, row: ChangeCheckpoint) -> list[tuple[Task, TaskStep]]:
+    rows = session.execute(
+        select(Task, TaskStep).join(TaskStep, TaskStep.task_id == Task.id)
+        .where(TaskStep.worker == CHECKPOINT_WORKER, TaskStep.instruction == str(row.id))
+        .order_by(Task.created_at, Task.id)
+    )
+    return [(task, step) for task, step in rows]
+
+
+def _tested(operations: list[tuple[Task, TaskStep]]) -> bool:
+    return next((
+        task.state == TaskState.SUCCEEDED
+        for task, step in reversed(operations) if step.tool == ChangeAction.VERIFY
+    ), False)
+
+
+def _diff(row: ChangeCheckpoint, *, reverse: bool = False) -> DiffPreview:
+    if row.proposal is None:
+        raise CheckpointError("The checkpoint has no preview.")
+    lines = []
+    for name, updated in row.proposal.items():
+        before, after = row.baseline[name], updated
+        if reverse:
+            before, after = after, before
+        for line in unified_diff(
+            before.splitlines(keepends=True), after.splitlines(keepends=True),
+            fromfile=f"a/{name}", tofile=f"b/{name}",
+        ):
+            lines.append(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n")
+    return DiffPreview(row.id, tuple(row.proposal), "".join(lines))
 
 
 def _mutation(row: ChangeCheckpoint, action: ChangeAction) -> _Mutation:
@@ -260,8 +324,145 @@ class CheckpointService:
 
     def _require_lease(
         self, session: Session, row: ChangeCheckpoint, task_id: UUID, lease_id: UUID
-    ) -> None:
-        _task(session, row.project_id, task_id, lease_id, self._approvals.now())
+    ) -> Task:
+        return _task(session, row.project_id, task_id, lease_id, self._approvals.now())
+
+    def capture_cli_proposal(
+        self, task_id: UUID, lease_id: UUID, baseline: dict[str, str], proposal: dict[str, str]
+    ) -> UUID:
+        with sqlite_write_session(self._engine) as session:
+            task = session.get(Task, task_id)
+            now = self._approvals.now()
+            if (
+                task is None or task.project_id is None or task.requested_worker not in CLOUD_WORKERS
+                or task.state != TaskState.RUNNING or task.lease_pool != "cloud"
+                or task.lease_id != lease_id or task.lease_expires_at is None or task.lease_expires_at <= now
+                or not proposal or not proposal.keys() <= baseline.keys()
+            ):
+                raise CheckpointError("A running approved CLI edit is required.")
+            root = resolve_project_directory(session, project_id=task.project_id, relative_path=".")
+            approval = session.scalar(select(Approval).where(
+                Approval.task_id == task.id, Approval.status == ApprovalStatus.CONSUMED,
+            ))
+            payload = approval.scope_json if approval else {}
+            review = payload.get("chat_review")
+            if (
+                (payload.get("tool"), payload.get("action")) != CLOUD_EDIT_ACTION
+                or not isinstance(review, dict) or review.get("root") != str(root)
+                or payload.get("files") != list(baseline)
+                or payload.get("data", [])[1:] != [_digest(value) for value in baseline.values()]
+            ):
+                raise CheckpointError("The checkpoint inputs differ from the approved proposal.")
+            row = ChangeCheckpoint(
+                task_id=task.id, project_id=task.project_id, project_root=str(root),
+                baseline={name: baseline[name] for name in proposal}, proposal=proposal,
+                state=CheckpointState.PREVIEWED,
+            )
+            session.add(row)
+            session.flush()
+            return row.id
+
+    def review_cli_proposal(self, origin_id: UUID) -> dict[str, object]:
+        with Session(self._engine) as session:
+            row = _cli_checkpoint(session, origin_id)
+            operations = _operations(session, row)
+            rollback = row.state in {CheckpointState.APPLIED, CheckpointState.ROLLING_BACK}
+            preview = _diff(row, reverse=rollback)
+            return {
+                "id": row.id, "state": row.state, "files": preview.files,
+                "diff": preview.diff, "diff_sha256": _digest(preview.diff),
+                "verified": _tested(operations),
+                "operations": [
+                    {"id": task.id, "action": step.tool, "state": task.state}
+                    for task, step in operations[-12:]
+                ],
+            }
+
+    def request_operation(self, origin_id: UUID, action: ChangeAction, diff_sha256: str) -> UUID:
+        with sqlite_write_session(self._engine) as session:
+            row = _cli_checkpoint(session, origin_id)
+            _project_root(session, row)
+            if action == ChangeAction.EDIT or diff_sha256 != _digest(_diff(
+                row, reverse=action == ChangeAction.ROLLBACK,
+            ).diff):
+                raise CheckpointConflict("The reviewed diff has changed.")
+            operations = _operations(session, row)
+            if action == ChangeAction.APPLY and not _tested(operations):
+                raise CheckpointError("Verification must pass before applying the diff.")
+            now = self._approvals.now()
+            for existing, step in operations:
+                if existing.state in TERMINAL_STATES:
+                    continue
+                if existing.state == TaskState.WAITING_APPROVAL:
+                    approval = session.scalar(select(Approval).where(Approval.task_id == existing.id))
+                    if approval is not None and approval.expires_at <= now:
+                        apply_task_event(session, existing, TransitionEvent.EXPIRE_APPROVAL, now)
+                        continue
+                if step.tool == action:
+                    return existing.id
+                raise CheckpointError("Another checkpoint operation is active.")
+            task = Task(
+                project_id=row.project_id, goal={
+                    ChangeAction.VERIFY: "ตรวจข้อเสนอในสำเนา",
+                    ChangeAction.APPLY: "นำ diff ไปใช้กับไฟล์จริง",
+                    ChangeAction.ROLLBACK: "ย้อนการเปลี่ยนแปลงที่อนุมัติ",
+                }[action],
+                requested_worker=CHECKPOINT_WORKER, state=TaskState.QUEUED, created_at=now,
+            )
+            session.add(task)
+            session.flush()
+            scope = _public_scope(row, action, task.id)
+            session.add(TaskStep(
+                task_id=task.id, ordinal=0, worker=CHECKPOINT_WORKER,
+                tool=action.value, instruction=str(row.id), state=TaskState.WAITING_APPROVAL,
+            ))
+            append_task_event(session, task, now)
+            apply_task_event(session, task, TransitionEvent.START_PLANNING, now)
+            prepare_checkpoint_approval(session, task, scope, now)
+            return task.id
+
+    def approved_operation(self, task_id: UUID) -> tuple[UUID, ChangeAction, UUID]:
+        with Session(self._engine) as session:
+            step = session.scalar(select(TaskStep).where(
+                TaskStep.task_id == task_id, TaskStep.worker == CHECKPOINT_WORKER,
+            ))
+            approval = session.scalar(select(Approval).where(
+                Approval.task_id == task_id, Approval.status == ApprovalStatus.APPROVED,
+            ))
+            if step is None or step.tool is None or approval is None:
+                raise CheckpointError("An approved checkpoint operation is required.")
+            return UUID(step.instruction), ChangeAction(step.tool), approval.id
+
+    @contextmanager
+    def verify_copy(
+        self, checkpoint_id: UUID, *, task_id: UUID, lease_id: UUID, approval_id: UUID,
+    ) -> Iterator[WorkspaceExport]:
+        with Session(self._engine) as session, ExitStack() as stack:
+            row = _checkpoint(session, checkpoint_id)
+            self._require_lease(session, row, task_id, lease_id)
+            _project_root(session, row)
+            scope = _public_scope(row, ChangeAction.VERIFY, task_id)
+            baseline, proposal = row.baseline, row.proposal
+            if not proposal:
+                raise CheckpointError("The checkpoint has no changes to test.")
+            project_id = row.project_id
+            session.rollback()
+            export = stack.enter_context(isolated_workspace(
+                session, data_dir=self._data_dir, task_id=task_id, project_id=project_id,
+                approved_files=tuple(ApprovedFile(name, _digest(text)) for name, text in baseline.items()),
+                max_file_bytes=MAX_BYTES, propose_edit=True,
+            ))
+            session.rollback()
+            if not self._approvals.authorize(
+                scope, lease_id=lease_id, approval_id=approval_id,
+                checks=ExecutionChecks(isolated_workspace=True, checkpoint_created=True),
+            ):
+                raise CheckpointError("The isolated verification was not approved.")
+            write_approved_copies(
+                export, {name: text.encode("utf-8") for name, text in proposal.items()},
+                max_file_bytes=MAX_BYTES,
+            )
+            yield export
 
     def prepare(self, task_id: UUID, project_id: UUID, files: Sequence[str]) -> UUID:
         with sqlite_write_session(self._engine) as session:
@@ -344,23 +545,7 @@ class CheckpointService:
 
     def preview(self, checkpoint_id: UUID) -> DiffPreview:
         with Session(self._engine) as session:
-            row = _checkpoint(session, checkpoint_id)
-            if row.proposal is None:
-                raise CheckpointError("The checkpoint has no preview.")
-            lines = []
-            for name, updated in row.proposal.items():
-                for line in unified_diff(
-                    row.baseline[name].splitlines(keepends=True),
-                    updated.splitlines(keepends=True),
-                    fromfile=f"a/{name}",
-                    tofile=f"b/{name}",
-                ):
-                    lines.append(
-                        line
-                        if line.endswith("\n")
-                        else line + "\n\\ No newline at end of file\n"
-                    )
-            return DiffPreview(row.id, tuple(row.proposal), "".join(lines))
+            return _diff(_checkpoint(session, checkpoint_id))
 
     def apply(
         self, checkpoint_id: UUID, *, task_id: UUID, lease_id: UUID, approval_id: UUID
@@ -385,9 +570,14 @@ class CheckpointService:
         with ExitStack() as locks:
             with Session(self._engine) as session:
                 row = _checkpoint(session, checkpoint_id)
-                self._require_lease(session, row, task_id, lease_id)
+                task = self._require_lease(session, row, task_id, lease_id)
                 root = _project_root(session, row)
                 scope = _scope(row, action, task_id)
+                public = task.requested_worker == CHECKPOINT_WORKER
+                if public:
+                    if action == ChangeAction.APPLY and not _tested(_operations(session, row)):
+                        raise CheckpointError("Verification must pass before applying the diff.")
+                    scope = _public_scope(row, action, task_id)
                 operation = _mutation(row, action)
                 checks = ExecutionChecks(
                     isolated_workspace=bool(row.proposal),
@@ -420,7 +610,8 @@ class CheckpointService:
                 row = _checkpoint(session, checkpoint_id)
                 self._require_lease(session, row, task_id, lease_id)
                 _project_root(session, row)
-                if _scope(row, action, task_id) != scope:
+                current_scope = _public_scope(row, action, task_id) if public else _scope(row, action, task_id)
+                if current_scope != scope:
                     raise CheckpointConflict("The approved change is stale.")
                 row.state = operation.intent
             self._write_locked(checkpoint_id, operation, task_id, lease_id, handles)

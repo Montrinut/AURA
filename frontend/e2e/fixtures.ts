@@ -13,6 +13,7 @@ const appShell = fileURLToPath(new URL('../dist/index.html', import.meta.url))
 interface AuraFixture {
   origin: string
   pairingCode: string
+  checkpointProject: string
 }
 
 export const test = base.extend<{ aura: AuraFixture }>({
@@ -50,7 +51,8 @@ export const test = base.extend<{ aura: AuraFixture }>({
           reject(new Error(`AURA E2E API exited during startup.\n${diagnostics}`))
         })
       })
-      await use({ origin: `http://127.0.0.1:${ready.port}`, pairingCode: ready.pairingCode })
+      await use({ origin: `http://127.0.0.1:${ready.port}`, pairingCode: ready.pairingCode,
+        checkpointProject: join(scratch, 'checkpoint-project') })
     } finally {
       lines.close()
       server.kill()

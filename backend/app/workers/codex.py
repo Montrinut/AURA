@@ -23,7 +23,7 @@ from app.workers.base import (
     WorkerResult,
 )
 from app.workers.chat_review import review_input
-from app.workers.cli_edit import stage_cli_edit
+from app.workers.cli_edit import RecordProposal, stage_cli_edit
 from app.workers.process_runner import (
     MAX_STDIN_BYTES,
     ProcessResult,
@@ -237,11 +237,13 @@ class CodexWorker:
         *,
         runner: CodexRunner = run_process,
         input_only: bool = False,
+        record_proposal: RecordProposal | None = None,
     ) -> None:
         self._roots = tuple(trusted_roots)
         self._open_approved_workspace = open_approved_workspace
         self._runner = runner
         self._input_only = input_only
+        self._record_proposal = record_proposal
         self._active: dict[UUID, asyncio.Event] = {}
 
     async def health(self) -> WorkerHealth:
@@ -308,7 +310,10 @@ class CodexWorker:
                     cancel=cancel,
                     **input_options,
                 )
-                result = stage_cli_edit(_result(process), export, cancelled=cancel.is_set())
+                result = stage_cli_edit(
+                    _result(process), export, cancelled=cancel.is_set(),
+                    request=request, record=self._record_proposal,
+                )
         except (PermissionError, WorkspaceExportError):
             return _failure(
                 "workspace_denied", "The approved workspace could not be used."

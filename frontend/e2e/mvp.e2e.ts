@@ -1,4 +1,6 @@
 import { expect } from '@playwright/test'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { test } from './fixtures'
 
 test.beforeEach(async ({ page, aura }) => {
@@ -7,6 +9,77 @@ test.beforeEach(async ({ page, aura }) => {
   await page.getByRole('button', { name: 'จับคู่', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'แชต', exact: true })).toBeVisible()
 })
+
+for (const valid of [true, false]) {
+  test(`PWA checkpoint ${valid ? 'verifies, rejects drift, applies and rolls back' : 'blocks apply after a failed test'}`, async ({ page, aura }) => {
+    test.setTimeout(90_000)
+    const tasks = page.getByRole('button', { name: 'งาน Tasks', exact: true })
+    const goal = valid ? 'E2E valid edit proposal' : 'E2E invalid edit proposal'
+    const source = join(aura.checkpointProject, valid ? 'good.py' : 'bad.py')
+    const sibling = join(aura.checkpointProject, 'untouched.txt')
+    const review = page.getByRole('region', { name: 'ตรวจข้อเสนอแก้ไข' })
+    const hashes: string[] = []
+
+    async function openProposal() {
+      await tasks.click()
+      await page.getByRole('button').filter({ hasText: goal }).click()
+      await expect(review).toBeVisible()
+    }
+
+    async function requestApproval(label: string, diff: string) {
+      await review.getByRole('button', { name: label }).click()
+      const approval = page.getByRole('article', { name: 'คำขออนุมัติ' })
+      await expect(approval.getByLabel('Diff ที่ขออนุมัติ')).toContainText(diff)
+      hashes.push((await approval.locator('code').textContent())!)
+    }
+
+    async function approve() {
+      await page.getByRole('button', { name: 'อนุมัติขอบเขตนี้' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'ยืนยันอนุมัติ' }).click()
+      await expect(page.getByRole('article', { name: 'คำขออนุมัติ' })).toHaveCount(0)
+      await openProposal()
+    }
+
+    await openProposal()
+    await expect(review.getByRole('button', { name: 'ขออนุมัติให้ใช้ diff' })).toBeDisabled()
+    const change = valid ? '+value = 2' : '+value = ('
+    await requestApproval('ขออนุมัติให้ตรวจไฟล์', change)
+    expect(await readFile(source, 'utf8')).toBe('value = 1\n')
+    await approve()
+
+    if (!valid) {
+      await expect(review.getByRole('button', { name: 'ตรวจไฟล์ในสำเนา · ล้มเหลว' })).toBeVisible()
+      await expect(review.getByRole('button', { name: 'ขออนุมัติให้ใช้ diff' })).toBeDisabled()
+      expect(await readFile(source, 'utf8')).toBe('value = 1\n')
+      await review.getByRole('button', { name: 'ตรวจไฟล์ในสำเนา · ล้มเหลว' }).click()
+      await page.getByText('ข้อมูลผลลัพธ์', { exact: true }).click()
+      await expect(page.getByText(/bad\.py: validation failed/)).toBeVisible()
+      return
+    }
+
+    await expect(review.getByText('ผลตรวจบนสำเนาผ่าน')).toBeVisible()
+    await requestApproval('ขออนุมัติให้ใช้ diff', change)
+    expect(await readFile(source, 'utf8')).toBe('value = 1\n')
+    await writeFile(source, 'value = 99\n')
+    await approve()
+    await expect(review.getByRole('button', { name: 'นำ diff ไปใช้ · ล้มเหลว' })).toBeVisible()
+    expect(await readFile(source, 'utf8')).toBe('value = 99\n')
+
+    await writeFile(source, 'value = 1\n')
+    await requestApproval('ขออนุมัติให้ใช้ diff', change)
+    await approve()
+    await expect(review.getByText('นำไปใช้แล้ว')).toBeVisible()
+    expect(await readFile(source, 'utf8')).toBe('value = 2\n')
+
+    await requestApproval('ขออนุมัติให้ย้อนการแก้ไข', '+value = 1')
+    expect(await readFile(source, 'utf8')).toBe('value = 2\n')
+    await approve()
+    await expect(review.getByText('ย้อนการแก้ไขแล้ว')).toBeVisible()
+    expect(await readFile(source, 'utf8')).toBe('value = 1\n')
+    expect(await readFile(sibling, 'utf8')).toBe('Keep this file\n')
+    expect(new Set(hashes).size).toBe(4)
+  })
+}
 
 test('paired Chat persists bilingual messages and assigns a local task', async ({ page }) => {
   await page.getByRole('button', { name: 'สร้างบทสนทนา' }).click()

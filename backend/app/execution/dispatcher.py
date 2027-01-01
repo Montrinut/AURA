@@ -12,6 +12,7 @@ from app.execution.queue import LeaseLostError, TaskQueue, WorkerPool
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.security.approvals import APPROVAL_MOCK_WORKER
 from app.security.policy import (
+    CHECKPOINT_WORKER,
     CLOUD_WORKERS,
     EXPLORER_WORKER,
     TERMINAL_WORKER,
@@ -41,6 +42,7 @@ class Dispatcher:
         local_tools: LocalToolWorker | None = None,
         review_workflow: ReviewWorkflowWorker | None = None,
         project_terminal: ProjectTerminalWorker | None = None,
+        checkpoint: Worker | None = None,
         cloud_workers: Sequence[Worker] = (),
         explorer: ExplorerWorker | None = None,
         workflow: VerifiedWorkflowWorker | None = None,
@@ -63,6 +65,8 @@ class Dispatcher:
             self._workers[REVIEW_WORKER] = review_workflow
         if project_terminal is not None:
             self._workers[TERMINAL_WORKER] = project_terminal
+        if checkpoint is not None:
+            self._workers[CHECKPOINT_WORKER] = checkpoint
         if explorer is not None:
             self._workers[EXPLORER_WORKER] = explorer
         if workflow is not None:

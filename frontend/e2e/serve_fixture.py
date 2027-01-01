@@ -6,6 +6,7 @@ import os
 import socket
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
@@ -17,13 +18,44 @@ from sqlalchemy.orm import Session
 
 from app.config import load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
-from app.db.models import Project
+from app.db.models import ChangeCheckpoint, Project, Task, TaskEvent
 from app.main import create_app
 from app.tools import registry
 from app.tools.downloads_controls import DownloadsControls
 from app.workers.ollama import ChatMessage, OllamaClient
 
 PROJECT_ID = UUID("28a70f11-207c-42e2-8bec-b40a8154ca31")
+
+
+def seed_edit_proposals(session: Session, project_root: Path) -> None:
+    project_root.mkdir()
+    project = Project(name="PWA checkpoint fixture", active=True, allowed_root=str(project_root))
+    session.add(project)
+    session.flush()
+    (project_root / "untouched.txt").write_bytes(b"Keep this file\n")
+    for name, goal, revised in (
+        ("good.py", "E2E valid edit proposal", "value = 2\n"),
+        ("bad.py", "E2E invalid edit proposal", "value = (\n"),
+    ):
+        original = "value = 1\n"
+        (project_root / name).write_bytes(original.encode())
+        now = datetime.now(UTC)
+        task = Task(project_id=project.id, goal=goal, requested_worker="codex", state="SUCCEEDED", created_at=now)
+        session.add(task)
+        session.flush()
+        checkpoint = ChangeCheckpoint(
+            task_id=task.id, project_id=project.id, project_root=str(project_root),
+            baseline={name: original}, proposal={name: revised}, state="previewed",
+        )
+        session.add(checkpoint)
+        session.flush()
+        session.add(TaskEvent(
+            task_id=task.id, type="task.updated", ts=now,
+            payload_json={"task_id": str(task.id), "state": "SUCCEEDED", "result": {
+                "status": "succeeded", "summary": "Synthetic edit proposal", "mock": True,
+                "details": {"mode": "propose_edit", "checkpoint_id": str(checkpoint.id)},
+            }},
+        ))
 
 
 async def reply_from_fixture(
@@ -60,6 +92,7 @@ async def serve(scratch: Path) -> None:
                 id=PROJECT_ID, name="PWA workflow fixture", active=True,
                 allowed_root=str(project_root),
             ))
+            seed_edit_proposals(session, scratch / "checkpoint-project")
     finally:
         engine.dispose()
     app = create_app(settings)
