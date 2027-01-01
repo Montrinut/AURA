@@ -303,3 +303,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: A temporary CLI proposal must survive cleanup so the owner can review, verify, apply and reverse the same exact bytes.
 - Decision: Store validated CLI replacements in the existing checkpoints table. Use a separate leased local task and approval for each verification, apply, and rollback. Run fixed Python and JSON validation on a guarded disposable copy. Require a successful verification task for the checkpoint before apply. Bind each approval to its action, checkpoint, registered root and exact file digests. Reuse the existing conflict-checked mutation service.
 - Consequences: Verification parses selected files without executing project code or model-supplied commands. Unsupported proposals require a supported check before apply. Prior proposal results without a retained checkpoint must be regenerated. Rollback only restores checkpoint files whose contents still match the applied version.
+
+## ADR-044: Sequence separately approved coding tasks
+- Status: accepted
+- Date: 2027-01-01
+- Context: The fixture review graph uses one local lease and does not grant two live providers independent access to project files.
+- Decision: Submit a fixed reviewer, implementer, and local verifier sequence through a paired API. Freeze each provider's instruction and file digests at submission. Each role uses the existing worker, separate task lease and approval, with the next pending approval created atomically when the previous task succeeds. Only the success gate crosses provider boundaries. The verifier uses the existing approved checkpoint operation.
+- Consequences: Denial, cancellation, drift, timeout, or worker failure stops the sequence. An edit with no changes ends successfully without verification. The workflow ends at verification. Applying and rolling back remain separate checkpoint actions. Migration `0006` stores workflow links and the frozen implementer scope.

@@ -290,6 +290,38 @@ def _diff(row: ChangeCheckpoint, *, reverse: bool = False) -> DiffPreview:
     return DiffPreview(row.id, tuple(row.proposal), "".join(lines))
 
 
+def _queue_checkpoint_operation(
+    session: Session, row: ChangeCheckpoint, action: ChangeAction, now: datetime,
+) -> UUID:
+    task = Task(
+        project_id=row.project_id, goal={
+            ChangeAction.VERIFY: "ตรวจข้อเสนอในสำเนา",
+            ChangeAction.APPLY: "นำ diff ไปใช้กับไฟล์จริง",
+            ChangeAction.ROLLBACK: "ย้อนการเปลี่ยนแปลงที่อนุมัติ",
+        }[action],
+        requested_worker=CHECKPOINT_WORKER, state=TaskState.QUEUED, created_at=now,
+    )
+    session.add(task)
+    session.flush()
+    scope = _public_scope(row, action, task.id)
+    session.add(TaskStep(
+        task_id=task.id, ordinal=0, worker=CHECKPOINT_WORKER,
+        tool=action.value, instruction=str(row.id), state=TaskState.WAITING_APPROVAL,
+    ))
+    append_task_event(session, task, now)
+    apply_task_event(session, task, TransitionEvent.START_PLANNING, now)
+    prepare_checkpoint_approval(session, task, scope, now)
+    return task.id
+
+
+def queue_workflow_verification(session: Session, task_id: UUID, now: datetime) -> UUID:
+    row = _cli_checkpoint(session, task_id)
+    _project_root(session, row)
+    if row.state != CheckpointState.PREVIEWED:
+        raise CheckpointError("The workflow checkpoint is no longer a pending proposal.")
+    return _queue_checkpoint_operation(session, row, ChangeAction.VERIFY, now)
+
+
 def _mutation(row: ChangeCheckpoint, action: ChangeAction) -> _Mutation:
     assert row.proposal
     base = {name: row.baseline[name] for name in row.proposal}
@@ -401,25 +433,7 @@ class CheckpointService:
                 if step.tool == action:
                     return existing.id
                 raise CheckpointError("Another checkpoint operation is active.")
-            task = Task(
-                project_id=row.project_id, goal={
-                    ChangeAction.VERIFY: "ตรวจข้อเสนอในสำเนา",
-                    ChangeAction.APPLY: "นำ diff ไปใช้กับไฟล์จริง",
-                    ChangeAction.ROLLBACK: "ย้อนการเปลี่ยนแปลงที่อนุมัติ",
-                }[action],
-                requested_worker=CHECKPOINT_WORKER, state=TaskState.QUEUED, created_at=now,
-            )
-            session.add(task)
-            session.flush()
-            scope = _public_scope(row, action, task.id)
-            session.add(TaskStep(
-                task_id=task.id, ordinal=0, worker=CHECKPOINT_WORKER,
-                tool=action.value, instruction=str(row.id), state=TaskState.WAITING_APPROVAL,
-            ))
-            append_task_event(session, task, now)
-            apply_task_event(session, task, TransitionEvent.START_PLANNING, now)
-            prepare_checkpoint_approval(session, task, scope, now)
-            return task.id
+            return _queue_checkpoint_operation(session, row, action, now)
 
     def approved_operation(self, task_id: UUID) -> tuple[UUID, ChangeAction, UUID]:
         with Session(self._engine) as session:

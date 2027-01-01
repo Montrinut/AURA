@@ -20,6 +20,7 @@ TABLES = {
     "artifacts",
     "audit_logs",
     "change_checkpoints",
+    "coding_workflows",
     "conversations",
     "messages",
     "project_facts",

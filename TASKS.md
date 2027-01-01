@@ -834,15 +834,15 @@ their phase with the next free number.
 - notes: Version 2 U08 and ADR-043. The fixed verifier checks Python and JSON in a disposable copy. Apply requires a passing verification. Each operation needs its own exact, single-use approval. No new dependency or migration.
 
 ### P11-03 Coordinate scoped coding workers
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P10-01, P11-02, P6-01
 - goal: Reuse separate provider scopes in one verified workflow.
-- files: backend/app/workers/, backend/app/routing/, backend/tests/
+- files: backend/app/api/coding_workflows.py, backend/app/execution/, backend/app/db/models.py, backend/app/main.py, backend/alembic/versions/0006_coding_workflows.py, backend/tests/
 - acceptance:
   - Use synthetic evidence to verify provider boundaries, failures and approvals across roles.
 - verify: Backend multi-worker integration fixtures.
-- notes: Version 2 U09.
+- notes: Version 2 U09 and ADR-044. The paired workflow uses separate approvals and immutable provider inputs. The local checkpoint verifier is the final role. Apply and rollback use the checkpoint API. No new dependency.
 
 
 ## Phase 12 — Resource-aware routing

@@ -20,6 +20,7 @@ from app.api.auth import enforce_api_auth
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.checkpoints import router as checkpoints_router
+from app.api.coding_workflows import router as coding_workflows_router
 from app.api.dashboard import router as dashboard_router
 from app.api.desktop import router as desktop_router
 from app.api.events import router as events_router
@@ -28,6 +29,7 @@ from app.api.tasks import router as tasks_router
 from app.config import ConfigurationError, Settings, load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
 from app.execution.checkpoints import CheckpointService
+from app.execution.coding_workflow import CodingWorkflows
 from app.execution.dispatcher import Dispatcher
 from app.execution.queue import TaskQueue
 from app.monitoring.gpu_slot import GpuSlot
@@ -112,6 +114,8 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                         record_proposal=checkpoints.capture_cli_proposal if checkpoints else None,
                     ))
             enabled_workers = frozenset(worker.name for worker in cloud_workers)
+            coding_workflows = CodingWorkflows(engine, enabled_workers) if checkpoints and database_exists else None
+            application.state.coding_workflows = coding_workflows
             application.state.chat_cli_workers = enabled_workers
             application.state.chat = ChatOrchestrator(
                 engine,
@@ -129,6 +133,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                 dispatcher = Dispatcher(
                     queue, MockWorker(), local_tools=LocalToolWorker(engine, tools),
                     checkpoint=CheckpointWorker(checkpoints) if checkpoints else None,
+                    coding_workflows=coding_workflows,
                     project_terminal=ProjectTerminalWorker(engine, startup_settings.data_dir, approvals),
                     cloud_workers=cloud_workers,
                     explorer=explorer,
@@ -172,6 +177,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
     application.include_router(approvals_router)
     application.include_router(tasks_router)
     application.include_router(checkpoints_router)
+    application.include_router(coding_workflows_router)
     application.include_router(events_router)
     application.include_router(chat_router)
     application.include_router(dashboard_router)

@@ -161,6 +161,18 @@ class ChangeCheckpoint(UUIDPrimaryKey, Base):
     proposal: Mapped[dict[str, str] | None] = mapped_column(JSON)
 
 
+class CodingWorkflow(UUIDPrimaryKey, Base):
+    __tablename__ = "coding_workflows"
+
+    request_key: Mapped[str] = mapped_column(String(128), unique=True)
+    request_fingerprint: Mapped[str] = mapped_column(String(64))
+    reviewer_id: Mapped[UUID] = mapped_column(ForeignKey("tasks.id"), unique=True)
+    implementer_id: Mapped[UUID | None] = mapped_column(ForeignKey("tasks.id"), unique=True)
+    verifier_id: Mapped[UUID | None] = mapped_column(ForeignKey("tasks.id"), unique=True)
+    implementation_scope: Mapped[dict[str, Any]] = mapped_column(JSON)
+    stop_reason: Mapped[str | None] = mapped_column(String(64))
+
+
 class TaskEvent(Base):
     __tablename__ = "task_events"
     __table_args__ = (

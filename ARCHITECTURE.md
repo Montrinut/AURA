@@ -732,3 +732,26 @@ rollback use the existing locked checkpoint writer and recheck every
 target's exact contents before mutation. Drift leaves all targets untouched.
 The existing checkpoint intent and recovery rules cover interrupted writes.
 See ADR-043.
+
+### Scoped coding workflows
+
+Paired clients can submit `POST /api/v1/coding-workflows` with an idempotency
+key, a project ID, and explicit `reviewer` and `implementer` inputs. Each
+input names a distinct configured provider and contains its own instruction
+and relative file list. `GET /api/v1/coding-workflows/{id}` reports the role
+states and task IDs. The existing Tasks and Approvals interfaces show and
+authorize the individual requests.
+
+The backend freezes both file scopes on submission. A successful reviewer
+task makes the implementer's exact scope eligible for a new approval. A
+successful edit proposal makes the fixed local checkpoint verification
+eligible for another approval. The next request and its predecessor's
+success are committed together. The provider packets contain their own
+approved inputs. A predecessor's success is a gate and its response text
+stays in its own task. Denial, failure, timeout, cancellation, or file drift
+prevents further steps. Proposals with no changes end at implementation.
+
+Migration `0006` retains the workflow links and the frozen implementation
+scope. The existing provider and checkpoint workers check each task's own
+lease and single-use approval. Verification concludes the workflow. Applying
+and rolling back are separately approved checkpoint operations. See ADR-044.

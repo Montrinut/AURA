@@ -292,6 +292,7 @@ class TaskQueue:
         *,
         result: Mapping[str, object],
         cancelled_result: Mapping[str, object],
+        on_success: Callable[[Session, Task, Mapping[str, object], datetime], None] | None = None,
     ) -> None:
         """Commit the worker result, letting an already recorded cancel take precedence."""
         if event not in (
@@ -312,6 +313,8 @@ class TaskQueue:
             elif event is TransitionEvent.SUCCEED and task.state == TaskState.RUNNING:
                 apply_task_event(session, task, TransitionEvent.START_VERIFYING, now)
             apply_task_event(session, task, event, now, result=result)
+            if event == TransitionEvent.SUCCEED and on_success is not None:
+                on_success(session, task, result, now)
 
     def interrupt(self, task_id: UUID, lease_id: UUID) -> None:
         """Record a dispatcher shutdown after the lease holder has stopped."""

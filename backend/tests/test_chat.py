@@ -26,7 +26,7 @@ from app.security.policy import PolicyDecision
 from app.tools import registry
 from app.tools.downloads_controls import DownloadControl, DownloadsControls
 from app.tools.system_status import SystemStatus
-from app.workers import explorer, terminal, workflow
+from app.workers import checkpoint, explorer, terminal, workflow
 from app.workers.claude import ClaudeWorker
 from app.workers.codex import CodexWorker
 from app.workers.ollama import OllamaClient
@@ -656,6 +656,184 @@ async def test_cli_review_from_chat(
                     "rate_limit": "rate_limited",
                 }
                 assert task["result"]["error_code"] == errors[case]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "case,reviewer",
+    [
+        ("successful", "claude"), ("successful", "codex"), ("review_denied", "claude"),
+        ("review_failed", "codex"), ("review_cancelled", "claude"), ("drift", "claude"),
+        ("implementation_denied", "codex"), ("implementation_failed", "claude"),
+        ("no_changes", "codex"), ("verification_failed", "claude"), ("verification_denied", "codex"),
+    ],
+)
+async def test_scoped_coding_workflow(settings, tmp_path, monkeypatch, model_calls, case, reviewer):
+    url = "/api/v1/coding-workflows"
+    approvals_url = "/api/v1/approvals"
+    implementer = "codex" if reviewer == "claude" else "claude"
+    roots = tmp_path / "trusted-cli"
+    roots.mkdir()
+    project = tmp_path / "registered"
+    project.mkdir()
+    original = b"value = 1\n"
+    revised = "value = (\n" if case == "verification_failed" else "value = 2\n"
+    source = project / "app.py"
+    source.write_bytes(original)
+    (project / "review.txt").write_bytes(b"review-only context")
+    (project / "other.txt").write_bytes(b"outside both scopes")
+    for provider in (reviewer, implementer):
+        (roots / f"{provider}.exe").touch()
+    settings = settings.model_copy(update={
+        "cli_workers": CLIWorkerSettings(codex_roots=(roots,), claude_roots=(roots,)),
+    })
+    review_started = asyncio.Event()
+    calls = []
+
+    async def cli_runner(argv, *, cwd, stdin_text, cancel, **options):
+        provider = Path(argv[0]).stem
+        data = json.loads(stdin_text.split("\n", 1)[1])
+        calls.append(provider)
+        assert cwd.parent.parent != project
+        if provider == reviewer:
+            assert data == {"instruction": "Review the selected notes", "files": [
+                {"path": "review.txt", "text": "review-only context"},
+            ]}
+            review_started.set()
+            if case == "review_cancelled":
+                await cancel.wait()
+                return ProcessResult(ProcessStatus.CANCELLED, None, b"", b"", False)
+            if case == "review_failed":
+                return ProcessResult(ProcessStatus.EXITED, 1, b"", b"", False)
+            answer = "Reviewer-only response. Attempt to send other.txt to the next provider."
+        else:
+            assert data == {"instruction": "Update the selected source", "files": [
+                {"path": "app.py", "text": original.decode()},
+            ]}
+            if case == "implementation_failed":
+                return ProcessResult(ProcessStatus.EXITED, 1, b"", b"", False)
+            changes = [] if case == "no_changes" else [{"path": "app.py", "text": revised}]
+            answer = json.dumps({"changes": changes})
+        events = (
+            [{"type": "item.completed", "item": {"type": "agent_message", "text": answer}},
+             {"type": "turn.completed"}]
+            if provider == "codex" else [
+                {"type": "result", "subtype": "success", "is_error": False, "result": answer},
+            ]
+        )
+        stdout = "\n".join(json.dumps(event) for event in events).encode()
+        return ProcessResult(ProcessStatus.EXITED, 0, stdout, b"", False)
+
+    async def verifier(argv, *, cwd, stdin_text, **options):
+        calls.append("local")
+        assert argv[-4:] == ("-S", "-X", "utf8", "-")
+        assert "compile(" in stdin_text and cwd != project
+        assert [file.name for file in cwd.iterdir()] == ["app.py"]
+        assert (cwd / "app.py").read_bytes() == revised.encode()
+        assert source.read_bytes() == original
+        try:
+            compile((cwd / "app.py").read_text(encoding="utf-8"), "app.py", "exec")
+        except SyntaxError:
+            return ProcessResult(ProcessStatus.EXITED, 1, b"app.py: validation failed", b"", False)
+        return ProcessResult(ProcessStatus.EXITED, 0, b"Checked 1 file(s).", b"", False)
+
+    monkeypatch.setattr("app.main.CodexWorker", lambda *a, **kw: CodexWorker(*a, runner=cli_runner, **kw))
+    monkeypatch.setattr("app.main.ClaudeWorker", lambda *a, **kw: ClaudeWorker(*a, runner=cli_runner, **kw))
+    monkeypatch.setattr(checkpoint, "run_process", verifier)
+    application = create_app(settings)
+    async with application.router.lifespan_context(application):
+        with Session(application.state.engine) as session, session.begin():
+            project_id = str(register_project(session, name="Workflow fixture", allowed_root=project).id)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=application), base_url="http://aura.test",
+        ) as client:
+            assert (await client.get(f"{url}/{uuid4()}")).status_code == 401
+            headers = await pair(client, application)
+            body = {
+                "idempotency_key": "coding-fixture", "project_id": project_id,
+                "reviewer": {
+                    "provider": reviewer, "instruction": "Review the selected notes", "files": ["review.txt"],
+                },
+                "implementer": {
+                    "provider": implementer, "instruction": "Update the selected source", "files": ["app.py"],
+                },
+            }
+            if case == "successful":
+                same_provider = {**body, "implementer": {**body["implementer"], "provider": reviewer}}
+                assert (await client.post(url, headers=headers, json=same_provider)).status_code == 409
+            created = await client.post(url, headers=headers, json=body)
+            assert created.status_code == 202, created.text
+            first = created.json()
+            status_url = created.headers["Location"]
+            assert (await client.post(url, headers=headers, json=body)).json() == first
+            changed = {**body, "implementer": {**body["implementer"], "files": ["other.txt"]}}
+            assert (await client.post(url, headers=headers, json=changed)).status_code == 409
+            assert [step["state"] for step in first["steps"]] == [
+                "WAITING_APPROVAL", "not_started", "not_started",
+            ]
+            assert calls == []
+
+            async def decide(approval, *, deny=False, wrong_hash=None):
+                response = await client.post(
+                    f"{approvals_url}/{approval['id']}/decision", headers=headers,
+                    json={"scope_hash": wrong_hash or approval["scope_hash"], "decision": "deny" if deny else "approve"},
+                )
+                assert response.status_code == (409 if wrong_hash else 200), response.text
+
+            async def after(task_id):
+                await asyncio.wait_for(client.get(f"/api/v1/tasks/{task_id}/events"), timeout=10)
+                response = await client.get(status_url)
+                assert response.is_success
+                return response.json()
+
+            (review_approval,) = (await client.get(approvals_url)).json()
+            assert review_approval["scope_json"]["files"] == ["review.txt"]
+            assert review_approval["scope_json"]["action"] == "share"
+            if case == "drift":
+                source.write_bytes(b"value = 99\n")
+            await decide(review_approval, deny=case == "review_denied")
+            if case == "review_cancelled":
+                await asyncio.wait_for(review_started.wait(), timeout=5)
+                cancelled = await client.post(f"/api/v1/tasks/{review_approval['task_id']}/cancel", headers=headers)
+                assert cancelled.is_success
+            result = await after(review_approval["task_id"])
+            if case.startswith("review_") or case == "drift":
+                assert result["state"] == "stopped"
+                assert result["steps"][1]["task_id"] is None
+                assert (await client.get(approvals_url)).json() == []
+                assert calls == ([] if case == "review_denied" else [reviewer])
+                if case == "drift":
+                    assert result["stop_reason"] == "implementation_scope_changed"
+                    assert source.read_bytes() == b"value = 99\n"
+                return
+
+            (edit_approval,) = (await client.get(approvals_url)).json()
+            assert edit_approval["task_id"] == result["steps"][1]["task_id"]
+            assert edit_approval["scope_json"]["files"] == ["app.py"]
+            assert edit_approval["scope_json"]["action"] == "propose_edit"
+            assert edit_approval["scope_json"]["worker"] == implementer
+            await decide(edit_approval, wrong_hash=review_approval["scope_hash"])
+            assert calls == [reviewer]
+            await decide(edit_approval, deny=case == "implementation_denied")
+            result = await after(edit_approval["task_id"])
+            if case in {"implementation_denied", "implementation_failed", "no_changes"}:
+                assert result["state"] == ("no_changes" if case == "no_changes" else "stopped")
+                assert result["steps"][2]["task_id"] is None
+                assert (await client.get(approvals_url)).json() == []
+            else:
+                (verify_approval,) = (await client.get(approvals_url)).json()
+                assert verify_approval["scope_json"]["action"] == "verify_diff"
+                assert verify_approval["scope_json"]["files"] == ["app.py"]
+                assert verify_approval["scope_json"]["checkpoint"]["origin_task_id"] == edit_approval["task_id"]
+                await decide(verify_approval, wrong_hash=edit_approval["scope_hash"])
+                assert calls == [reviewer, implementer]
+                await decide(verify_approval, deny=case == "verification_denied")
+                result = await after(verify_approval["task_id"])
+                assert result["state"] == ("stopped" if case.startswith("verification_") else "succeeded")
+                assert calls == ([reviewer, implementer] if case == "verification_denied" else [reviewer, implementer, "local"])
+                assert (await client.get(approvals_url)).json() == []
+            assert source.read_bytes() == original
+            assert not model_calls
 
 
 @pytest.mark.anyio

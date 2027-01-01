@@ -8,6 +8,7 @@ from math import isfinite
 from uuid import UUID
 
 from app.db.models import Task
+from app.execution.coding_workflow import CodingWorkflows
 from app.execution.queue import LeaseLostError, TaskQueue, WorkerPool
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.security.approvals import APPROVAL_MOCK_WORKER
@@ -43,6 +44,7 @@ class Dispatcher:
         review_workflow: ReviewWorkflowWorker | None = None,
         project_terminal: ProjectTerminalWorker | None = None,
         checkpoint: Worker | None = None,
+        coding_workflows: CodingWorkflows | None = None,
         cloud_workers: Sequence[Worker] = (),
         explorer: ExplorerWorker | None = None,
         workflow: VerifiedWorkflowWorker | None = None,
@@ -56,6 +58,7 @@ class Dispatcher:
         if not worker.is_mock:
             raise ValueError("This dispatcher accepts mock workers only.")
         self._queue = queue
+        self._coding_workflows = coding_workflows
         self._workers: dict[str, Worker] = dict.fromkeys(
             ("auto", worker.name, APPROVAL_MOCK_WORKER), worker
         )
@@ -166,6 +169,7 @@ class Dispatcher:
                     _RESULT_EVENT[result.status],
                     result=result.payload(),
                     cancelled_result=cancelled.payload(),
+                    on_success=self._coding_workflows.on_success if self._coding_workflows else None,
                 )
         except LeaseLostError:
             # Release expired leases only after the previous job has stopped.

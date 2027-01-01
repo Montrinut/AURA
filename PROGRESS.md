@@ -1,7 +1,7 @@
 # PROGRESS
 
-Current phase: 11
-Next task: P11-03
+Current phase: 12
+Next task: P12-01
 
 ## Status summary
 
@@ -71,6 +71,13 @@ Next task: P11-03
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2027-01-01 — codex — P11-03
+- Changed: Pushed P11-02 and verified GitHub `main` at `8d5ab86`. Added paired coding workflow submission and status, independent Codex and Claude Code roles, and a local checkpoint verification stage. Migration `0006` stores task links and the frozen implementer scope (ADR-044).
+- Evidence: Eleven synthetic scenarios exercise both provider orders, distinct scoped approvals, immutable input digests, no provider-output handoff, denied and cancelled stages, provider failures, source drift, a no-op proposal, and failed or denied verification. The original project stays untouched. The workflow ends at verification.
+- Backend: From `backend`, `.venv\Scripts\python.exe -m pytest tests/test_chat.py tests/test_review_workflow.py tests/test_local_workflow.py tests/test_db.py tests/test_dispatcher.py tests/test_checkpoints.py tests/test_policy.py tests/test_codex.py tests/test_claude.py -q -ra --tb=short -W error` passed all 151 tests on Windows. An earlier parallel run saw one checkpoint fixture lease expire. The isolated retry and the final combined run both passed. Backend Ruff and mypy passed.
+- Devboard: `backend/.venv/Scripts/python.exe tools/devboard/devboard.py --check` and all four `tools/devboard/test_devboard.py` tests passed. Phase 0–7 is 58/58 and Version 2 is 10/13.
+- Next: P12-01, resource- and policy-aware routing, after owner approval.
 
 ### 2027-01-01 — codex — P11-02
 - Changed: Pushed P11-01 to GitHub `main` and verified commit `baa59f2`. Retained validated CLI proposals in the existing checkpoint table, exposed the diff in paired task detail and approvals, and added three separate approved local operations for verification, apply and rollback (ADR-043).
