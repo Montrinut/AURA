@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 11
-Next task: P11-01
+Next task: P11-02
 
 ## Status summary
 
@@ -71,6 +71,15 @@ Next task: P11-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2026-12-31 — codex — P11-01
+- Changed: Pushed P10-01 to GitHub `main` and verified commit `c40348b`. Added a distinct approval for isolated edit proposals from Codex and Claude Code. The adapters keep their read-only controls and AURA stages validated replacements on disposable copies. The task result records the diff and before/after digests (ADR-042).
+- Evidence: Fixture replies from both providers changed the selected copy while the registered source and unselected files stayed byte-for-byte unchanged. The fixtures cover read-only compatibility, out-of-scope and duplicate files, hard-link metadata at staging, source drift, denied and cancelled tasks, and no-op proposals. Provider responses were simulated as required by AGENTS.md.
+- Backend: From `backend`, `.venv\Scripts\python.exe -m pytest tests/test_chat.py tests/test_workspace.py tests/test_codex.py tests/test_claude.py tests/test_policy.py -q -ra --tb=short -W error` passed 116 tests and skipped one real hard-link case (Windows access denied). `.venv\Scripts\ruff.exe check .` and `.venv\Scripts\mypy.exe app` passed.
+- Full backend: `.venv\Scripts\python.exe -m pytest -q -ra --tb=short -W error` ran with restricted permissions and reported 712 passed, 8 skipped and 14 failed. One failure was the new hard-link fixture setup. Replacing that setup with injected Windows link-count metadata made the targeted rerun pass. All 13 other failures reproduced on `c40348b` with restricted permissions (two Desktop Helper pipe cases, eight MCP timeout cases, two Playwright MCP cases and one hard-link listing case). Automatic approval review could not start an elevated rerun because it reached its usage limit.
+- Frontend: From `frontend`, `npm.cmd test` passed 34 tests and `npm.cmd run build` passed.
+- Devboard: `backend/.venv/Scripts/python.exe tools/devboard/devboard.py --check` and all four `tools/devboard/test_devboard.py` tests passed. Phase 0–7 is 58/58 and Version 2 is 8/13.
+- Next: P11-02, reviewed diffs, tests, apply and rollback.
 
 ### 2026-12-31 — codex — P10-01
 - Changed: Pushed P9-01 to GitHub `main` at `9004252` and verified the remote commit. Extended the existing local read worker and plan validation to execute and verify up to three dependent steps and store bounded evidence in SQLite (ADR-041).

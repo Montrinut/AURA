@@ -289,3 +289,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The workflow runner needs to expose planned steps and stop when a predecessor is denied, fails verification, or loses its lease.
 - Decision: Reuse the typed plan and existing local tool worker for serial graphs of up to three distinct approved read capabilities. Check the entire persisted graph before execution and recheck the lease and predecessors before each step. Persist bounded verification evidence with each transition. Keep the approved fixed Downloads workflow on its existing worker and ticket.
 - Consequences: The paired PWA can inspect the plan and evidence. A terminating task leaves later steps unexecuted. Prior step content cannot supply commands or scope for the next read. Recovery retains the existing interruption behavior.
+
+## ADR-042: Stage typed CLI edit proposals in an approved export
+- Status: accepted
+- Date: 2026-12-31
+- Context: A working directory and process Job Object do not confine arbitrary filesystem writes. Existing CLI review adapters already accept scoped file content on stdin.
+- Decision: Introduce a separate proposal approval bound to provider, project, instruction, exact UTF-8 files, and their digests. Reuse the input-only CLI adapters and require structured replacements of existing approved files. The host verifies the returned proposal and writes only through guarded handles in a disposable export disjoint from the registered project. Return bounded diff evidence.
+- Consequences: The provider receives no AURA file-write capability. Read-only reviews retain their existing scope and approval hash. Applying to the original project, running tests, and rollback require separate tasks and approvals.

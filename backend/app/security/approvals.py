@@ -25,6 +25,7 @@ from app.security.paths import UnsafePathError
 from app.security.policy import (
     BROWSER_FIXTURE_ACTION,
     CLOUD_ACTION,
+    CLOUD_EDIT_ACTION,
     CLOUD_WORKERS,
     EXPLORER_ACTIONS,
     EXPLORER_WORKER,
@@ -165,7 +166,7 @@ def prepare_chat_review_approval(
 ) -> None:
     if (
         scope.chat_review is None
-        or (scope.tool, scope.action) != CLOUD_ACTION
+        or (scope.tool, scope.action) not in {CLOUD_ACTION, CLOUD_EDIT_ACTION}
         or task.id != scope.task_id
         or task.requested_worker != scope.worker
         or task.project_id != scope.project_id
@@ -373,7 +374,7 @@ class ApprovalService:
                     gated_worker = WORKFLOW_WORKER if "workflow" in approval.scope_json else EXPLORER_WORKER
                 worker = approval.scope_json.get("worker")
                 if (
-                    pair == CLOUD_ACTION and "chat_review" in approval.scope_json
+                    pair in {CLOUD_ACTION, CLOUD_EDIT_ACTION} and "chat_review" in approval.scope_json
                     and isinstance(worker, str) and worker in CLOUD_WORKERS
                 ):
                     gated_worker = worker
@@ -448,7 +449,7 @@ class ApprovalService:
             )
             ruling = evaluate(scope)
             pair = (scope.tool, scope.action)
-            pool = "cloud" if pair == CLOUD_ACTION else "local"
+            pool = "cloud" if pair in {CLOUD_ACTION, CLOUD_EDIT_ACTION} else "local"
             safe_paths = (
                 ruling != PolicyDecision.DENY
                 and pair != MOCK_ACTION

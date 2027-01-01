@@ -5,7 +5,7 @@ import re
 import shutil
 import sys
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from pathlib import Path, PureWindowsPath
@@ -15,7 +15,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.projects import resolve_project_path
+from app.projects import resolve_project_directory, resolve_project_path
 from app.security.paths import (
     UnsafePathError,
     resolve_under_root,
@@ -49,6 +49,7 @@ class WorkspaceExport:
     directory: Path
     manifest_path: Path
     approved_files: tuple[ApprovedFile, ...] = ()
+    propose_edit: bool = False
 
 
 @contextmanager
@@ -183,6 +184,44 @@ def read_approved_text(export: WorkspaceExport, max_bytes: int) -> str:
     return context
 
 
+def write_approved_copies(
+    export: WorkspaceExport, replacements: dict[str, bytes], *, max_file_bytes: int
+) -> None:
+    """Overwrite only locked, digest-matching files in an approved edit export."""
+    if sys.platform != "win32" or not export.propose_edit:
+        raise WorkspaceExportError("An approved Windows edit export is required.")
+    approved = {entry.relative_path: entry.sha256 for entry in export.approved_files}
+    if not replacements or not replacements.keys() <= approved.keys():
+        raise WorkspaceExportError("The proposed edits exceed the approved file list.")
+    if any(len(data) > max_file_bytes for data in replacements.values()):
+        raise WorkspaceExportError("A proposed replacement exceeds the file size limit.")
+    with ExitStack() as stack:
+        handles = {}
+        for name in replacements:
+            try:
+                file = resolve_under_root(export.directory, name)
+            except UnsafePathError:
+                raise WorkspaceExportError("The approved copy is unavailable.") from None
+            handle = stack.enter_context(_open_verified_file(file, writable=True))
+            if _digest_file(handle, max_file_bytes) != approved[name]:
+                raise WorkspaceExportError("An approved copy changed before staging.")
+            handles[name] = handle
+        try:
+            for name, data in replacements.items():
+                handle = handles[name]
+                win32file.SetFilePointer(handle, 0, win32file.FILE_BEGIN)
+                if data:
+                    error, written = win32file.WriteFile(handle, data)
+                    if error or written != len(data):
+                        raise WorkspaceExportError("A staged edit could not be written.")
+                win32file.SetEndOfFile(handle)
+                win32file.SetFilePointer(handle, 0, win32file.FILE_BEGIN)
+                if _digest_file(handle, max_file_bytes) != sha256(data).hexdigest():
+                    raise WorkspaceExportError("A staged edit could not be verified.")
+        except (pywintypes.error, OSError):
+            raise WorkspaceExportError("A staged edit could not be written.") from None
+
+
 def _verified_sources(
     session: Session, project_id: UUID, approved_files: Sequence[ApprovedFile]
 ) -> list[tuple[ApprovedFile, Path]]:
@@ -224,6 +263,7 @@ def isolated_workspace(
     approved_files: Sequence[ApprovedFile],
     retain: bool = False,
     max_file_bytes: int | None = None,
+    propose_edit: bool = False,
 ) -> Iterator[WorkspaceExport]:
     """Export a backend-authorized list and release the copy when its caller exits.
 
@@ -233,8 +273,13 @@ def isolated_workspace(
         raise WorkspaceExportError("Workspace export requires Windows path checks.")
     if not isinstance(task_id, UUID):
         raise WorkspaceExportError("The workspace requires a task UUID.")
+    runtime = validate_project_root(data_dir)
+    if propose_edit:
+        project = resolve_project_directory(session, project_id=project_id, relative_path=".")
+        if runtime.is_relative_to(project) or project.is_relative_to(runtime):
+            raise WorkspaceExportError("The runtime and original project must be disjoint.")
     sources = _verified_sources(session, project_id, approved_files)
-    root = validate_project_root(data_dir) / "workspaces"
+    root = runtime / "workspaces"
     root.mkdir(exist_ok=True)
     root = validate_project_root(root)
     destination = root / str(task_id)
@@ -273,6 +318,7 @@ def isolated_workspace(
             destination / "files",
             destination / "manifest.json",
             tuple(entry for entry, _ in sources),
+            propose_edit,
         )
     finally:
         if not retain:

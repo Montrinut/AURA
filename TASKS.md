@@ -812,15 +812,15 @@ their phase with the next free number.
 ## Phase 11 — Scoped coding workers
 
 ### P11-01 Add isolated CLI editing modes
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P8-00, P7-07, P6-02
 - goal: Add approved edits to isolated workspaces using existing CLI adapters.
-- files: backend/app/workers/, backend/app/execution/workspace.py, backend/tests/
+- files: backend/app/workers/, backend/app/execution/workspace.py, backend/app/security/, backend/app/agents/orchestrator.py, backend/app/api/chat.py, backend/tests/, frontend/src/pages/, frontend/src/components/
 - acceptance:
   - Prove read-only compatibility and provide fixture evidence that edits cannot reach the original project.
 - verify: Backend CLI adapter fixtures and workspace isolation tests.
-- notes: Version 2 U07.
+- notes: Version 2 U07 and ADR-042. A separate approval binds the provider, request, project and exact file digests. AURA stages typed replacements only in disposable copies and retains the diff and digests. No new dependency.
 
 ### P11-02 Expose reviewed diffs, tests, apply and rollback
 - status: todo

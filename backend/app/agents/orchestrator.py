@@ -96,11 +96,14 @@ class TurnRequest:
     worker: ChatWorker
     project_id: UUID | None
     review_files: tuple[str, ...] = ()
+    mode: Literal["review", "propose_edit"] = "review"
 
     def fingerprint(self) -> str:
         fields: list[object] = [self.message, self.worker, str(self.project_id)]
         if self.review_files:
             fields.append(self.review_files)
+        if self.mode == "propose_edit":
+            fields.append(self.mode)
         return sha256(
             json.dumps(fields).encode("utf-8")
         ).hexdigest()
@@ -233,7 +236,7 @@ class ChatOrchestrator:
             terminal = syntax_request(request.message)
             explorer = explorer_request(request.message)
             workflow = workflow_request(request.message)
-            if request.worker in self._cloud_workers or request.review_files:
+            if request.worker in self._cloud_workers or request.review_files or request.mode == "propose_edit":
                 outcome = await asyncio.to_thread(self._review_outcome, request)
             elif explorer is not None and request.worker in {"auto", "local"}:
                 outcome = await asyncio.to_thread(self._explorer_outcome, request, explorer)
@@ -438,6 +441,7 @@ class ChatOrchestrator:
                 scope = review_scope(
                     session, task_id, request.project_id, request.worker,
                     request.message, request.review_files,
+                    propose_edit=request.mode == "propose_edit",
                 )
                 if evaluate(scope) != PolicyDecision.REQUIRE_APPROVAL:
                     raise WorkspaceExportError("The review scope is not allowed.")
@@ -453,6 +457,12 @@ class ChatOrchestrator:
             f"ไปที่หน้างานเพื่ออนุมัติข้อความและไฟล์ที่จะส่งให้ {provider} สำหรับการอ่านและวิเคราะห์",
             f"Approve the instruction and these files in Tasks before sending them to {provider} for analysis.",
         )
+        if request.mode == "propose_edit":
+            notice = _localized(
+                request.message,
+                f"ไปที่หน้างานเพื่ออนุมัติข้อความและไฟล์ที่จะส่งให้ {provider} เสนอแก้ในสำเนา",
+                f"Approve the instruction and these files in Tasks for {provider} to propose edits in a copy.",
+            )
         return _Outcome(
             "accepted", f"{notice}\n" + "\n".join(scope.files),
             task_id, request.project_id, approval=scope,

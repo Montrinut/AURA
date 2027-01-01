@@ -18,6 +18,7 @@ from app.workers.base import (
     WorkerResult,
 )
 from app.workers.chat_review import review_input
+from app.workers.cli_edit import stage_cli_edit
 from app.workers.process_runner import ProcessResult, ProcessStatus, run_process
 from app.workers.resolve import CLIProvider, check_cli_health, resolve_cli
 
@@ -226,6 +227,8 @@ class ClaudeWorker:
         self._active[request.task_id] = cancel
         try:
             with self._open_approved_workspace(request) as export:
+                if export.propose_edit and not self._input_only:
+                    raise WorkspaceExportError("CLI edit proposals require input-only mode.")
                 cwd = export.directory
                 prompt: tuple[str, ...] = ("--", request.prompt)
                 input_options: _InputOptions = {}
@@ -272,6 +275,7 @@ class ClaudeWorker:
                     cancel=cancel,
                     **input_options,
                 )
+                result = stage_cli_edit(_result(process), export, cancelled=cancel.is_set())
         except (PermissionError, WorkspaceExportError):
             return _failure(
                 "workspace_denied", "The approved workspace could not be used."
@@ -286,7 +290,6 @@ class ClaudeWorker:
         finally:
             del self._active[request.task_id]
 
-        result = _result(process)
         if result.status == ResultStatus.SUCCEEDED:
             await emit(100)
         return result

@@ -395,21 +395,34 @@ async def test_chat_explorer_approval(http, app, monkeypatch, model_calls, case,
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "provider,case,expected",
+    "provider,case,expected,edit",
     [
-        ("codex", "success", "SUCCEEDED"),
-        ("claude", "success", "SUCCEEDED"),
-        ("codex", "auth_failure", "FAILED"),
-        ("claude", "rate_limit", "FAILED"),
-        ("codex", "cancel", "CANCELLED"),
-        ("claude", "cancel", "CANCELLED"),
-        ("codex", "changed", "FAILED"),
-        ("claude", "denied", "DENIED"),
+        ("codex", "success", "SUCCEEDED", False),
+        ("claude", "success", "SUCCEEDED", False),
+        ("codex", "auth_failure", "FAILED", False),
+        ("claude", "rate_limit", "FAILED", False),
+        ("codex", "cancel", "CANCELLED", False),
+        ("claude", "cancel", "CANCELLED", False),
+        ("codex", "changed", "FAILED", False),
+        ("claude", "denied", "DENIED", False),
+        ("codex", "success", "SUCCEEDED", True),
+        ("claude", "success", "SUCCEEDED", True),
+        ("codex", "escape", "FAILED", True),
+        ("claude", "unselected", "FAILED", True),
+        ("codex", "duplicate", "FAILED", True),
+        ("claude", "hardlink", "FAILED", True),
+        ("codex", "changed", "FAILED", True),
+        ("claude", "denied", "DENIED", True),
+        ("codex", "cancel", "CANCELLED", True),
+        ("claude", "noop", "SUCCEEDED", True),
     ],
 )
 async def test_cli_review_from_chat(
-    settings, tmp_path, monkeypatch, model_calls, provider, case, expected
+    settings, tmp_path, monkeypatch, model_calls, provider, case, expected, edit
 ):
+    from app.execution import workspace
+    from app.workers import cli_edit
+
     root = tmp_path / "registered"
     install = tmp_path / "install"
     install.mkdir()
@@ -427,14 +440,38 @@ async def test_cli_review_from_chat(
     workspaces = []
     adapter = CodexWorker if provider == "codex" else ClaudeWorker
     fixture_root = Path(__file__).with_name("fixtures")
-    prompt = "Summarize the documentation"
+    prompt = "Update the documentation" if edit else "Summarize the documentation"
     answer = "Read-only fixture review"
+    wrote_copies = []
+    actual_write = cli_edit.write_approved_copies
+
+    def verify_staging(export, replacements, **options):
+        assert source.read_bytes() == b"Approved example"
+        if case == "hardlink":
+            get_file_info = workspace.win32file.GetFileInformationByHandle
+
+            def linked_file_info(handle):
+                info = list(get_file_info(handle))
+                info[7] = 2
+                return tuple(info)
+
+            with monkeypatch.context() as guard:
+                guard.setattr(workspace.win32file, "GetFileInformationByHandle", linked_file_info)
+                actual_write(export, replacements, **options)
+            pytest.fail("Staging must reject a hard-linked copy")
+        actual_write(export, replacements, **options)
+        assert (export.directory / "README.md").read_bytes() == b"Staged example"
+        assert source.read_bytes() == b"Approved example"
+        wrote_copies.append(export.directory)
+
+    monkeypatch.setattr(cli_edit, "write_approved_copies", verify_staging)
 
     async def runner(argv, *, cwd, timeout, max_output_bytes, cancel, stdin_text):
         workspaces.append(cwd.parent)
         assert argv[0] == str(exe) and prompt not in argv
         assert cwd.name == "cli" and not list(cwd.iterdir())
         assert [path.name for path in (cwd.parent / "files").iterdir()] == ["README.md"]
+        assert ("full replacement text" in stdin_text) is edit
         assert json.loads(stdin_text.split("\n", 1)[1]) == {
             "instruction": prompt,
             "files": [{"path": "README.md", "text": "Approved example"}],
@@ -454,12 +491,22 @@ async def test_cli_review_from_chat(
                 assert cancel.is_set()
                 stopped.set()
             return ProcessResult(ProcessStatus.CANCELLED, None, b"", b"", False)
-        if case == "success":
+        produced = case in {"success", "escape", "unselected", "duplicate", "hardlink", "noop"}
+        if produced:
+            response_text = answer
+            if edit:
+                name = {"escape": "../registered/README.md", "unselected": "private.txt"}.get(
+                    case, "README.md"
+                )
+                changes = [] if case == "noop" else [{"path": name, "text": "Staged example"}]
+                if case == "duplicate":
+                    changes *= 2
+                response_text = json.dumps({"changes": changes})
             events = (
                 [
                     {
                         "type": "item.completed",
-                        "item": {"type": "agent_message", "text": answer},
+                        "item": {"type": "agent_message", "text": response_text},
                     },
                     {"type": "turn.completed"},
                 ]
@@ -469,7 +516,7 @@ async def test_cli_review_from_chat(
                         "type": "result",
                         "subtype": "success",
                         "is_error": False,
-                        "result": answer,
+                        "result": response_text,
                     }
                 ]
             )
@@ -477,7 +524,7 @@ async def test_cli_review_from_chat(
         else:
             output = (fixture_root / provider / f"{case}.jsonl").read_bytes()
         return ProcessResult(
-            ProcessStatus.EXITED, int(case != "success"), output, b"", False
+            ProcessStatus.EXITED, int(not produced), output, b"", False
         )
 
     monkeypatch.setattr(
@@ -501,6 +548,8 @@ async def test_cli_review_from_chat(
             url = f"{URL}/{identifier}/messages"
             approval_url = "/api/v1/approvals"
             base = {"worker": provider, "project_id": project_id}
+            if edit:
+                base["mode"] = "propose_edit"
             blocked = await client.post(
                 url,
                 headers=headers,
@@ -523,11 +572,16 @@ async def test_cli_review_from_chat(
             assert (
                 await client.post(url, headers=headers, json=different)
             ).status_code == 409
+            if edit:
+                assert (
+                    await client.post(url, headers=headers, json={**request, "mode": "review"})
+                ).status_code == 409
             task_url = f"/api/v1/tasks/{turn['task_id']}"
             assert (await client.get(task_url)).json()["state"] == "WAITING_APPROVAL"
             (approval,) = (await client.get(approval_url)).json()
             scope = approval["scope_json"]
             assert scope["worker"] == provider and scope["files"] == ["README.md"]
+            assert scope["action"] == ("propose_edit" if edit else "share")
             assert scope["chat_review"] == {"root": str(root), "prompt": prompt}
             assert not started.is_set() and not model_calls
             endpoint = f"{approval_url}/{approval['id']}/decision"
@@ -561,7 +615,22 @@ async def test_cli_review_from_chat(
             if case == "cancel":
                 assert stopped.is_set()
             if case == "success":
-                assert task["result"]["details"]["answer"] == answer
+                if edit:
+                    details = task["result"]["details"]
+                    assert details["mode"] == "propose_edit"
+                    assert "-Approved example" in details["diff"] and "+Staged example" in details["diff"]
+                    assert [change["path"] for change in details["changes"]] == ["README.md"]
+                else:
+                    assert task["result"]["details"]["answer"] == answer
+            if case == "noop":
+                assert task["result"]["details"]["changes"] == []
+            if case in {"escape", "unselected", "duplicate", "hardlink"}:
+                assert task["result"]["error_code"] == "invalid_edit_proposal"
+            assert len(wrote_copies) == int(edit and case == "success")
+            assert source.read_bytes() == (
+                b"Changed after preview" if case == "changed" else b"Approved example"
+            )
+            assert (root / "private.txt").read_bytes() == b"Unselected example"
             if case in {"changed", "auth_failure", "rate_limit"}:
                 errors = {
                     "changed": "workspace_denied",

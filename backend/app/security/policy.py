@@ -112,6 +112,7 @@ WRITE_ACTIONS = frozenset(
     }
 )
 CLOUD_ACTION = ("cloud_worker", "share")
+CLOUD_EDIT_ACTION = ("cloud_worker", "propose_edit")
 CLOUD_WORKERS = frozenset({"codex", "claude"})
 MAX_REVIEW_FILES = 8
 MOCK_ACTION = ("mock_worker", "run")
@@ -195,7 +196,7 @@ def evaluate(scope: ActionScope) -> PolicyDecision:
         return PolicyDecision.DENY
     if scope.chat_review is not None:
         if (
-            pair == CLOUD_ACTION
+            pair in {CLOUD_ACTION, CLOUD_EDIT_ACTION}
             and scope.terminal is None
             and scope.worker in CLOUD_WORKERS
             and scope.project_id is not None

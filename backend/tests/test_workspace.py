@@ -48,6 +48,22 @@ def approved(path: str, contents: bytes = b"") -> ApprovedFile:
     return ApprovedFile(path, sha256(contents).hexdigest())
 
 
+def test_edit_export_rejects_runtime_nested_in_original(project) -> None:
+    session, project_id, root, _ = project
+    source = root / "example.txt"
+    source.write_bytes(b"Original")
+    nested_runtime = root / "runtime"
+    nested_runtime.mkdir()
+    with pytest.raises(WorkspaceExportError, match="must be disjoint"):
+        with isolated_workspace(
+            session, data_dir=nested_runtime, task_id=uuid4(), project_id=project_id,
+            approved_files=[approved("example.txt", b"Original")], propose_edit=True,
+        ):
+            pytest.fail("An edit export cannot be created inside the original.")
+    assert not list(nested_runtime.iterdir())
+    assert source.read_bytes() == b"Original"
+
+
 def test_snapshot_contains_exact_approved_bytes_and_manifest(
     project: tuple[Session, UUID, Path, Path],
 ) -> None:

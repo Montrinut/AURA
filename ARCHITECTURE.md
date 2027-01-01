@@ -699,3 +699,17 @@ per-step progress and evidence, distinguishing a step never started from a
 started step without a verified result. The existing terminal and restart
 handling remains authoritative. The fixed approved Downloads workflow keeps
 its dedicated browser, ticket and replay rules (ADR-041).
+
+### Approved CLI edit proposals
+
+Paired chat offers a separate edit proposal mode for each configured coding
+CLI. Its approval binds the provider, request, registered project and exact
+list of existing files with their digests. Read-only review is the default.
+The CLI retains its read-only tool restrictions, receives the approved text
+over stdin and returns a structured list of proposed replacements.
+
+AURA validates the proposal, then opens and verifies each affected copy
+before writing. The temporary workspace is disjoint from the registered
+project. The result contains a bounded diff and before/after digests. AURA
+removes the temporary workspace after the run. Applying a proposal and
+rolling it back are separate operations (ADR-042).

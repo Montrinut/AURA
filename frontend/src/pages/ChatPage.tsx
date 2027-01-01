@@ -66,6 +66,7 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [worker, setWorker] = useState<Worker>('auto')
+  const [cliMode, setCliMode] = useState<'review' | 'propose_edit'>('review')
   const [reviewProject, setReviewProject] = useState('')
   const [reviewPaths, setReviewPaths] = useState('')
   const { data: settings } = useSnapshot<SettingsSnapshot>(api, '/settings')
@@ -148,6 +149,7 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
     const payload = {
       message: text, worker,
       ...(cloudReview && { project_id: reviewProject, review_files: reviewFiles }),
+      ...(cloudReview && cliMode === 'propose_edit' && { mode: cliMode }),
     }
     const fingerprint = JSON.stringify([selected, payload])
     if (unsent.current?.fingerprint !== fingerprint) {
@@ -227,6 +229,13 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
             placeholder="พิมพ์ข้อความถึง AURA" onChange={event => setDraft(event.target.value)} />
         </label>
         {cloudReview && <div className="stack">
+          <label className="field-label">รูปแบบงาน CLI
+            <select value={cliMode} disabled={pending}
+              onChange={event => setCliMode(event.target.value === 'propose_edit' ? 'propose_edit' : 'review')}>
+              <option value="review">อ่านและวิเคราะห์</option>
+              <option value="propose_edit">เสนอแก้ไขในสำเนา</option>
+            </select>
+          </label>
           <label className="field-label">โครงการ
             <select value={reviewProject} disabled={pending} required
               onChange={event => { setReviewProject(event.target.value); setReviewPaths('') }}>
@@ -241,7 +250,10 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
         </div>}
         <div className="seg">
           <label htmlFor="chat-worker">ตัวประมวลผล</label>
-          <select id="chat-worker" value={worker} disabled={pending} onChange={event => setWorker(event.target.value as Worker)}>
+          <select id="chat-worker" value={worker} disabled={pending} onChange={event => {
+            setWorker(event.target.value as Worker)
+            setCliMode('review')
+          }}>
             <option value="auto">อัตโนมัติ</option>
             <option value="local">ในเครื่อง</option>
             <option value="codex" disabled={!settings?.chat_cli_workers?.includes('codex')}>Codex</option>

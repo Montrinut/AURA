@@ -1,7 +1,7 @@
 """Authenticated conversation and message endpoints."""
 
 from datetime import datetime
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -56,11 +56,14 @@ class MessageRequest(BaseModel):
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)],
         ...,
     ] = Field(default=(), max_length=MAX_REVIEW_FILES)
+    mode: Literal["review", "propose_edit"] = "review"
 
     @model_validator(mode="after")
     def check_review_worker(self) -> "MessageRequest":
-        if self.review_files and self.worker not in CLOUD_WORKERS:
+        if (self.review_files or self.mode == "propose_edit") and self.worker not in CLOUD_WORKERS:
             raise ValueError("Review files require an explicit CLI worker.")
+        if self.mode == "propose_edit" and (self.project_id is None or not self.review_files):
+            raise ValueError("An edit proposal requires a project and explicit files.")
         return self
 
 
@@ -141,7 +144,8 @@ async def send_message(
         result = await _chat(request).send(
             conversation_id,
             TurnRequest(
-                body.message, body.idempotency_key, body.worker, body.project_id, body.review_files
+                body.message, body.idempotency_key, body.worker, body.project_id,
+                body.review_files, body.mode,
             ),
         )
     except ConversationNotFoundError:

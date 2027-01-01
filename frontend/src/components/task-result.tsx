@@ -20,11 +20,17 @@ const cloudErrors: Record<string, string> = {
   workspace_denied: 'ขอบเขตที่อนุมัติใช้ไม่ได้แล้ว ตรวจไฟล์และส่งคำขอใหม่',
   timeout: 'หมดเวลารอคำตอบจากผู้ให้บริการ',
   invalid_output: 'ผู้ให้บริการส่งผลลัพธ์ไม่สมบูรณ์',
+  invalid_edit_proposal: 'ข้อเสนอแก้ไขอยู่นอกขอบเขตหรือยืนยันการเขียนสำเนาไม่ได้',
 }
 
 export function CloudReviewResult({ worker, result }: { worker: string; result: Record<string, unknown> }) {
   const provider = worker === 'codex' ? 'Codex' : 'Claude Code'
-  const answer = record(result.details)?.answer
+  const details = record(result.details)
+  const answer = details?.answer
+  if (result.status === 'succeeded' && details?.mode === 'propose_edit') {
+    const changes = Array.isArray(details.changes) ? details.changes.length : 0
+    return <p>{provider} · {changes ? `เสนอแก้ไข ${changes} ไฟล์ในสำเนา ดูข้อเสนอในรายละเอียดงาน` : 'ไม่มีข้อเสนอแก้ไข'}</p>
+  }
   if (result.status === 'succeeded' && typeof answer === 'string') {
     return <div><p>{provider}</p><pre>{answer.slice(0, 16_384)}</pre></div>
   }

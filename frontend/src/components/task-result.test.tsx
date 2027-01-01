@@ -49,6 +49,13 @@ describe('task result view', () => {
     expect(failure).toContain('ผู้ให้บริการจำกัดอัตราการใช้งาน')
     expect(failure).not.toContain('raw provider response')
   })
+  it('reports a staged CLI proposal as a change in a copy', () => {
+    const result = renderToStaticMarkup(<CloudReviewResult worker="claude" result={{
+      status: 'succeeded', details: { mode: 'propose_edit', changes: [{ path: 'a.py' }] },
+    }} />)
+    expect(result).toContain('Claude Code')
+    expect(result).toContain('เสนอแก้ไข 1 ไฟล์ในสำเนา')
+  })
   it('renders bounded Terminal diagnostics as text, including a failed exit code', () => {
     const [output] = parseToolOutputs({ details: { steps: [{
       tool: 'project_terminal', output: {

@@ -68,7 +68,8 @@ export function ApprovalCard({ approval, pending, onDecision, onOpen }: {
           {Object.entries(approval.scope_json).map(([key, value]) => <div key={key}>
             <dt>{scopeLabels[key] ?? key}</dt><dd>{
               key === 'action' && approval.scope_json.tool === 'explorer'
-                ? explorerAction(value) : scopeValue(value)
+                ? explorerAction(value) : key === 'action' && value === 'propose_edit'
+                  ? 'เสนอแก้ไขในสำเนา' : scopeValue(value)
             }</dd>
           </div>)}
         </dl>
