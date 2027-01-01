@@ -47,12 +47,25 @@ class Monitor:
         *,
         ollama_health: Callable[[], Awaitable[WorkerHealth]],
         dispatcher_running: Callable[[], bool],
+        cloud_workers: frozenset[str] = frozenset(),
     ) -> None:
         self._interval_seconds = interval_seconds
         self._ollama_health = ollama_health
         self._dispatcher_running = dispatcher_running
+        self._cloud_workers = cloud_workers
         self._latest: MonitorSnapshot | None = None
         self._ready = asyncio.Event()
+
+    @property
+    def latest(self) -> MonitorSnapshot | None:
+        return self._latest
+
+    def dispatcher_health(self) -> WorkerHealth:
+        return WorkerHealth.AVAILABLE if self._dispatcher_running() else WorkerHealth.UNAVAILABLE
+
+    def signal_is_fresh(self, snapshot: MonitorSnapshot, now: datetime) -> bool:
+        age = (now - snapshot.observed_at).total_seconds()
+        return 0 <= age <= 2 * self._interval_seconds + 5
 
     async def read(self) -> MonitorSnapshot:
         """Wait for the first observation, then return the latest complete one."""
@@ -67,11 +80,7 @@ class Monitor:
         system, ollama_health = await asyncio.gather(
             asyncio.to_thread(_read_system), self._ollama_health()
         )
-        registered = (
-            WorkerHealth.AVAILABLE
-            if self._dispatcher_running()
-            else WorkerHealth.UNAVAILABLE
-        )
+        registered = self.dispatcher_health()
         snapshot = MonitorSnapshot(
             observed_at=datetime.now(UTC),
             system=system,
@@ -79,8 +88,11 @@ class Monitor:
                 WorkerSignal("ollama", ollama_health),
                 WorkerSignal("local_tools", registered),
                 WorkerSignal("mock", registered, mock=True),
-                WorkerSignal("codex", WorkerHealth.DISABLED),
-                WorkerSignal("claude", WorkerHealth.DISABLED),
+                *(WorkerSignal(
+                    provider,
+                    WorkerHealth.DISABLED if provider not in self._cloud_workers else
+                    WorkerHealth.UNKNOWN if registered == WorkerHealth.AVAILABLE else registered,
+                ) for provider in ("codex", "claude")),
             ),
             elapsed_seconds=perf_counter() - start,
             process_cpu_seconds=process_time() - cpu_start,

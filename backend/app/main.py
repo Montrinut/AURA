@@ -34,6 +34,7 @@ from app.execution.dispatcher import Dispatcher
 from app.execution.queue import TaskQueue
 from app.monitoring.gpu_slot import GpuSlot
 from app.monitoring.monitor import Monitor
+from app.routing.live import LiveRouting
 from app.security.approvals import ApprovalService
 from app.security.auth import PAIRING_SECONDS, AuthService
 from app.tools.registry import ToolRegistry
@@ -114,6 +115,13 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                         record_proposal=checkpoints.capture_cli_proposal if checkpoints else None,
                     ))
             enabled_workers = frozenset(worker.name for worker in cloud_workers)
+            monitor = Monitor(
+                startup_settings.monitoring.interval_seconds,
+                ollama_health=ollama.model_health,
+                dispatcher_running=lambda: dispatch_task is not None and not dispatch_task.done(),
+                cloud_workers=enabled_workers,
+            )
+            application.state.monitor = monitor
             coding_workflows = CodingWorkflows(engine, enabled_workers) if checkpoints and database_exists else None
             application.state.coding_workflows = coding_workflows
             application.state.chat_cli_workers = enabled_workers
@@ -123,6 +131,7 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                 tools,
                 data_dir=startup_settings.data_dir,
                 cloud_workers=enabled_workers,
+                routing=LiveRouting(monitor, gpu_slot, startup_settings.routing),
             )
             if show_pairing_code and sys.stdout.isatty():
                 _require_auth_database(database_path, engine)
@@ -146,13 +155,6 @@ def create_app(settings: Settings | None = None, *, show_pairing_code: bool = Fa
                     dispatcher.run(stop), name="aura-dispatcher"
                 )
             application.state.dispatch_task = dispatch_task
-            monitor = Monitor(
-                startup_settings.monitoring.interval_seconds,
-                ollama_health=ollama.model_health,
-                dispatcher_running=lambda: dispatch_task is not None
-                and not dispatch_task.done(),
-            )
-            application.state.monitor = monitor
             monitor_task = asyncio.create_task(monitor.run(stop), name="aura-monitor")
             yield
         finally:

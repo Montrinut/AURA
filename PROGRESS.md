@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 12
-Next task: P12-01
+Next task: P12-02
 
 ## Status summary
 
@@ -71,6 +71,14 @@ Next task: P12-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2027-01-01 — codex — P12-01
+- Changed: Pushed P11-03 and verified GitHub `main` at `fe4fe4c`. Connected chat routing to host headroom, monitor freshness, Ollama readiness and the shared GPU slot. Added configurable admission reserves and persisted route receipts shown in the chat history (ADR-045).
+- Evidence: Synthetic host and provider fixtures verify that insufficient resources, stale samples, a busy GPU slot, and unavailable Ollama defer inference while approved deterministic reads can still run. An explicitly selected CLI keeps its own file approval. Local-only requests reject cloud proposals before file export. The bilingual historical dataset is unchanged. The replay checks now expect an unavailable selected provider to stop before local planning.
+- Backend: From `backend`, `.venv\Scripts\python.exe -m pytest tests/test_live_routing.py tests/test_router.py tests/test_monitor.py tests/test_chat.py tests/test_chat_intent_v2.py tests/test_routing_fixtures.py tests/test_config.py tests/test_auth.py -q -ra --tb=short -W error` passed 212 tests and skipped three opt-in live Ollama cases. `.venv\Scripts\ruff.exe check . ../frontend/e2e/serve_fixture.py` and `.venv\Scripts\mypy.exe app` passed. The Playwright fixture was updated for the new health preflight. Browser E2E was outside this task's verification commands.
+- Frontend: From `frontend`, `npm.cmd test` passed all 35 tests and `npm.cmd run build` passed.
+- Devboard: `backend/.venv/Scripts/python.exe tools/devboard/devboard.py --check` and all four `tools/devboard/test_devboard.py` tests passed. Phase 0–7 is 58/58 and Version 2 is 11/13.
+- Next: P12-02, benchmark the adaptive router after owner approval.
 
 ### 2027-01-01 — codex — P11-03
 - Changed: Pushed P11-02 and verified GitHub `main` at `8d5ab86`. Added paired coding workflow submission and status, independent Codex and Claude Code roles, and a local checkpoint verification stage. Migration `0006` stores task links and the frozen implementer scope (ADR-044).

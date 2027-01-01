@@ -65,6 +65,15 @@ class MonitoringSettings(BaseModel):
     interval_seconds: StrictInt = Field(default=15, ge=5, le=3600)
 
 
+class RoutingSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    local_model_min_available_ram_mib: StrictInt = Field(default=1024, ge=0)
+    local_model_min_available_cpu_percent: StrictInt = Field(default=5, ge=0, le=100)
+    local_model_min_free_vram_mib: StrictInt = Field(default=0, ge=0)
+    local_model_min_battery_percent: StrictInt = Field(default=15, ge=0, le=100)
+
+
 class CLIWorkerSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -95,6 +104,7 @@ class Settings(BaseModel):
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     maintenance: MaintenanceSettings = Field(default_factory=MaintenanceSettings)
     monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
+    routing: RoutingSettings = Field(default_factory=RoutingSettings)
     cli_workers: CLIWorkerSettings = Field(default_factory=CLIWorkerSettings)
     mcp: McpSettings = Field(default_factory=McpSettings)
 

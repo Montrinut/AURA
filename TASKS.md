@@ -848,15 +848,15 @@ their phase with the next free number.
 ## Phase 12 — Resource-aware routing
 
 ### P12-01 Route work using resource and policy constraints
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P9-01, P5-01, P5-02
 - goal: Use measured local capacity and existing worker signals to pick eligible workers.
-- files: backend/app/monitoring/, backend/app/routing/, frontend/src/pages/, backend/tests/
+- files: backend/app/monitoring/, backend/app/routing/live.py, backend/app/agents/, backend/app/api/chat.py, backend/app/config.py, backend/app/main.py, frontend/src/pages/, backend/tests/, frontend/e2e/serve_fixture.py
 - acceptance:
   - Show route reasons and test permission, privacy, resource, availability and explicit worker choice constraints.
 - verify: Router and monitor tests and frontend tests.
-- notes: Version 2 U10.
+- notes: Version 2 U10 and ADR-045. Chat admission uses measured host headroom, sampler freshness, worker readiness, the GPU slot, and explicit privacy and approval rules. Route receipts are stored with chat turns. No new dependency or migration.
 
 ### P12-02 Benchmark the adaptive router
 - status: todo

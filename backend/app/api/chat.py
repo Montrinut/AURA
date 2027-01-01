@@ -18,6 +18,7 @@ from app.agents.orchestrator import (
 )
 from app.api.auth import API_PREFIX
 from app.db.models import Message
+from app.routing.live import RouteEvidence
 from app.security.policy import CLOUD_WORKERS, MAX_REVIEW_FILES
 from app.workers.ollama import OllamaResponseError, OllamaUnavailableError
 
@@ -57,6 +58,7 @@ class MessageRequest(BaseModel):
         ...,
     ] = Field(default=(), max_length=MAX_REVIEW_FILES)
     mode: Literal["review", "propose_edit"] = "review"
+    local_only: bool = False
 
     @model_validator(mode="after")
     def check_review_worker(self) -> "MessageRequest":
@@ -75,18 +77,21 @@ class MessageView(BaseModel):
     content: str
     created_at: datetime
     task_id: UUID | None = None
+    route: RouteEvidence | None = None
 
 
 def _message_view(row: Message) -> MessageView:
     """Expose the task a user turn queued; the stored response stays private."""
     stored = row.response_json or {}
     raw = stored.get("task_id") if row.role == "user" else None
+    route = stored.get("route") if row.role == "user" else None
     return MessageView(
         id=row.id,
         role=row.role,
         content=row.content,
         created_at=row.created_at,
         task_id=UUID(raw) if isinstance(raw, str) else None,
+        route=RouteEvidence.model_validate(route) if route is not None else None,
     )
 
 
@@ -145,7 +150,7 @@ async def send_message(
             conversation_id,
             TurnRequest(
                 body.message, body.idempotency_key, body.worker, body.project_id,
-                body.review_files, body.mode,
+                body.review_files, body.mode, body.local_only,
             ),
         )
     except ConversationNotFoundError:

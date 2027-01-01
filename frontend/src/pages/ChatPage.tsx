@@ -5,9 +5,10 @@ import { CloudReviewResult, ToolOutputView, VerifiedWorkflowResult, parseToolOut
 import { Icon } from '../components/icons'
 import { Badge, Loading, Note, Skeleton, useMediaQuery } from '../components/ui'
 import { useSnapshot, type SettingsSnapshot } from './dashboard-data'
+import { RouteDetails, type RouteEvidence } from './RouteDetails'
 
 interface Conversation { id: string; title: string }
-interface Message { id: string; role: string; content: string; created_at: string; task_id?: string | null }
+interface Message { id: string; role: string; content: string; created_at: string; task_id?: string | null; route?: RouteEvidence | null }
 interface Turn { task_id: string | null }
 type Worker = 'auto' | 'local' | 'codex' | 'claude'
 
@@ -214,6 +215,8 @@ export function ChatPage({ api, onOpenTask }: { api: AuraApi; onOpenTask: (id: s
             <header><strong>{message.role === 'user' ? 'คุณ' : 'AURA'}</strong>
               <time dateTime={message.created_at}>{formatTime(message.created_at)}</time></header>
             <p>{message.content}</p>
+            {message.role !== 'user' && messages[index - 1]?.route &&
+              <RouteDetails route={messages[index - 1]!.route!} />}
             {message.role !== 'user' && messages[index - 1]?.task_id &&
               <TaskCard api={api} taskId={messages[index - 1]!.task_id!} onOpenTask={onOpenTask} />}
           </li>)}

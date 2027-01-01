@@ -321,8 +321,24 @@ of 0.5 during ranking. An explicit worker request restricts the candidate set.
 
 Each decision includes a reason and candidate assessments. Policy decisions
 and scoped approval evidence come from trusted callers. The selector has no
-runtime side effects. The existing Chat and dispatcher entry points remain
-separate from this module.
+runtime side effects.
+
+The live chat adapter admits deterministic reads through the local dispatcher
+and checks resource and readiness observations before calling Ollama. The
+`[routing]` settings accept `local_model_min_available_ram_mib` (1024 by
+default), `local_model_min_available_cpu_percent` (5), `local_model_min_free_vram_mib`
+(0), and `local_model_min_battery_percent` (15 while on battery). The RAM and
+CPU values are admission reserves. Unknown, invalid, or stale readings cannot
+satisfy a positive reserve. A configured VRAM reserve uses a single valid GPU
+reading. The shared GPU slot still serializes the actual model calls.
+
+Requests admitted by the deterministic reader do not wait for model health or
+hardware observations. Inference that cannot be admitted returns a deferred
+receipt. Explicit CLI requests retain the selected provider and require its
+existing exact file approval. A paired client can submit `local_only: true`
+to disallow that cloud proposal. Configured CLI adapters have unknown readiness
+until verified, and no quota values are fabricated. Chat receipts contain the
+route status, worker, and bounded reason strings. They survive chat reloads.
 
 ### Read-only review workflows
 

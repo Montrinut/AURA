@@ -1,7 +1,7 @@
 """Request a structured proposal, validate it, and allow one repair."""
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Protocol
 from uuid import UUID
 
@@ -127,6 +127,7 @@ class Planner:
         selected_project: UUID | None,
         history: Sequence[ChatMessage] = (),
         summary: str = "",
+        before_model: Callable[[], Awaitable[None]] | None = None,
     ) -> Plan:
         explicit = chat_intent.explicit_read_plan(
             user_message, catalog, selected_project
@@ -148,6 +149,8 @@ class Planner:
         )
         if isinstance(scope, Plan):
             return scope
+        if before_model is not None:
+            await before_model()
         if scope is not None:
             return await self.plan(
                 user_message,

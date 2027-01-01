@@ -20,8 +20,11 @@ from app.config import load_settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
 from app.db.models import ChangeCheckpoint, Project, Task, TaskEvent
 from app.main import create_app
+from app.monitoring import monitor
 from app.tools import registry
 from app.tools.downloads_controls import DownloadsControls
+from app.tools.system_status import SystemStatus
+from app.workers.base import WorkerHealth
 from app.workers.ollama import ChatMessage, OllamaClient
 
 PROJECT_ID = UUID("28a70f11-207c-42e2-8bec-b40a8154ca31")
@@ -99,6 +102,8 @@ async def serve(scratch: Path) -> None:
     with (
         socket.socket() as listener,
         patch.object(OllamaClient, "chat", reply_from_fixture),
+        patch.object(OllamaClient, "model_health", return_value=WorkerHealth.AVAILABLE),
+        patch.object(monitor, "get_system_status", return_value=SystemStatus(20, 16 * 1024**3, 8 * 1024**3, None)),
         patch.object(registry, "read_downloads_controls", return_value=DownloadsControls("not_found")),
     ):
         listener.bind(("127.0.0.1", 0))

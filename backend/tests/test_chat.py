@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from threading import Event
@@ -20,6 +21,7 @@ from app.config import CLIWorkerSettings, OllamaSettings, Settings
 from app.db.engine import DATABASE_FILENAME, create_sqlite_engine
 from app.db.models import AuditLog, Conversation, Message, Project, Task, TaskStep
 from app.main import create_app
+from app.monitoring import monitor
 from app.monitoring.gpu_slot import GpuSlot
 from app.projects import register_project
 from app.security.policy import PolicyDecision
@@ -27,6 +29,7 @@ from app.tools import registry
 from app.tools.downloads_controls import DownloadControl, DownloadsControls
 from app.tools.system_status import SystemStatus
 from app.workers import checkpoint, explorer, terminal, workflow
+from app.workers.base import WorkerHealth
 from app.workers.claude import ClaudeWorker
 from app.workers.codex import CodexWorker
 from app.workers.ollama import OllamaClient
@@ -89,6 +92,8 @@ def model_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     calls: list[dict] = []
 
     async def fake_model(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:1.7b"}]})
         payload = json.loads(request.content)
         calls.append(payload)
         text = payload["messages"][-1]["content"]
@@ -120,6 +125,9 @@ def model_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         return OllamaClient(settings, slot, transport=httpx.MockTransport(fake_model))
 
     monkeypatch.setattr("app.main.OllamaClient", client)
+    monkeypatch.setattr(
+        monitor, "get_system_status", lambda: SystemStatus(12.5, 16 * 1024**3, 8 * 1024**3, None),
+    )
     monkeypatch.setattr(
         registry, "get_system_status", lambda: SystemStatus(12.5, 2000, 1000, None)
     )
@@ -550,6 +558,13 @@ async def test_cli_review_from_chat(
             base = {"worker": provider, "project_id": project_id}
             if edit:
                 base["mode"] = "propose_edit"
+            private = await client.post(url, headers=headers, json=text_request(
+                prompt, "private-review", **base, local_only=True, review_files=["README.md"],
+            ))
+            assert private.status_code == 200 and private.json()["route"] == {
+                "worker": provider, "status": "denied", "reasons": ["Task data is local-only."],
+            }
+            assert (await client.get(approval_url)).json() == []
             blocked = await client.post(
                 url,
                 headers=headers,
@@ -1018,10 +1033,10 @@ async def test_chat_uses_bounded_context_and_keeps_only_visible_messages(
         response = await http.post(
             url,
             headers=headers,
-            json=text_request(f"message-{index}", f"turn-{index}", worker="claude"),
+            json=text_request(f"message-{index}", f"turn-{index}", worker="local"),
         )
         assert response.status_code == 200
-        assert response.json()["requested_worker"] == "claude"
+        assert response.json()["requested_worker"] == "local"
         assert response.json()["selected_worker"] == "local"
         assert response.json()["reply"] == f"Reply to message-{index}"
     assert len(model_calls) == 5 and all(call["think"] is False for call in model_calls)
@@ -1197,6 +1212,7 @@ async def test_denied_plan_and_unavailable_cloud_selection_never_enqueue(
     http: httpx.AsyncClient,
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
+    model_calls: list[dict],
 ) -> None:
     headers = await pair(http, app)
     identifier = await conversation(http, headers)
@@ -1210,6 +1226,9 @@ async def test_denied_plan_and_unavailable_cloud_selection_never_enqueue(
         offline.status_code == 200 and offline.json()["status"] == "worker_unavailable"
     )
     assert offline.json()["task_id"] is None
+    plain = await http.post(url, headers=headers, json=text_request("Hello AURA", "plain-cloud", worker="claude"))
+    assert plain.json()["status"] == "worker_unavailable"
+    assert plain.json()["selected_worker"] is None
     named_cloud = await http.post(
         url,
         headers=headers,
@@ -1226,3 +1245,54 @@ async def test_denied_plan_and_unavailable_cloud_selection_never_enqueue(
     assert denied.status_code == 200 and denied.json()["status"] == "denied"
     assert denied.json()["task_id"] is None
     assert (await http.get("/api/v1/tasks")).json() == []
+    assert not model_calls
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("condition", "reason"),
+    [
+        ("ram", "Insufficient RAM headroom."),
+        ("stale", "The host observation is stale."),
+        ("busy", "Worker has no free concurrency slots."),
+        ("offline", "Worker is unavailable."),
+    ],
+)
+async def test_model_route_defers_without_blocking_deterministic_reads(
+    http, app, model_calls, monkeypatch, condition, reason,
+):
+    sampler = app.state.monitor
+    observed = await sampler.read()
+    if condition == "ram":
+        updated = replace(observed, system=replace(observed.system, ram_available_bytes=128 * 1024**2))
+    elif condition == "stale":
+        updated = replace(observed, observed_at=observed.observed_at - timedelta(days=1))
+    elif condition == "offline":
+        updated = replace(observed, workers=tuple(
+            replace(worker, availability=WorkerHealth.UNAVAILABLE) if worker.id == "ollama" else worker
+            for worker in observed.workers
+        ))
+    else:
+        updated = observed
+        monkeypatch.setattr(GpuSlot, "busy", property(lambda _slot: True))
+    monkeypatch.setattr(sampler, "_latest", updated)
+    headers = await pair(http, app)
+    identifier = await conversation(http, headers)
+    url = f"{URL}/{identifier}/messages"
+    awaiting_model = text_request("Hello AURA", "pressure", worker="local")
+    blocked = await http.post(url, headers=headers, json=awaiting_model)
+    assert blocked.status_code == 200
+    assert blocked.json()["route"] == {"worker": "ollama", "status": "deferred", "reasons": [reason]}
+    assert blocked.json()["selected_worker"] is None and blocked.json()["task_id"] is None
+    replayed = await http.post(url, headers=headers, json=awaiting_model)
+    assert replayed.json() == blocked.json()
+    history = (await http.get(url)).json()
+    assert history[0]["route"] == blocked.json()["route"]
+
+    local = await http.post(url, headers=headers, json=text_request("show system status", "metrics"))
+    assert local.status_code == 202
+    assert local.json()["route"] == {
+        "worker": "local_tools", "status": "selected",
+        "reasons": ["The requested read is supported by a local tool."],
+    }
+    assert not model_calls

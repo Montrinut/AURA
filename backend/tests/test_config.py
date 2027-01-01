@@ -192,6 +192,7 @@ def test_allowlists_process_settings_and_rejects_repo_data_dir(
         "ollama",
         "maintenance",
         "monitoring",
+        "routing",
         "cli_workers",
         "mcp",
     }

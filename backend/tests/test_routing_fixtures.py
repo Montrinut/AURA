@@ -3,7 +3,7 @@
 import json
 import os
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -41,7 +41,7 @@ _PROJECT_ID = UUID("28a70f11-207c-42e2-8bec-b40a8154ca31")
 class RoutingResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    intent: PlanIntent
+    intent: PlanIntent | None
     steps: tuple[tuple[PlanTool, WorkerHint], ...]
     status: TurnStatus
     selected_worker: Literal["local"] | None
@@ -133,6 +133,7 @@ class ObservedPlanner(Planner):
         selected_project: UUID | None,
         history: Sequence[ChatMessage] = (),
         summary: str = "",
+        before_model: Callable[[], Awaitable[None]] | None = None,
     ) -> Plan:
         self.observed = await super().plan_chat_turn(
             user_message,
@@ -140,6 +141,7 @@ class ObservedPlanner(Planner):
             selected_project=selected_project,
             history=history,
             summary=summary,
+            before_model=before_model,
         )
         return self.observed
 
@@ -156,7 +158,7 @@ async def evaluate_route(
         conversation.id, TurnRequest(case.prompt, case.id, case.worker, case.project_id)
     )
     assert turn.requested_worker == case.worker
-    assert planner.observed is not None
+    observed = planner.observed
     assert (turn.task_id is not None) == (turn.status == "accepted")
 
     queued_tools: tuple[PlanTool, ...] = ()
@@ -181,12 +183,22 @@ async def evaluate_route(
             queued_tools = tuple(PlanTool(step.tool) for step in persisted)
 
     return RoutingResult(
-        intent=planner.observed.intent,
-        steps=tuple((step.tool, step.worker_hint) for step in planner.observed.steps),
+        intent=observed.intent if observed else None,
+        steps=tuple((step.tool, step.worker_hint) for step in observed.steps) if observed else (),
         status=turn.status,
         selected_worker=turn.selected_worker,
         queued_tools=queued_tools,
     )
+
+
+def expected_route(case: RoutingCase) -> RoutingResult:
+    if case.worker in {"codex", "claude"}:
+        # Historical recordings stay available for baseline comparison. An
+        # explicit unavailable provider now stops before local planning.
+        return RoutingResult(
+            intent=None, steps=(), status="worker_unavailable", selected_worker=None, queued_tools=(),
+        )
+    return case.expected
 
 
 def test_routing_corpus_has_unique_bilingual_cases() -> None:
@@ -204,10 +216,11 @@ def test_routing_corpus_has_unique_bilingual_cases() -> None:
 @pytest.mark.parametrize("case", _CASES, ids=lambda case: case.id)
 async def test_recorded_routing(engine: Engine, case: RoutingCase) -> None:
     model = ReplayModel(case)
-    assert await evaluate_route(engine, case, model) == case.expected
-    if case.expected.steps:
+    expected = expected_route(case)
+    assert await evaluate_route(engine, case, model) == expected
+    if expected.intent is None or expected.steps:
         assert model.calls == 0
-    elif case.expected.status == "reply":
+    elif expected.status == "reply":
         assert model.calls == 1
 
 
@@ -225,7 +238,7 @@ async def test_live_ollama_routing(engine: Engine) -> None:
     try:
         for case in _CASES:
             actual = await evaluate_route(engine, case, model)
-            if actual == case.expected:
+            if actual == expected_route(case):
                 correct[case.language] += 1
             else:
                 mismatches.append(case.id)

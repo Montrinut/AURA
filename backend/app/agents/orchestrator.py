@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from graphlib import TopologicalSorter
 from hashlib import sha256
@@ -31,6 +31,7 @@ from app.execution.events import append_task_event, apply_task_event
 from app.execution.state_machine import TaskState, TransitionEvent
 from app.execution.workspace import WorkspaceExportError
 from app.projects import ProjectUnavailableError, resolve_project_directory
+from app.routing.live import LiveRouting, ModelRouteDeferred, RouteEvidence
 from app.schemas.plan import (
     Plan,
     PlanCatalog,
@@ -97,6 +98,7 @@ class TurnRequest:
     project_id: UUID | None
     review_files: tuple[str, ...] = ()
     mode: Literal["review", "propose_edit"] = "review"
+    local_only: bool = False
 
     def fingerprint(self) -> str:
         fields: list[object] = [self.message, self.worker, str(self.project_id)]
@@ -104,6 +106,8 @@ class TurnRequest:
             fields.append(self.review_files)
         if self.mode == "propose_edit":
             fields.append(self.mode)
+        if self.local_only:
+            fields.append("local_only")
         return sha256(
             json.dumps(fields).encode("utf-8")
         ).hexdigest()
@@ -116,6 +120,7 @@ class TurnResult(BaseModel):
     requested_worker: ChatWorker
     selected_worker: Literal["local", "codex", "claude"] | None = None
     task_id: UUID | None = None
+    route: RouteEvidence | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +138,7 @@ class _Outcome:
     project_id: UUID | None = None
     steps: tuple[PlanStep, ...] = ()
     approval: ActionScope | None = None
+    route: RouteEvidence | None = None
 
 
 def _conversation(session: Session, conversation_id: UUID) -> Conversation:
@@ -186,12 +192,14 @@ class ChatOrchestrator:
         *,
         data_dir: Path | None = None,
         cloud_workers: frozenset[str] = frozenset(),
+        routing: LiveRouting | None = None,
     ) -> None:
         self._engine = engine
         self._planner = planner
         self._tools = tools
         self._data_dir = data_dir
         self._cloud_workers = cloud_workers
+        self._routing = routing
         # Bound the number of locks while keeping distinct conversations independent in most cases.
         self._locks = tuple(asyncio.Lock() for _ in range(16))
 
@@ -236,8 +244,15 @@ class ChatOrchestrator:
             terminal = syntax_request(request.message)
             explorer = explorer_request(request.message)
             workflow = workflow_request(request.message)
-            if request.worker in self._cloud_workers or request.review_files or request.mode == "propose_edit":
+            if request.worker in {"codex", "claude"} or request.review_files or request.mode == "propose_edit":
                 outcome = await asyncio.to_thread(self._review_outcome, request)
+            elif explicitly_requests_cloud(request.message):
+                outcome = _Outcome("worker_unavailable", _localized(
+                    request.message, "เลือกตัวประมวลผล CLI และไฟล์ที่ต้องการอนุมัติก่อนครับ",
+                    "Choose the CLI provider and the files to approve first.",
+                ), route=RouteEvidence(worker="cloud", status="denied", reasons=(
+                    "An explicit provider and file scope are required.",
+                )))
             elif explorer is not None and request.worker in {"auto", "local"}:
                 outcome = await asyncio.to_thread(self._explorer_outcome, request, explorer)
             elif workflow is not None and request.worker in {"auto", "local"}:
@@ -251,16 +266,16 @@ class ChatOrchestrator:
                     self._terminal_outcome, request, terminal.group("project")
                 )
             else:
-                plan = await self._planner.plan_chat_turn(
-                    request.message,
-                    catalog=PlanCatalog(
-                        tools=self._tools.tools, project_ids=context.projects
-                    ),
-                    selected_project=request.project_id,
-                    history=context.recent,
-                    summary=context.summary,
-                )
-                outcome = self._route(plan, request)
+                outcome = await self._plan_turn(request, context)
+            if outcome.approval is not None and self._routing is not None:
+                evidence = self._routing.approval(outcome.approval.worker)
+                if evidence.status == "deferred":
+                    outcome = _Outcome("worker_unavailable", _localized(
+                        request.message, "ระบบรับงานยังไม่พร้อมครับ",
+                        "The task dispatcher is unavailable.",
+                    ), route=evidence)
+                else:
+                    outcome = replace(outcome, route=evidence)
             commit = asyncio.create_task(
                 asyncio.to_thread(self._persist, conversation_id, request, outcome)
             )
@@ -269,6 +284,32 @@ class ChatOrchestrator:
             except asyncio.CancelledError:
                 await asyncio.gather(commit, return_exceptions=True)
                 raise
+
+    async def _plan_turn(self, request: TurnRequest, context: _Context) -> _Outcome:
+        evidence = None
+        routing = self._routing
+
+        async def before_model() -> None:
+            nonlocal evidence
+            assert routing is not None
+            evidence = await routing.model()
+            if evidence.status != "selected":
+                raise ModelRouteDeferred(evidence)
+
+        try:
+            plan = await self._planner.plan_chat_turn(
+                request.message,
+                catalog=PlanCatalog(tools=self._tools.tools, project_ids=context.projects),
+                selected_project=request.project_id, history=context.recent, summary=context.summary,
+                before_model=before_model if routing is not None else None,
+            )
+        except ModelRouteDeferred as error:
+            return _Outcome("worker_unavailable", _localized(
+                request.message, "พักงานที่ต้องใช้โมเดลในเครื่องไว้ก่อนครับ รายละเอียดอยู่ด้านล่าง",
+                "Local inference is deferred. See the route details below.",
+            ), route=error.evidence)
+        outcome = self._route(plan, request)
+        return replace(outcome, route=evidence) if outcome.route is None else outcome
 
     def _context(
         self, conversation_id: UUID, request: TurnRequest
@@ -300,17 +341,6 @@ class ChatOrchestrator:
         if plan.intent == PlanIntent.CHAT and not plan.requires_clarification:
             assert plan.reply is not None
             return _Outcome("reply", plan.reply)
-        if request.worker in {"codex", "claude"} or (
-            plan.steps and explicitly_requests_cloud(request.message)
-        ):
-            return _Outcome(
-                "worker_unavailable",
-                _localized(
-                    request.message,
-                    "Worker ที่เลือกยังไม่พร้อมสำหรับงานนี้ครับ",
-                    "The requested worker is unavailable for this task.",
-                ),
-            )
         if plan.requires_clarification:
             assert plan.question is not None
             return _Outcome("clarification", plan.question)
@@ -338,14 +368,16 @@ class ChatOrchestrator:
             ]
         except ToolNotRegisteredError:
             scopes = []
-        if (
+        denied = (
             not scopes
             or any(
                 step.worker_hint not in {WorkerHint.AUTO, WorkerHint.LOCAL}
                 for step in plan.steps
             )
             or any(evaluate(scope) != PolicyDecision.ALLOW for scope in scopes)
-        ):
+        )
+        evidence = self._routing.reads(PolicyDecision.DENY if denied else PolicyDecision.ALLOW) if self._routing else None
+        if denied:
             return _Outcome(
                 "denied",
                 _localized(
@@ -353,7 +385,13 @@ class ChatOrchestrator:
                     "นโยบายไม่อนุญาตให้ดำเนินงานตามแผนนี้ครับ",
                     "Policy does not allow this plan to run.",
                 ),
+                route=evidence,
             )
+        if evidence is not None and evidence.status != "selected":
+            return _Outcome("worker_unavailable", _localized(
+                request.message, "เครื่องมือในเครื่องยังไม่พร้อมรับงานครับ",
+                "The local tool dispatcher is unavailable.",
+            ), route=evidence)
         return _Outcome(
             "accepted",
             _localized(
@@ -364,6 +402,7 @@ class ChatOrchestrator:
             task_id,
             next(iter(project_ids), None),
             plan.steps,
+            route=evidence,
         )
 
     def _terminal_outcome(
@@ -425,11 +464,16 @@ class ChatOrchestrator:
         return _Outcome("accepted", reply, task_id, project_id, approval=scope)
 
     def _review_outcome(self, request: TurnRequest) -> _Outcome:
+        if request.local_only:
+            return _Outcome("denied", _localized(
+                request.message, "คำขอนี้อนุญาตให้ใช้เฉพาะเครื่องโฮสต์ครับ",
+                "This request is restricted to the local host.",
+            ), route=RouteEvidence(worker=request.worker, status="denied", reasons=("Task data is local-only.",)))
         if request.worker not in self._cloud_workers:
             return _Outcome("worker_unavailable", _localized(
                 request.message, "CLI ที่เลือกยังไม่ได้เปิดใช้งานบนเครื่องโฮสต์ครับ",
                 "The selected CLI worker is disabled on the host.",
-            ))
+            ), route=RouteEvidence(worker=request.worker, status="deferred", reasons=("Worker is disabled.",)))
         if request.project_id is None or not request.review_files:
             return _Outcome("clarification", _localized(
                 request.message, "เลือกโครงการและระบุไฟล์ที่จะส่งให้ผู้ให้บริการครับ",
@@ -450,7 +494,7 @@ class ChatOrchestrator:
                 request.message,
                 "ไฟล์หรือข้อความอยู่นอกขอบเขตที่ส่งได้ ตรวจพาธและขนาดไฟล์แล้วลองใหม่ครับ",
                 "Check the relative paths, file types, and input size before retrying.",
-            ))
+            ), route=RouteEvidence(worker=request.worker, status="denied", reasons=("Policy denies the requested action.",)))
         provider = "Codex" if request.worker == "codex" else "Claude Code"
         notice = _localized(
             request.message,
@@ -624,6 +668,11 @@ class ChatOrchestrator:
                 requested_worker=request.worker,
                 task_id=outcome.task_id,
                 selected_worker=selected_worker,
+                route=outcome.route or (RouteEvidence(
+                    worker=outcome.approval.worker, status="approval_required", reasons=(
+                        "An approved scope is required by policy.",
+                    ),
+                ) if outcome.approval is not None else None),
             )
             user.response_json = result.model_dump(mode="json")
             session.add_all(

@@ -3,6 +3,20 @@ import { expect, test, vi } from 'vitest'
 import { stateLabels, stateStyle } from '../components/task-data'
 import { Bar } from '../components/ui'
 import { ApprovalCard } from './ApprovalsPage'
+import { RouteDetails } from './RouteDetails'
+
+test('route details present deferred host limits and a distinct approval state', () => {
+  const deferred = renderToStaticMarkup(<RouteDetails route={{
+    worker: 'ollama', status: 'deferred', reasons: ['Insufficient RAM headroom.'],
+  }} />)
+  expect(deferred).toContain('พักงานไว้ · Ollama')
+  expect(deferred).toContain('RAM เหลือน้อยกว่าเกณฑ์')
+  const approval = renderToStaticMarkup(<RouteDetails route={{
+    worker: 'codex', status: 'approval_required', reasons: ['An approved scope is required by policy.'],
+  }} />)
+  expect(approval).toContain('รออนุมัติขอบเขต · Codex CLI')
+  expect(approval).toContain('ต้องอนุมัติขอบเขตก่อนเริ่มงาน')
+})
 
 test('every known task state has a style and only approval waits for the user', () => {
   for (const state of Object.keys(stateLabels)) {
