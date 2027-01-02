@@ -324,3 +324,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The existing bilingual replay compares four routing strategies on authored responses and synthetic conditions. Its timing cannot represent model latency or resource use.
 - Decision: Keep the same corpus, policy and scoring. Seed workload order and compare unique paired tasks for quality. In a separate mode, run equal batches of the actual selector and replay verification on the Windows host and record process measurements and sampled host telemetry.
 - Consequences: Host measurements describe the routing workload and sampler scope. Model inference, provider usage and quota remain unmeasured. Repeated trials estimate timing without increasing the number of independent quality examples. Authored capability scores cannot justify new production weights.
+
+## ADR-047: Defer optional integrations pending workflow evidence
+- Status: accepted
+- Date: 2027-01-02
+- Context: Version 2 lists conditional extensions for memory, scheduling, live desktop, provider gateways, graph frameworks, MCP tools and general assistants. The owner has tested mobile access and requested richer desktop interaction. Recorded Windows stop evidence covers a scoped native fixture, with physical phone takeover still unmeasured.
+- Decision: Select zero optional integrations in P13-01. Use the evaluation in `evals/optional_integrations.md` as the record of use cases, permission boundaries, resource costs to measure and reconsideration criteria. Prioritize a scoped desktop viewing evaluation if the owner demonstrates a repeated visibility gap and approves the pilot.
+- Consequences: All candidates remain deferred or reference designs. A future pilot needs an owner-confirmed workflow, a comparison to the current path, separate approval, and verified security and resource checks before adoption.

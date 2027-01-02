@@ -1,5 +1,8 @@
 # Routing evaluation
 
+The [optional integration assessment](optional_integrations.md) uses the
+recorded routing benchmark alongside evidence from the existing workflows.
+
 From the repository root on Windows, use the backend virtual environment:
 
 ```powershell

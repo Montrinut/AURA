@@ -873,12 +873,12 @@ their phase with the next free number.
 ## Phase 13 — Conditional personal assistant extensions
 
 ### P13-01 Evaluate optional integrations against measured need
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P12-02
 - goal: Assess requested extensions against real workflow gaps and resource budgets.
-- files: TASKS.md, DECISIONS.md, evals/
+- files: TASKS.md, PROGRESS.md, DECISIONS.md, evals/optional_integrations.md, evals/README.md
 - acceptance:
   - Record the use case and permission model before selecting any tool or dependency.
 - verify: Review evidence and run acceptance checks for any accepted integration.
-- notes: Version 2 U12 (conditional on measured need and owner approval).
+- notes: Version 2 U12 and ADR-047. The assessment selected zero integrations. The report records use cases, permission boundaries, resource measurements needed and acceptance for any owner-approved pilot.

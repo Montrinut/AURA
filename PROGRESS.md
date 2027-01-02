@@ -1,7 +1,7 @@
 # PROGRESS
 
 Current phase: 13
-Next task: P13-01
+Next task: -
 
 ## Status summary
 
@@ -71,6 +71,13 @@ Next task: P13-01
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2027-01-02 — codex — P13-01
+- Changed: Pushed P12-02 and verified GitHub `main` at `ce781ee`. Reviewed owner-reported use, controlled Windows/CLI/browser evidence and the measured host budget. Recorded use cases, permission boundaries and pilot acceptance in `evals/optional_integrations.md` and ADR-047. Selected zero integrations. The closest candidate for a future owner-approved pilot is scoped desktop viewing.
+- Backend regressions: From `backend`, `.venv\Scripts\python.exe -m pytest tests/test_auth.py tests/test_policy.py tests/test_paths.py tests/test_desktop_api.py tests/test_local_workflow.py tests/test_review_workflow.py tests/test_checkpoints.py tests/test_mcp.py tests/test_playwright_mcp.py tests/test_live_routing.py tests/test_monitor.py tests/test_eval_harness.py -q -ra --tb=short -W error` reported 165 passed, one skipped for Windows symbolic-link privilege, and one Playwright MCP browser-close timeout. `.venv\Scripts\python.exe -m pytest tests/test_playwright_mcp.py -k redirect_and_cross_origin -q -ra --tb=short -W error` passed the failed case on isolated rerun.
+- Verification: Checked six relative documentation links and heading anchors, `git diff --check`, backend Ruff and mypy. Candidate-specific live acceptance is pending selection and owner approval of a pilot.
+- Devboard: `backend/.venv/Scripts/python.exe tools/devboard/devboard.py --check` and all four `tools/devboard/test_devboard.py` tests passed. Phase 0–7 is 58/58 and Version 2 is 13/13.
+- Next: Version 2 task list complete. A new pilot requires a separate owner-approved scope.
 
 ### 2027-01-02 — codex — P12-02
 - Changed: Pushed P12-01 and verified GitHub `main` at `082f12f`. Added seeded schedules, unique paired comparisons, and a separate host routing workload mode to the existing evaluation harness (ADR-046).
