@@ -859,15 +859,15 @@ their phase with the next free number.
 - notes: Version 2 U10 and ADR-045. Chat admission uses measured host headroom, sampler freshness, worker readiness, the GPU slot, and explicit privacy and approval rules. Route receipts are stored with chat turns. No new dependency or migration.
 
 ### P12-02 Benchmark the adaptive router
-- status: todo
-- owner: -
+- status: done
+- owner: codex
 - depends_on: P12-01, P5-03
 - goal: Compare routing quality, time and resource use against reproducible baselines.
-- files: evals/, backend/app/routing/, backend/tests/
+- files: evals/run_eval.py, evals/fixture_eval.py, evals/host_eval.py, evals/README.md, backend/tests/test_eval_harness.py
 - acceptance:
   - Use seeded fixtures, separate live metrics from replay, and adopt extra scoring only with evidence.
 - verify: Routing replay and approved live resource measurements.
-- notes: Version 2 U11.
+- notes: Version 2 U11 and ADR-046. Seeded replay and measured Windows router workloads have separate reports. Existing scoring is retained. No new dependency.
 
 
 ## Phase 13 — Conditional personal assistant extensions

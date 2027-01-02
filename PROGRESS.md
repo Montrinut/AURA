@@ -1,7 +1,7 @@
 # PROGRESS
 
-Current phase: 12
-Next task: P12-02
+Current phase: 13
+Next task: P13-01
 
 ## Status summary
 
@@ -71,6 +71,14 @@ Next task: P12-02
 - Git for Windows is not on PowerShell's PATH (works from Git Bash). Agents should call git via Git Bash or the full path; devboard falls back to `C:\Program Files\Git\cmd\git.exe`.
 
 ## Session log
+
+### 2027-01-02 — codex — P12-02
+- Changed: Pushed P12-01 and verified GitHub `main` at `082f12f`. Added seeded schedules, unique paired comparisons, and a separate host routing workload mode to the existing evaluation harness (ADR-046).
+- Replay: `backend/.venv/Scripts/python.exe evals/run_eval.py --repeat 5 --seed 20270102` used 48 tasks per round. Verified outcomes were adaptive 150/240, fixed rules 110/240, local-only 110/240, and fixed cloud 50/240. Adaptive and fixed rules each recorded 40 simulated cloud calls. The original corpus and scoring were retained.
+- Host: `backend/.venv/Scripts/python.exe evals/run_eval.py --mode host --repeat 3 --seed 20270102 --cycles 750` measured 108,000 selections per strategy. Adaptive batch wall p50/p95 was 1299.93/1534.77 ms with 34.69 MiB sampled peak process RSS. Fixed rules measured 913.01/1327.96 ms with 34.69 MiB. These figures measure the selector and fixture checks. The run made zero provider calls, and model inference remained outside the measurement scope. Both runs used `--output` to write separate temporary reports. See `evals/README.md`.
+- Tests: From `backend`, `.venv\Scripts\python.exe -m pytest tests/test_eval_harness.py tests/test_router.py tests/test_live_routing.py tests/test_monitor.py -q -ra --tb=short -W error` passed 58 tests. `.venv\Scripts\ruff.exe check . ../evals` and `.venv\Scripts\mypy.exe app` passed.
+- Devboard: `backend/.venv/Scripts/python.exe tools/devboard/devboard.py --check` and all four `tools/devboard/test_devboard.py` tests passed. Phase 0–7 is 58/58 and Version 2 is 12/13.
+- Next: P13-01, assess optional integrations after owner approval.
 
 ### 2027-01-01 — codex — P12-01
 - Changed: Pushed P11-03 and verified GitHub `main` at `fe4fe4c`. Connected chat routing to host headroom, monitor freshness, Ollama readiness and the shared GPU slot. Added configurable admission reserves and persisted route receipts shown in the chat history (ADR-045).

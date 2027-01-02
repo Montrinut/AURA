@@ -16,7 +16,7 @@ def run_eval(*args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         encoding="utf-8",
         shell=False,
-        timeout=15,
+        timeout=30,
     )
 
 
@@ -101,3 +101,46 @@ def test_cli_reports_invalid_dataset_and_does_not_overwrite(tmp_path):
     result = run_eval("--output", str(existing))
     assert result.returncode == 2
     assert existing.read_text(encoding="utf-8") == "keep"
+
+
+def test_seed_reproduces_order_and_pairs_unique_quality_examples(report):
+    assert report["dataset"]["seed"] == 20270102
+
+    def order(data):
+        return [
+            (trial["repeat"], trial["task_id"], trial["strategy"], trial["outcome"])
+            for trial in data["trials"]
+        ]
+
+    for seed in (20270102, 12):
+        result = run_eval("--repeat", "2", "--seed", str(seed))
+        assert result.returncode == 0, result.stderr
+        other = json.loads(result.stdout)
+        assert (order(other) == order(report)) == (seed == 20270102)
+        assert set(order(other)) == set(order(report))
+        assert (
+            other["paired_quality_vs_baseline"] == report["paired_quality_vs_baseline"]
+        )
+    assert report["paired_quality_vs_baseline"]["fixed_rules"] == {
+        "tasks": 48,
+        "adaptive_only_verified": 8,
+        "baseline_only_verified": 0,
+        "tied": 40,
+    }
+
+
+def test_host_mode_reports_equal_workloads_without_model_metrics():
+    result = run_eval("--mode", "host", "--cycles", "1", "--seed", "12")
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["mode"] == "live_router_workload" and "trials" not in data
+    assert data["conditions"]["provider_calls"] == 0
+    assert not data["conditions"]["model_inference"]
+    assert data["conditions"]["live_task_latency_ms"] is None
+    assert len(data["batches"]) == 4
+    for batch in data["batches"]:
+        assert batch["selections"] == 48
+        assert batch["workload_wall_ms"] > 0
+        assert batch["routing_thread_cpu_ms"] >= 0
+        assert batch["sampled_process_rss_peak_bytes"] > 0
+        assert "nvidia_gpus" in batch

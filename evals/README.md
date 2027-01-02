@@ -1,14 +1,31 @@
-# Phase 5 routing evaluation
+# Routing evaluation
 
 From the repository root on Windows, use the backend virtual environment:
 
 ```powershell
 .\backend\.venv\Scripts\python.exe evals/run_eval.py --help
-.\backend\.venv\Scripts\python.exe evals/run_eval.py --repeat 5 --output aura-routing-report.json
+.\backend\.venv\Scripts\python.exe evals/run_eval.py --repeat 5 --seed 20270102 --output aura-routing-report.json
 ```
 
 Omit `--output` to write JSON to stdout. An output file must be new.
 The report includes per-trial routing reasons and exclusions.
+
+Use `--mode host` for a separate run that measures the routing workload.
+
+```powershell
+.\backend\.venv\Scripts\python.exe evals/run_eval.py --mode host --repeat 3 --seed 20270102 --cycles 750 --output aura-router-host.json
+```
+
+The seed controls task and strategy order. Each round uses the same task
+order for every strategy. Timing can vary between runs. The replay report
+compares unique paired tasks separately from repeated timing trials.
+
+The host mode runs equal warmed batches through the same selector and
+fixture check. It records batch wall time, routing-thread CPU time, and
+sampled process RSS. The host CPU, RAM and NVIDIA readings are system-wide
+samples, so other workloads can affect them. Process RSS includes the
+sampler. Missing GPU readings are encoded as `null`. The report labels
+both model inference and provider usage separately from the host workload.
 
 ## Method
 
@@ -38,7 +55,7 @@ blocked by a temporary condition yields `deferred`. Otherwise a policy
 exclusion yields `denied`, and the remaining no-capability or out-of-baseline
 cases yield `unsupported`. A wrong route or replay answer yields `failed`.
 
-## Measured replay on December 24, 2026
+## Historical replay on December 24, 2026 (P5-03)
 
 The run used Windows 11 build 26300, Python 3.12.16, psutil 7.2.2, an
 AMD64 processor with 16 logical CPUs, and 16,539,340,800 bytes of RAM.
@@ -76,6 +93,49 @@ fixture reply. The run made zero provider calls and zero retries. Live
 model versions, latency, hardware usage, quota, cancellation success, and
 user satisfaction were unmeasured. A live provider run with measured
 readiness and verified synthetic project outputs is a separate experiment.
+
+## P12-02 measurements on January 2, 2027
+
+The benchmark used the same 48 tasks and corpus digest as P5-03, seed
+`20270102`, and Windows 11 build 26300 with 16 logical CPUs, Python 3.12.16,
+and psutil 7.2.2. Git HEAD was `082f12f` with the benchmark changes present.
+
+### Authored replay
+
+Each strategy ran all 48 tasks five times. The oracle accepted all 240
+routing decisions per strategy. A verified answer additionally had to match
+the fixture output.
+
+| Strategy | Verified | Failed | Denied | Unsupported | Deferred | Coverage | Simulated cloud calls | Harness wall p50/p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Local-only | 110/240 | 20 | 20 | 50 | 40 | 54.2% | 0 | 0.03230 / 0.05740 |
+| Fixed cloud | 50/240 | 20 | 70 | 50 | 50 | 29.2% | 70 | 0.03095 / 0.05320 |
+| Fixed rules | 110/240 | 20 | 40 | 0 | 70 | 54.2% | 40 | 0.03190 / 0.05600 |
+| Adaptive | 150/240 | 10 | 40 | 0 | 40 | 66.7% | 40 | 0.03665 / 0.06210 |
+
+Across the 48 distinct tasks, adaptive verified eight cases that fixed
+rules did not, with zero verified only by fixed rules. The simulated cloud
+invocation count was equal. The authored rankings and responses make these
+results suitable for regression comparison. Production weights remain at
+their existing values pending evidence from a live model comparison.
+
+### Measured Windows routing workload
+
+Each strategy ran three warmed batches of 36,000 selections. With three
+batches, the nearest-rank p95 is the largest observed batch.
+
+| Strategy | Batch wall p50/p95 (ms) | Routing-thread CPU p50/p95 (ms) | Sampled peak process RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| Local-only | 1123.78 / 1191.82 | 1078.13 / 1156.25 | 34.69 |
+| Fixed cloud | 1155.22 / 1200.93 | 1125.00 / 1140.63 | 34.70 |
+| Fixed rules | 913.01 / 1327.96 | 906.25 / 1296.88 | 34.69 |
+| Adaptive | 1299.93 / 1534.77 | 1296.88 / 1531.25 | 34.69 |
+
+Across 32 host samples, peak observed host RAM used was approximately
+12.5 GiB. Batch mean host CPU load ranged from 6.65% to 43.00%. GPU 0
+reported 0 MiB VRAM used and 0% utilization in these samples. The workload
+ran selector and fixture verification on the CPU. Model inference and
+end-to-end task latency remain unmeasured. The provider call count was zero.
 
 ## Bilingual chat intent fixtures (P9-01)
 

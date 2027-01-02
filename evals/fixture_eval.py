@@ -6,17 +6,20 @@ import platform
 import shutil
 import subprocess
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from math import ceil
 from pathlib import Path
+from random import Random
 from statistics import median
 from time import perf_counter_ns
 from typing import Literal
 from uuid import UUID
 
 import psutil  # type: ignore[import-untyped]
+from pydantic import BaseModel, ConfigDict
+
 from app.routing.router import (
     HostHeadroom,
     RankingInputs,
@@ -28,7 +31,6 @@ from app.routing.router import (
 from app.security.policy import ActionScope, PolicyDecision
 from app.security.policy import evaluate as evaluate_policy
 from app.workers.base import WorkerHealth
-from pydantic import BaseModel, ConfigDict
 
 type Worker = Literal["local", "codex"]
 type Language = Literal["en", "th"]
@@ -382,18 +384,81 @@ def _load(path: Path) -> tuple[list[TaskPair], str]:
     return fixtures, hashlib.sha256(raw).hexdigest()
 
 
-def evaluate(dataset: Path, repeat: int, root: Path) -> dict[str, object]:
+def load_tasks(dataset: Path) -> tuple[list[Task], str]:
     fixtures, digest = _load(dataset)
-    tasks = [_task(fixture, language) for fixture in fixtures for language in LANGUAGES]
-    trials = [
-        _trial(task, strategy, iteration)
-        for iteration in range(1, repeat + 1)
-        for task in tasks
-        for strategy in STRATEGIES
-    ]
+    return [
+        _task(fixture, language) for fixture in fixtures for language in LANGUAGES
+    ], digest
+
+
+def schedule(
+    tasks: list[Task], repeat: int, seed: int
+) -> Iterator[tuple[int, list[Task], list[Strategy]]]:
+    random = Random(seed)
+    for iteration in range(1, repeat + 1):
+        ordered_tasks = tasks.copy()
+        strategies = list(STRATEGIES)
+        random.shuffle(ordered_tasks)
+        random.shuffle(strategies)
+        yield iteration, ordered_tasks, strategies
+
+
+def _paired_quality(trials: Sequence[Trial]) -> dict[str, dict[str, int]]:
+    # Repetitions measure timing. Count each distinct task only once for quality.
+    outcomes = {
+        (item.task_id, item.strategy): item.outcome
+        for item in trials
+        if item.repeat == 1
+    }
+    ids = {task_id for task_id, strategy in outcomes if strategy == "adaptive"}
+    comparisons = {}
+    for baseline in STRATEGIES[:-1]:
+        adaptive_only = baseline_only = tied = 0
+        for task_id in ids:
+            adaptive_ok = outcomes[task_id, "adaptive"] == "verified"
+            baseline_ok = outcomes[task_id, baseline] == "verified"
+            adaptive_only += adaptive_ok and not baseline_ok
+            baseline_only += baseline_ok and not adaptive_ok
+            tied += adaptive_ok == baseline_ok
+        comparisons[baseline] = {
+            "tasks": len(ids),
+            "adaptive_only_verified": adaptive_only,
+            "baseline_only_verified": baseline_only,
+            "tied": tied,
+        }
+    return comparisons
+
+
+def environment(root: Path) -> dict[str, object]:
     git_status = _git(root, ["status", "--short", "--untracked-files=all"])
     return {
-        "schema_version": 1,
+        "python": platform.python_version(),
+        "psutil": psutil.__version__,
+        "platform": platform.platform(),
+        "processor": platform.processor(),
+        "logical_cpus": os.cpu_count(),
+        "ram_bytes": psutil.virtual_memory().total,
+        "git_commit": _git(root, ["rev-parse", "HEAD"]),
+        "worktree_dirty": None if git_status is None else bool(git_status),
+        "harness_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "selector_sha256": hashlib.sha256(
+            (root / "backend/app/routing/router.py").read_bytes()
+        ).hexdigest(),
+    }
+
+
+def evaluate(
+    dataset: Path, repeat: int, root: Path, *, seed: int = 20270102
+) -> dict[str, object]:
+    tasks, digest = load_tasks(dataset)
+    trials = [
+        _trial(task, strategy, iteration)
+        for iteration, ordered_tasks, strategies in schedule(tasks, repeat, seed)
+        for task in ordered_tasks
+        for strategy in strategies
+    ]
+    return {
+        "schema_version": 2,
         "generated_at_utc": datetime.now(UTC).isoformat(),
         "mode": "authored_fixture_replay",
         "dataset": {
@@ -401,18 +466,9 @@ def evaluate(dataset: Path, repeat: int, root: Path) -> dict[str, object]:
             "sha256": digest,
             "tasks": len(tasks),
             "repeat": repeat,
+            "seed": seed,
         },
-        "environment": {
-            "python": platform.python_version(),
-            "psutil": psutil.__version__,
-            "platform": platform.platform(),
-            "processor": platform.processor(),
-            "logical_cpus": os.cpu_count(),
-            "ram_bytes": psutil.virtual_memory().total,
-            "git_commit": _git(root, ["rev-parse", "HEAD"]),
-            "worktree_dirty": None if git_status is None else bool(git_status),
-            "harness_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        },
+        "environment": environment(root),
         "conditions": {
             "scenarios": dict(
                 sorted(Counter(task.fixture.scenario for task in tasks).items())
@@ -432,5 +488,6 @@ def evaluate(dataset: Path, repeat: int, root: Path) -> dict[str, object]:
             )
             for strategy in STRATEGIES
         },
+        "paired_quality_vs_baseline": _paired_quality(trials),
         "trials": [asdict(trial) for trial in trials],
     }

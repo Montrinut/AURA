@@ -317,3 +317,10 @@ Deviations from `AURA_PROJECT_PLAN.md` must be recorded here before coding.
 - Context: The pure router and host sampler exist, but chat does not yet use their decisions to admit work or explain a route.
 - Decision: Use the existing selector for local chat inference and deterministic reads. Check Ollama readiness, fresh host CPU and RAM headroom, configured VRAM and battery limits, and the shared GPU slot before inference. Deterministic reads use the local dispatcher and existing policy without depending on model capacity. Explicit CLI requests use their existing provider and file approvals, and local-only requests cannot create cloud approvals. Store a bounded route receipt on each user turn and show it in chat.
 - Consequences: Thresholds are configurable admission reserves. VRAM has no default minimum because the sampler cannot distinguish model residency or determine device placement. Optional VRAM limits require a valid reading from a single GPU. Cloud configuration does not by itself establish readiness, connectivity or quota. The dispatcher and worker retain authorization and execution checks. Route evidence is added to existing chat records without a migration.
+
+## ADR-046: Separate routing replay from host workload measurements
+- Status: accepted
+- Date: 2027-01-02
+- Context: The existing bilingual replay compares four routing strategies on authored responses and synthetic conditions. Its timing cannot represent model latency or resource use.
+- Decision: Keep the same corpus, policy and scoring. Seed workload order and compare unique paired tasks for quality. In a separate mode, run equal batches of the actual selector and replay verification on the Windows host and record process measurements and sampled host telemetry.
+- Consequences: Host measurements describe the routing workload and sampler scope. Model inference, provider usage and quota remain unmeasured. Repeated trials estimate timing without increasing the number of independent quality examples. Authored capability scores cannot justify new production weights.
